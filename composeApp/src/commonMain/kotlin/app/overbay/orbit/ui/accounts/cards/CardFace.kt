@@ -31,27 +31,54 @@ import app.overbay.orbit.domain.CreditCardTemplates
 import app.overbay.orbit.theme.CardArtPalette
 import app.overbay.orbit.ui.transactions.components.MerchantLogoImageCache
 
+internal data class CardArtworkLoadState(
+    val bitmap: ImageBitmap?,
+    val isLoading: Boolean
+)
+
 @Composable
-internal fun rememberCardArtworkBitmap(
+internal fun rememberCardArtworkState(
     artworkUrl: String?,
     name: String,
     issuer: String?
-): ImageBitmap? {
+): CardArtworkLoadState {
     val cleanArtworkUrl = remember(artworkUrl, name, issuer) {
         CreditCardTemplates.resolveArtworkUrl(artworkUrl, name, issuer)
     }
     var artworkBitmap by remember(cleanArtworkUrl) {
         mutableStateOf<ImageBitmap?>(MerchantLogoImageCache.getCached(cleanArtworkUrl))
     }
+    var isLoading by remember(cleanArtworkUrl) {
+        mutableStateOf(
+            cleanArtworkUrl != null &&
+                artworkBitmap == null &&
+                !MerchantLogoImageCache.isKnownFailed(cleanArtworkUrl)
+        )
+    }
     LaunchedEffect(cleanArtworkUrl) {
         if (cleanArtworkUrl == null) {
             artworkBitmap = null
+            isLoading = false
         } else if (artworkBitmap == null && !MerchantLogoImageCache.isKnownFailed(cleanArtworkUrl)) {
-            artworkBitmap = MerchantLogoImageCache.fetchBitmap(cleanArtworkUrl)
+            isLoading = true
+            try {
+                artworkBitmap = MerchantLogoImageCache.fetchBitmap(cleanArtworkUrl)
+            } finally {
+                isLoading = false
+            }
+        } else {
+            isLoading = false
         }
     }
-    return artworkBitmap
+    return CardArtworkLoadState(bitmap = artworkBitmap, isLoading = isLoading)
 }
+
+@Composable
+internal fun rememberCardArtworkBitmap(
+    artworkUrl: String?,
+    name: String,
+    issuer: String?
+): ImageBitmap? = rememberCardArtworkState(artworkUrl, name, issuer).bitmap
 
 @Composable
 fun CardArtworkThumbnail(

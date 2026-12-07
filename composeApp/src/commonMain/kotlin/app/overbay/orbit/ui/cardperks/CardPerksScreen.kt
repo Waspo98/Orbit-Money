@@ -17,7 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import app.overbay.orbit.ui.components.heroScrollHost
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.overbay.orbit.OrbitNavKey
@@ -169,7 +169,7 @@ fun CardPerksScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .nestedScroll(heroScrollState.nestedScrollConnection)
+                    .heroScrollHost(heroScrollState)
             ) {
                 MorphingPageHero(
                     kicker = "REWARDS & STATEMENT CREDITS",

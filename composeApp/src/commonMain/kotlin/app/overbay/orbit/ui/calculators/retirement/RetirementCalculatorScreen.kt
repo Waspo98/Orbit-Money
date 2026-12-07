@@ -18,7 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import app.overbay.orbit.ui.components.heroScrollHost
 import androidx.compose.ui.unit.dp
 import app.overbay.orbit.OrbitNavKey
 import app.overbay.orbit.domain.MoneyUtils
@@ -103,7 +103,7 @@ fun RetirementCalculatorContent(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .nestedScroll(heroScrollState.nestedScrollConnection)
+                .heroScrollHost(heroScrollState)
         ) {
             MorphingPageHero(
                 kicker = "LONG-RANGE PLANNING",

@@ -2,13 +2,14 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Orbit Money</title>
     <meta name="description" content="Local-first personal finance with fluid spring physics">
     <link rel="manifest" href="manifest.webmanifest">
     <meta name="theme-color" content="#0B6E4F">
     <link rel="icon" type="image/svg+xml" href="icon.svg">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <link rel="preload" href="./fonts/TwemojiMozilla.ttf" as="fetch" crossorigin>
     <style>
         html, body {
             width: 100%;
@@ -21,6 +22,20 @@
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
             touch-action: manipulation;
             -webkit-tap-highlight-color: transparent;
+        }
+
+        #compose-root {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        #compose-root canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
         }
 
         #loading-scrim {
@@ -70,6 +85,7 @@
     </style>
 </head>
 <body>
+    <div id="compose-root"></div>
     <div id="loading-scrim">
         <div class="spinner"></div>
         <div class="title">Orbit Money</div>
@@ -88,6 +104,26 @@
             var scrim = document.getElementById('loading-scrim');
             if (scrim) scrim.classList.add('hidden');
         };
+        (function watchDevicePixelRatio() {
+            var removeListener = null;
+            function updateDprWatcher() {
+                if (removeListener) removeListener();
+                var dpr = window.devicePixelRatio || 1;
+                var media = window.matchMedia('(resolution: ' + dpr + 'dppx)');
+                var onChange = function() {
+                    updateDprWatcher();
+                    window.dispatchEvent(new Event('resize'));
+                };
+                if (media.addEventListener) {
+                    media.addEventListener('change', onChange, { once: true });
+                    removeListener = function() { media.removeEventListener('change', onChange); };
+                } else if (media.addListener) {
+                    media.addListener(onChange);
+                    removeListener = function() { media.removeListener(onChange); };
+                }
+            }
+            if (window.matchMedia) updateDprWatcher();
+        })();
     </script>
     <script src="orbitApp.js"></script>
 </body>

@@ -1,5 +1,6 @@
 package app.overbay.orbit.ui.components
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,7 +34,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.overbay.orbit.OrbitNavKey
@@ -41,6 +44,9 @@ import app.overbay.orbit.theme.OrbitTheme
 import app.overbay.orbit.util.LocalOrbitHaptics
 import app.overbay.orbit.util.PlatformRuntime
 import app.overbay.orbit.util.currentTaxTrackingLabels
+import orbitmoney.composeapp.generated.resources.Res
+import orbitmoney.composeapp.generated.resources.orbit_logo
+import org.jetbrains.compose.resources.painterResource
 
 /**
  * Adaptive navigation shell:
@@ -179,9 +185,12 @@ private fun DesktopSidebar(
                     color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier.size(36.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(imageVector = OrbitIcons.Dashboard, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                    }
+                    Image(
+                        painter = painterResource(Res.drawable.orbit_logo),
+                        contentDescription = "Orbit Money",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp))
+                    )
                 }
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {

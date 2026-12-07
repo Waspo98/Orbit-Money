@@ -5,14 +5,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,7 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import app.overbay.orbit.ui.components.heroScrollHost
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.overbay.orbit.OrbitNavKey
@@ -91,7 +89,7 @@ fun DashboardScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .nestedScroll(heroScrollState.nestedScrollConnection)
+                .heroScrollHost(heroScrollState)
         ) {
             // Edge-to-edge curved green canopy hero with 2-axis morphing summary & controls bar
             MorphingPageHero(
@@ -221,7 +219,11 @@ fun DashboardScreen(
                         if (posture.supportsTwoPane) {
                             items(
                                 items = gridRows,
-                                key = { row -> "${row.leftCard.name}_${row.rightCard?.name ?: "single"}" }
+                                key = { row -> "${row.leftCard.name}_${row.rightCard?.name ?: "single"}" },
+                                contentType = { row ->
+                                    if (row.isFullSpan) "full_${row.leftCard.name}"
+                                    else "pair_${row.leftCard.name}_${row.rightCard?.name ?: "none"}"
+                                }
                             ) { row ->
                                 val itemMod = Modifier.animateItem(
                                     fadeInSpec = OrbitSprings.FloatEffectsDefault,
@@ -232,36 +234,25 @@ fun DashboardScreen(
                                     DashboardCardItem(row.leftCard, uiState, onAction, onNavigate, modifier = itemMod)
                                 } else {
                                     Row(
-                                        modifier = itemMod
-                                            .fillMaxWidth()
-                                            .height(IntrinsicSize.Max),
-                                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                        modifier = itemMod.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                        verticalAlignment = Alignment.Top
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .fillMaxHeight()
-                                        ) {
+                                        Box(modifier = Modifier.weight(1f)) {
                                             DashboardCardItem(
                                                 cardType = row.leftCard,
                                                 uiState = uiState,
                                                 onAction = onAction,
-                                                onNavigate = onNavigate,
-                                                modifier = Modifier.fillMaxHeight()
+                                                onNavigate = onNavigate
                                             )
                                         }
                                         if (row.rightCard != null) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .fillMaxHeight()
-                                            ) {
+                                            Box(modifier = Modifier.weight(1f)) {
                                                 DashboardCardItem(
                                                     cardType = row.rightCard,
                                                     uiState = uiState,
                                                     onAction = onAction,
-                                                    onNavigate = onNavigate,
-                                                    modifier = Modifier.fillMaxHeight()
+                                                    onNavigate = onNavigate
                                                 )
                                             }
                                         } else {

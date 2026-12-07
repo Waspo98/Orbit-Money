@@ -140,7 +140,10 @@ fun AccountInstitutionMark(
                         },
                         onError = {
                             showLogo = false
-                            if (logo != null && MerchantLogoImageCache.markReported(logo.merchantKey, "failed")) {
+                            if (logo != null &&
+                                MerchantLogoImageCache.shouldReportFailure(logoUrl) &&
+                                MerchantLogoImageCache.markReported(logo.merchantKey, "failed")
+                            ) {
                                 onReportLogoStatus?.invoke(logo.merchantKey, "failed")
                             }
                         },

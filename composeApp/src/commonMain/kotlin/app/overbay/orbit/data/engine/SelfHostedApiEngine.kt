@@ -29,6 +29,7 @@ import app.overbay.orbit.data.network.TransactionDto
 import app.overbay.orbit.data.network.UpcomingItemDto
 import app.overbay.orbit.data.network.*
 import app.overbay.orbit.domain.MoneyUtils
+import app.overbay.orbit.util.PlatformRuntime
 import app.overbay.orbit.util.PlatformStorage
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -246,6 +247,7 @@ class SelfHostedApiEngine(
     }
 
     internal fun loadCachedSnapshot(): OrbitWorkspaceSnapshot? {
+        if (PlatformRuntime.isWeb) return null
         val raw = storage.loadString(CACHE_SNAPSHOT_KEY) ?: return null
         return runCatching {
             json.decodeFromString(OrbitWorkspaceSnapshot.serializer(), raw)
@@ -253,7 +255,15 @@ class SelfHostedApiEngine(
     }
 
     override suspend fun saveSnapshot(snapshot: OrbitWorkspaceSnapshot) {
-        // Saves locally for offline resilience and fast cold-start
+        if (PlatformRuntime.isWeb) {
+            // Avoid synchronous multi-MB localStorage JSON freezes on the single Wasm UI thread;
+            // self-hosted Web reads directly from the same-origin Express backend.
+            if (storage.exists(CACHE_SNAPSHOT_KEY)) {
+                storage.delete(CACHE_SNAPSHOT_KEY)
+            }
+            return
+        }
+        // Saves locally for offline resilience and fast cold-start on native devices
         val encoded = json.encodeToString(OrbitWorkspaceSnapshot.serializer(), snapshot)
         storage.saveString(CACHE_SNAPSHOT_KEY, encoded)
     }

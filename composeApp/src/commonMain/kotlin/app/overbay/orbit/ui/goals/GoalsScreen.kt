@@ -13,7 +13,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import app.overbay.orbit.ui.components.heroScrollHost
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.overbay.orbit.OrbitNavKey
@@ -71,7 +71,7 @@ fun GoalsScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues)
-                    .nestedScroll(heroScrollState.nestedScrollConnection)
+                    .heroScrollHost(heroScrollState)
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     GoalsScreenCanopy(

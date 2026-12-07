@@ -11,7 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import app.overbay.orbit.ui.components.heroScrollHost
 import androidx.compose.ui.unit.dp
 import app.overbay.orbit.OrbitNavKey
 import app.overbay.orbit.domain.LocalDateUtils
@@ -90,7 +90,7 @@ fun AccountsScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .nestedScroll(heroScrollState.nestedScrollConnection)
+                    .heroScrollHost(heroScrollState)
             ) {
                 MorphingPageHero(
                     kicker = "YOUR MONEY'S HOME BASE",

@@ -27,7 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import app.overbay.orbit.ui.components.heroScrollHost
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
@@ -193,7 +193,7 @@ fun TransactionsListPane(
                                     }
                                     empty -> {
                                         Box(
-                                            modifier = Modifier.fillMaxSize().nestedScroll(heroScrollState.nestedScrollConnection).padding(24.dp),
+                                            modifier = Modifier.fillMaxSize().heroScrollHost(heroScrollState).padding(24.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             EmptyStateCard(
@@ -218,7 +218,7 @@ fun TransactionsListPane(
                                             onSelectForInspect = onSelectForInspect,
                                             onNavigate = onNavigate,
                                             listState = mainListState,
-                                            modifier = Modifier.fillMaxSize().nestedScroll(heroScrollState.nestedScrollConnection)
+                                            modifier = Modifier.fillMaxSize().heroScrollHost(heroScrollState)
                                         )
                                     }
                                 }

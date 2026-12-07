@@ -293,7 +293,9 @@ fun MorphingPageHero(
     }
 
     Column(
-        modifier = modifier.stationaryCanopyBackdrop(
+        modifier = modifier
+            .let { if (scrollState != null) it.heroWheelExpandFallback(scrollState) else it }
+            .stationaryCanopyBackdrop(
             canopyStart = canopyColors.canopyStart,
             canopyMid = canopyColors.canopyMid,
             canopyEnd = canopyColors.canopyEnd,

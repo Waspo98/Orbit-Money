@@ -27,7 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import app.overbay.orbit.ui.components.heroScrollHost
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -78,7 +78,7 @@ fun NetWorthScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .nestedScroll(heroScrollState.nestedScrollConnection)
+                    .heroScrollHost(heroScrollState)
             ) {
                 val latestMonth = state.filteredPoints.lastOrNull()?.month ?: state.allHistoryPoints.lastOrNull()?.month
                 val heroSubtitle = "Assets minus liabilities" + (latestMonth?.let { ", updated through ${LocalDateUtils.formatMonthShortLabel(it)}" } ?: "")

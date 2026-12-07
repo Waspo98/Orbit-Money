@@ -32,6 +32,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import app.overbay.orbit.util.PlatformRuntime
 
 /**
  * Coordinates a stationary screen-space canopy gradient and synchronized smooth vertical
@@ -186,7 +187,7 @@ fun Modifier.stationaryCanopyBackdrop(
     .fillMaxWidth()
     .onGloballyPositioned { coords -> setHeroCoordinates(coords) }
     .graphicsLayer {
-        shadowElevation = elevationPxProvider()
+        shadowElevation = if (PlatformRuntime.isWeb) 0f else elevationPxProvider()
         shape = RectangleShape
         clip = false
     }

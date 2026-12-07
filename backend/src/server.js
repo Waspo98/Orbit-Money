@@ -121,7 +121,7 @@ function setFrontendCacheHeaders(res, filePath) {
   }
 
   const normalizedPath = filePath.split(path.sep).join('/');
-  if (normalizedPath.includes('/assets/')) {
+  if (normalizedPath.includes('/assets/') || normalizedPath.includes('/fonts/')) {
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
   }
 }

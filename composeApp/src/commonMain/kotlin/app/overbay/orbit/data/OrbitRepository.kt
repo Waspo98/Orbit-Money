@@ -16,6 +16,7 @@ import app.overbay.orbit.domain.LocalDateUtils
 import app.overbay.orbit.domain.RuleMatcherEngine
 import app.overbay.orbit.domain.TransferMatcherEngine
 import app.overbay.orbit.util.OidcCallbackBridge
+import app.overbay.orbit.util.PlatformRuntime
 import app.overbay.orbit.util.PlatformStorage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -129,16 +130,27 @@ class OrbitRepository(
         _storageMode.value = pref.storageMode
         if (pref.storageMode == StorageMode.SELF_HOSTED) {
             val client = createApiClient(pref.selfHostedServerUrl)
+            configureLogoCacheForClient(client, pref.selfHostedServerUrl)
             val remoteEngine = SelfHostedApiEngine(client, storage) { _preferences.value }
             activeEngine = remoteEngine
-            val cachedSnap = remoteEngine.loadCachedSnapshot()?.copy(preferences = pref) ?: (localSnap ?: localEngine.loadSnapshot()).copy(preferences = pref)
-            val hasSession = !client.sessionCookie.isNullOrBlank() || cachedSnap.accounts.isNotEmpty() || cachedSnap.transactions.isNotEmpty()
+            val cachedSnap = remoteEngine.loadCachedSnapshot()?.copy(preferences = pref)
+                ?: if (PlatformRuntime.isWeb && isFastSelfHostedStartup) {
+                    OrbitWorkspaceSnapshot.empty().copy(preferences = pref)
+                } else {
+                    (localSnap ?: localEngine.loadSnapshot()).copy(preferences = pref)
+                }
+            val savedAuthMethod = storage.loadString(AUTH_METHOD_STORAGE_KEY)
+            val hasSession = !client.sessionCookie.isNullOrBlank() ||
+                !savedAuthMethod.isNullOrBlank() ||
+                cachedSnap.accounts.isNotEmpty() ||
+                cachedSnap.transactions.isNotEmpty()
             _isAuthenticated.value = hasSession
-            _authMethod.value = if (hasSession) storage.loadString(AUTH_METHOD_STORAGE_KEY) else null
+            _authMethod.value = if (hasSession) savedAuthMethod else null
             updateMemoryState(cachedSnap)
             if (customApiClient == null) scope.launch { refreshSelfHostedSessionImpl(client, remoteEngine, pref, hasSession) }
             else refreshSelfHostedSessionImpl(client, remoteEngine, pref, hasSession)
         } else {
+            configureLogoCacheForClient(null)
             _isAuthenticated.value = true
             _authMethod.value = null
             activeEngine = localEngine
@@ -186,8 +198,13 @@ class OrbitRepository(
             _authMethod.value = null
         }
         activeEngine = if (mode == StorageMode.SELF_HOSTED) {
-            SelfHostedApiEngine(createApiClient(normalizedUrl), storage) { _preferences.value }
-        } else localEngine
+            val client = createApiClient(normalizedUrl)
+            configureLogoCacheForClient(client, normalizedUrl)
+            SelfHostedApiEngine(client, storage) { _preferences.value }
+        } else {
+            configureLogoCacheForClient(null)
+            localEngine
+        }
         val loaded = activeEngine.loadSnapshot()
         val latestPref = _preferences.value.copy(
             storageMode = mode,
@@ -205,18 +222,7 @@ class OrbitRepository(
         }
     }
 
-    suspend fun prepareForOidcLogin(serverUrl: String) {
-        val normalizedUrl = ServerUrlNormalizer.normalize(serverUrl)
-        storage.saveString(OidcCallbackBridge.PENDING_SERVER_URL_KEY, normalizedUrl.ifEmpty { "/" })
-        val updatedPref = _preferences.value.copy(storageMode = StorageMode.SELF_HOSTED, selfHostedServerUrl = normalizedUrl)
-        // Clear authentication BEFORE switching storageMode so observers combining (isAuthenticated, storageMode)
-        // never witness a transient (true, SELF_HOSTED) state when transitioning from LOCAL mode.
-        _isAuthenticated.value = false
-        _preferences.value = updatedPref
-        _storageMode.value = StorageMode.SELF_HOSTED
-        persistAuthMethod(null)
-        localEngine.saveStartupPreferences(updatedPref)
-    }
+    suspend fun prepareForOidcLogin(serverUrl: String) = prepareForOidcLoginImpl(serverUrl)
 
     suspend fun markAuthenticated(
         serverUrl: String,
@@ -225,18 +231,7 @@ class OrbitRepository(
         completeOnboarding: Boolean = true
     ) = markAuthenticatedImpl(serverUrl, userLabel, authMethod, completeOnboarding)
 
-    suspend fun logout() {
-        _isAuthenticated.value = false
-        _currentUser.value = null
-        persistAuthMethod(null)
-        _syncStatus.value = SyncResult.NoOp
-        _simpleFinStatus.value = SimpleFinStatusInfo()
-        val clearedPrefs = _preferences.value.copy(handledReviewTransactionIds = emptyList())
-        _preferences.value = clearedPrefs
-        localEngine.saveStartupPreferences(clearedPrefs)
-        runCatching { createApiClient().logout() }
-        activeEngine.clear()
-    }
+    suspend fun logout() = logoutImpl()
 
     suspend fun completeOidcNativeExchange(code: String): Result<String> = runCatching {
         val pendingUrl = storage.loadString(OidcCallbackBridge.PENDING_SERVER_URL_KEY)

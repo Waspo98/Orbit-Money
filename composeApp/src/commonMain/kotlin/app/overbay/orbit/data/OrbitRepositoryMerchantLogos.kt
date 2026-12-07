@@ -7,9 +7,25 @@ import app.overbay.orbit.data.model.OrbitWorkspaceSnapshot
 import app.overbay.orbit.data.model.StorageMode
 import app.overbay.orbit.data.model.Transaction
 import app.overbay.orbit.data.network.MerchantLogoSearchResponseDto
+import app.overbay.orbit.data.network.OrbitApiClient
 import app.overbay.orbit.data.network.overrideMerchantLogo
 import app.overbay.orbit.data.network.reportMerchantLogoStatus
 import app.overbay.orbit.data.network.searchMerchantLogos
+import app.overbay.orbit.ui.transactions.components.MerchantLogoImageCache
+
+internal fun OrbitRepository.configureLogoCacheForClient(
+    client: OrbitApiClient?,
+    serverUrl: String = _preferences.value.selfHostedServerUrl
+) {
+    if (client != null) {
+        MerchantLogoImageCache.configureSelfHosted(
+            baseUrlProvider = { serverUrl.ifBlank { _preferences.value.selfHostedServerUrl } },
+            cookieProvider = { client.sessionCookie }
+        )
+    } else {
+        MerchantLogoImageCache.clearSelfHosted()
+    }
+}
 
 internal suspend fun OrbitRepository.reportMerchantLogoStatusImpl(merchantKey: String, status: String) {
     if (merchantKey.isBlank()) return

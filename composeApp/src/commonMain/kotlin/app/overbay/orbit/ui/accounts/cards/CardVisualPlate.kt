@@ -58,7 +58,8 @@ fun CardVisualPlate(
     last4: String? = null,
     modifier: Modifier = Modifier
 ) {
-    val artworkBitmap = rememberCardArtworkBitmap(artworkUrl, name, issuer)
+    val artworkState = rememberCardArtworkState(artworkUrl, name, issuer)
+    val artworkBitmap = artworkState.bitmap
     val effectiveArtKey = remember(artKey, name, issuer) {
         artKey?.takeIf { it.isNotBlank() } ?: CreditCardTemplates.resolveTemplate(name, issuer)?.imageUrl
     }
@@ -71,7 +72,7 @@ fun CardVisualPlate(
     val startColor by animateColorAsState(targetStart, OrbitSprings.ColorEffectsDefault, label = "plateStart")
     val endColor by animateColorAsState(targetEnd, OrbitSprings.ColorEffectsDefault, label = "plateEnd")
     val textColor by animateColorAsState(targetText, OrbitSprings.ColorEffectsDefault, label = "plateText")
-    val isExpectingRemoteArtwork = !artworkUrl.isNullOrBlank() && artworkBitmap == null
+    val isExpectingRemoteArtwork = artworkState.isLoading
 
     Surface(
         modifier = modifier.orbitTactilePress(),

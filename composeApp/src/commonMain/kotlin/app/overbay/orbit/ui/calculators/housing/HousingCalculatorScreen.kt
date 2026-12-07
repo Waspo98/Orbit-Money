@@ -22,7 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import app.overbay.orbit.ui.components.heroScrollHost
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.overbay.orbit.OrbitNavKey
@@ -58,7 +58,7 @@ fun HousingCalculatorScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .nestedScroll(heroScrollState.nestedScrollConnection)
+                .heroScrollHost(heroScrollState)
         ) {
             MorphingPageHero(
                 kicker = "HOME PLANNING",

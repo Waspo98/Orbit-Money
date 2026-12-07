@@ -12,9 +12,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
@@ -22,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import app.overbay.orbit.theme.OrbitSprings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -42,6 +48,7 @@ class HeroScrollState(
     var scrollEnabled by mutableStateOf(true)
 
     private var snapJob: Job? = null
+    private var wheelSettleJob: Job? = null
     private var fabScrollDeltaPx: Float = 0f
 
     val maxCollapsePx: Float
@@ -53,6 +60,46 @@ class HeroScrollState(
     private fun cancelSnap() {
         snapJob?.cancel()
         snapJob = null
+        wheelSettleJob?.cancel()
+        wheelSettleJob = null
+    }
+
+    /**
+     * Handles unconsumed desktop mouse-wheel / trackpad scroll deltas (in content-direction px,
+     * where positive [deltaY] = wheel rolled up = expand header).
+     * Fixes the desktop deadlock where a collapsed header makes a LazyColumn fit without overflow
+     * (or reaches top with `canScrollBackward == false`), causing Compose's MouseWheelScrollingLogic
+     * to drop upward wheel events before reaching [NestedScrollConnection.onPostScroll].
+     */
+    fun consumeUnconsumedWheelScroll(deltaY: Float): Float {
+        if (!scrollEnabled || deltaY <= 0f || scrollOffsetPx <= 0f) return 0f
+        cancelSnap()
+        recordFabScrollDelta(deltaY)
+        val newOffset = (scrollOffsetPx - deltaY).coerceIn(0f, maxCollapsePx)
+        val consumedY = scrollOffsetPx - newOffset
+        if (consumedY == 0f) return 0f
+        scrollOffsetPx = newOffset
+        if (scrollOffsetPx <= 2f) {
+            isFabVisible = true
+            fabScrollDeltaPx = 0f
+        } else {
+            scheduleWheelSettleSnap()
+        }
+        return consumedY
+    }
+
+    private fun scheduleWheelSettleSnap() {
+        wheelSettleJob?.cancel()
+        wheelSettleJob = coroutineScope.launch {
+            delay(140L)
+            if (scrollEnabled && collapseFraction in 0.01f..0.99f) {
+                val target = if (collapseFraction < 0.5f) 0f else maxCollapsePx
+                snapJob?.cancel()
+                snapJob = coroutineScope.launch {
+                    animateTo(target = target)
+                }
+            }
+        }
     }
 
     private fun recordFabScrollDelta(dy: Float) {
@@ -202,3 +249,39 @@ fun rememberHeroScrollState(maxHeight: Dp = 112.dp, minHeight: Dp = 56.dp): Hero
 
     return state
 }
+
+/**
+ * Attaches [HeroScrollState.nestedScrollConnection] together with a desktop mouse-wheel fallback
+ * on [PointerEventPass.Final]. When a child LazyColumn cannot scroll backward (at top or short
+ * content that fits once collapsed), unconsumed upward wheel ticks expand the hero header cleanly.
+ */
+fun Modifier.heroScrollHost(state: HeroScrollState): Modifier = this
+    .nestedScroll(state.nestedScrollConnection)
+    .heroWheelExpandFallback(state)
+
+/**
+ * Expands a collapsed [HeroScrollState] when unconsumed upward desktop mouse-wheel ticks arrive
+ * on [PointerEventPass.Final] (e.g., over a short/top-pinned LazyColumn or directly over the header).
+ */
+fun Modifier.heroWheelExpandFallback(state: HeroScrollState): Modifier = this
+    .pointerInput(state) {
+        val wheelStepPx = 64.dp.toPx()
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Final)
+                if (event.type == PointerEventType.Scroll &&
+                    event.changes.none { it.isConsumed }
+                ) {
+                    var scrollDeltaY = 0f
+                    event.changes.forEach { change ->
+                        scrollDeltaY += change.scrollDelta.y
+                    }
+                    // Compose scrollDelta.y < 0 means wheel scrolled UP -> positive content delta
+                    val contentDeltaY = -scrollDeltaY * wheelStepPx
+                    if (contentDeltaY > 0f && state.consumeUnconsumedWheelScroll(contentDeltaY) > 0f) {
+                        event.changes.forEach { it.consume() }
+                    }
+                }
+            }
+        }
+    }

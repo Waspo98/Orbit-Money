@@ -18,8 +18,30 @@ import {
   sendServerError
 } from '../lib/http.js';
 import { parseId } from '../lib/routeParams.js';
+import { fetchProxiedLogoImage } from '../lib/logoProxy.js';
 
 const router = express.Router();
+
+router.get('/proxy', requireAuth, async (req, res) => {
+  const rawUrl = String(req.query?.url || '').trim();
+  if (!rawUrl) {
+    return sendBadRequest(res, 'url query parameter is required.');
+  }
+
+  try {
+    const result = await fetchProxiedLogoImage(rawUrl);
+    if (!result.ok) {
+      return res.status(result.status).json({ error: result.error });
+    }
+    res.setHeader('Cache-Control', 'private, max-age=86400');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.type(result.contentType);
+    return res.send(result.buffer);
+  } catch (err) {
+    console.error('Proxy merchant logo failed:', err);
+    return sendServerError(res, err);
+  }
+});
 
 router.post('/report', requireAuth, (req, res) => {
   const merchantKey = String(req.body?.merchant_key || '').trim();

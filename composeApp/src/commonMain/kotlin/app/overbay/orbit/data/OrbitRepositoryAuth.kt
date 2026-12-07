@@ -3,6 +3,7 @@ package app.overbay.orbit.data
 import app.overbay.orbit.data.engine.SelfHostedApiEngine
 import app.overbay.orbit.data.engine.SyncResult
 import app.overbay.orbit.data.model.OrbitPreferences
+import app.overbay.orbit.data.model.SimpleFinStatusInfo
 import app.overbay.orbit.data.model.StorageMode
 import app.overbay.orbit.data.network.OrbitApiClient
 import app.overbay.orbit.data.network.ServerUrlNormalizer
@@ -98,7 +99,9 @@ internal suspend fun OrbitRepository.markAuthenticatedImpl(
         persistAuthMethod(authMethod)
     }
     localEngine.saveStartupPreferences(updatedPref)
-    activeEngine = SelfHostedApiEngine(createApiClient(normalizedUrl), storage) { _preferences.value }
+    val client = createApiClient(normalizedUrl)
+    configureLogoCacheForClient(client, normalizedUrl)
+    activeEngine = SelfHostedApiEngine(client, storage) { _preferences.value }
     val fresh = activeEngine.loadSnapshot()
     val finalSnap = fresh.copy(
         preferences = fresh.preferences.copy(onboardingCompleted = resolvedOnboarding)
@@ -108,4 +111,29 @@ internal suspend fun OrbitRepository.markAuthenticatedImpl(
     _isAuthenticated.value = true
     refreshSimpleFinStatus()
     _syncStatus.value = SyncResult.Success("Signed in as $userLabel (${fresh.transactions.size} transactions)")
+}
+
+internal suspend fun OrbitRepository.prepareForOidcLoginImpl(serverUrl: String) {
+    val normalizedUrl = ServerUrlNormalizer.normalize(serverUrl)
+    storage.saveString(OidcCallbackBridge.PENDING_SERVER_URL_KEY, normalizedUrl.ifEmpty { "/" })
+    val updatedPref = _preferences.value.copy(storageMode = StorageMode.SELF_HOSTED, selfHostedServerUrl = normalizedUrl)
+    _isAuthenticated.value = false
+    _preferences.value = updatedPref
+    _storageMode.value = StorageMode.SELF_HOSTED
+    persistAuthMethod(null)
+    localEngine.saveStartupPreferences(updatedPref)
+}
+
+internal suspend fun OrbitRepository.logoutImpl() {
+    _isAuthenticated.value = false
+    _currentUser.value = null
+    persistAuthMethod(null)
+    configureLogoCacheForClient(null)
+    _syncStatus.value = SyncResult.NoOp
+    _simpleFinStatus.value = SimpleFinStatusInfo()
+    val clearedPrefs = _preferences.value.copy(handledReviewTransactionIds = emptyList())
+    _preferences.value = clearedPrefs
+    localEngine.saveStartupPreferences(clearedPrefs)
+    runCatching { createApiClient().logout() }
+    activeEngine.clear()
 }
