@@ -31,7 +31,7 @@ fun main() {
                 runCatching {
                     val client = HttpClient()
                     try {
-                        val response = client.get("./fonts/TwemojiMozilla.ttf")
+                        val response = client.get("/fonts/TwemojiMozilla.ttf")
                         if (response.status.isSuccess()) {
                             val bytes: ByteArray = response.body()
                             if (bytes.size > 1024) {

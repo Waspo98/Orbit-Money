@@ -110,18 +110,22 @@ function setNoStoreHeaders(res) {
 
 function setFrontendCacheHeaders(res, filePath) {
   const fileName = path.basename(filePath);
-  if (fileName === 'sw.js') {
+  if (
+    fileName === 'sw.js' ||
+    fileName === 'index.html' ||
+    fileName === 'manifest.webmanifest' ||
+    fileName === 'orbitApp.js'
+  ) {
     setNoStoreHeaders(res);
     return;
   }
 
-  if (fileName === 'index.html' || fileName === 'manifest.webmanifest') {
-    res.setHeader('Cache-Control', 'no-cache');
-    return;
-  }
-
   const normalizedPath = filePath.split(path.sep).join('/');
-  if (normalizedPath.includes('/assets/') || normalizedPath.includes('/fonts/')) {
+  if (
+    normalizedPath.includes('/assets/') ||
+    normalizedPath.includes('/fonts/') ||
+    fileName.endsWith('.wasm')
+  ) {
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
   }
 }
@@ -150,7 +154,7 @@ app.get(/^\/(?!api).*/, (req, res) => {
         'Frontend dev server is separate in local development. Open http://localhost:5173 instead.'
       );
   }
-  res.setHeader('Cache-Control', 'no-cache');
+  setNoStoreHeaders(res);
   res.sendFile(path.join(publicDir, 'index.html'));
 });
 

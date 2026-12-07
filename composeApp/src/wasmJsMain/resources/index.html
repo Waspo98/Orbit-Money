@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#0B6E4F">
     <link rel="icon" type="image/svg+xml" href="icon.svg">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
-    <link rel="preload" href="./fonts/TwemojiMozilla.ttf" as="fetch" crossorigin>
+    <link rel="preload" href="/fonts/TwemojiMozilla.ttf" as="fetch" crossorigin>
     <style>
         html, body {
             width: 100%;
@@ -95,15 +95,47 @@
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('./sw.js').catch(err => {
+                navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(reg => {
+                    reg.update().catch(() => {});
+                }).catch(err => {
                     console.warn('Orbit PWA ServiceWorker registration failed:', err);
                 });
+            });
+            navigator.serviceWorker.addEventListener('controllerchange', () => {
+                var scrim = document.getElementById('loading-scrim');
+                if (scrim && !scrim.classList.contains('hidden') && !sessionStorage.getItem('orbit_sw_reloaded_v9')) {
+                    sessionStorage.setItem('orbit_sw_reloaded_v9', '1');
+                    window.location.reload();
+                }
             });
         }
         window.hideOrbitLoadingScrim = function() {
             var scrim = document.getElementById('loading-scrim');
             if (scrim) scrim.classList.add('hidden');
+            try { sessionStorage.removeItem('orbit_boot_retry_v9'); } catch (_) {}
         };
+        (function guardWasmBoot() {
+            function recoverStaleBundle() {
+                var scrim = document.getElementById('loading-scrim');
+                if (!scrim || scrim.classList.contains('hidden')) return;
+                if (sessionStorage.getItem('orbit_boot_retry_v9')) return;
+                sessionStorage.setItem('orbit_boot_retry_v9', '1');
+                var done = function() { window.location.reload(); };
+                if ('caches' in window) {
+                    caches.keys().then(function(keys) {
+                        return Promise.all(keys.map(function(k) { return caches.delete(k); }));
+                    }).finally(done);
+                } else {
+                    done();
+                }
+            }
+            window.addEventListener('unhandledrejection', function(e) {
+                var msg = String(e && e.reason ? e.reason : '');
+                if (/wasm|WebAssembly|compileStreaming|404|Failed to fetch/i.test(msg)) {
+                    recoverStaleBundle();
+                }
+            });
+        })();
         (function watchDevicePixelRatio() {
             var removeListener = null;
             function updateDprWatcher() {
@@ -125,6 +157,6 @@
             if (window.matchMedia) updateDprWatcher();
         })();
     </script>
-    <script src="orbitApp.js"></script>
+    <script src="/orbitApp.js?v=kmp-v9"></script>
 </body>
 </html>

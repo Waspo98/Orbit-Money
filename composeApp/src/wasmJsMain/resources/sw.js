@@ -2,7 +2,7 @@
 // Orbit Money — Compose Multiplatform Wasm Service Worker
 // =============================================================================
 
-const CACHE_NAME = 'orbit-money-kmp-v8';
+const CACHE_NAME = 'orbit-money-kmp-v9';
 
 // Core app shell assets pre-cached during install.
 // Note: Webpack emits content-hashed Wasm chunks (e.g. <hash>.wasm), which are
@@ -11,7 +11,6 @@ const APP_SHELL_URLS = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
-  '/orbitApp.js',
   '/icon.svg',
   '/icon-192.png',
   '/icon-512.png',
@@ -19,6 +18,13 @@ const APP_SHELL_URLS = [
   '/apple-touch-icon.png',
   '/fonts/TwemojiMozilla.ttf'
 ];
+
+const NETWORK_FIRST_PATHS = new Set([
+  '/',
+  '/index.html',
+  '/orbitApp.js',
+  '/manifest.webmanifest'
+]);
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -51,6 +57,11 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     event.respondWith(networkFirst(request, '/'));
+    return;
+  }
+
+  if (NETWORK_FIRST_PATHS.has(url.pathname)) {
+    event.respondWith(networkFirst(request));
     return;
   }
 
