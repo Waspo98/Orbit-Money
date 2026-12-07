@@ -40,7 +40,8 @@ data class SubProgressSummary(
     val estimatedValueCents: Cents?, val targetSpendCents: Cents, val currentSpendCents: Cents,
     val remainingSpendCents: Cents, val progressRatio: Float, val deadlineDate: String?,
     val daysRemaining: Int?, val dailyPaceNeededCents: Cents?, val status: SubTrackerStatus,
-    val deadlineIsEstimated: Boolean = false
+    val deadlineIsEstimated: Boolean = false,
+    val windowStartIsEstimated: Boolean = false
 )
 
 data class SubEligibilityInfo(
@@ -373,7 +374,15 @@ object CreditCardStrategyEngine {
         val targetCents = strategy.subTargetSpendCents ?: return null
         if (targetCents <= 0L && strategy.subRewardText.isNullOrBlank()) return null
 
-        val opened = LocalDateUtils.parseIsoDate(strategy.openedDate) ?: return null
+        val parsedOpened = LocalDateUtils.parseIsoDate(strategy.openedDate)
+        val fallbackOpened = if (parsedOpened == null) {
+            transactions
+                .filter { it.accountId == account.id && !it.effectiveIsIgnored }
+                .minOfOrNull { it.effectiveDate.take(10) }
+                ?.let { LocalDateUtils.parseIsoDate(it) }
+        } else null
+        val opened = parsedOpened ?: fallbackOpened ?: return null
+        val windowStartIsEstimated = parsedOpened == null
         val deadlineIsEstimated = strategy.subDeadlineDate.isNullOrBlank()
         val deadline = LocalDateUtils.parseIsoDate(strategy.subDeadlineDate)
             ?: LocalDateUtils.addMonthsClamped(opened, 3)
@@ -437,7 +446,8 @@ object CreditCardStrategyEngine {
             daysRemaining = daysLeft,
             dailyPaceNeededCents = dailyPace,
             status = status,
-            deadlineIsEstimated = deadlineIsEstimated
+            deadlineIsEstimated = deadlineIsEstimated,
+            windowStartIsEstimated = windowStartIsEstimated
         )
     }
 

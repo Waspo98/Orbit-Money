@@ -233,6 +233,25 @@ class CreditCardStrategyEngineTest {
     }
 
     @Test
+    fun computeSubProgressEstimatesFromEarliestTransactionWhenOpenedDateMissing() {
+        val account = creditAccount(
+            1L, "Card Without Date",
+            strategy = CreditCardStrategy(openedDate = null, subTargetSpendCents = 4000_00L)
+        )
+        val txns = listOf(
+            Transaction(id = 1L, accountId = 1L, originalDate = "2026-10-05", originalMerchant = "Target", originalAmountCents = -1250_00L),
+            Transaction(id = 2L, accountId = 1L, originalDate = "2026-10-12", originalMerchant = "Payment Thank You", originalAmountCents = 1000_00L, isTransfer = true),
+            Transaction(id = 3L, accountId = 1L, originalDate = "2026-10-15", originalMerchant = "Annual Membership Fee", originalAmountCents = -95_00L)
+        )
+        val progress = CreditCardStrategyEngine.computeSubProgress(account, txns, refToday)
+        assertNotNull(progress)
+        assertTrue(progress.windowStartIsEstimated)
+        assertTrue(progress.deadlineIsEstimated)
+        assertEquals(1250_00L, progress.currentSpendCents)
+        assertEquals(2750_00L, progress.remainingSpendCents)
+    }
+
+    @Test
     fun cardTransactionClassifierFiltersUntaggedPaymentsAndNonSpendCharges() {
         val purchase = Transaction(id = 1L, accountId = 1L, originalDate = "2026-10-05", originalMerchant = "Best Buy", originalAmountCents = -1000_00L)
         val untaggedPayment = Transaction(id = 2L, accountId = 1L, originalDate = "2026-10-10", originalMerchant = "PAYMENT THANK YOU", originalAmountCents = 1500_00L, isTransfer = false)

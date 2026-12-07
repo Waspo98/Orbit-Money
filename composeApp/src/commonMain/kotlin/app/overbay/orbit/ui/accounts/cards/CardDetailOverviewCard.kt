@@ -267,7 +267,7 @@ internal fun CardDetailOverviewCard(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "${MoneyUtils.formatCents(subProgress.currentSpendCents)} of ${MoneyUtils.formatCents(subProgress.targetSpendCents)}",
+                                    text = "Est. ${MoneyUtils.formatCents(subProgress.currentSpendCents)} of ${MoneyUtils.formatCents(subProgress.targetSpendCents)}",
                                     style = TabularNumStyle.copy(fontSize = 12.sp),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -275,11 +275,22 @@ internal fun CardDetailOverviewCard(
                                     if (it >= 0) "${it}d left" else "Ended"
                                 } ?: "${MoneyUtils.formatCents(subProgress.remainingSpendCents)} left"
                                 Text(
-                                    text = deadlineText,
+                                    text = if (subProgress.deadlineIsEstimated) "$deadlineText (Est.)" else deadlineText,
                                     style = TabularNumStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
                                     color = if (subProgress.status == SubTrackerStatus.AT_RISK) OrbitTheme.colors.danger else MaterialTheme.colorScheme.onSurface
                                 )
                             }
+                            val disclaimer = if (subProgress.windowStartIsEstimated) {
+                                "Best guess from earliest synced activity (excludes transfers, payments, fees & credits; subtracts refunds). Confirm with your issuer."
+                            } else {
+                                "Best guess from synced purchases (excludes transfers, payments, fees & credits; subtracts refunds). Confirm with your issuer."
+                            }
+                            Text(
+                                text = disclaimer,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.5.sp,
+                                color = MaterialTheme.colorScheme.outline
+                            )
                         } else {
                             val targetHint = strat.subTargetSpendCents?.let {
                                 "Min spend ${MoneyUtils.formatCents(it)} \u00B7 Add Opened Date to track spend progress"

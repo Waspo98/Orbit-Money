@@ -242,6 +242,19 @@ fun CardEditorStrategyTab(
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
+                                CurrencyTextField(
+                                    cents = draft.subManualSpendOffsetCents,
+                                    onCentsChange = { c ->
+                                        controller.updateDraft { it.copy(subManualSpendOffsetCents = c.coerceAtLeast(0L)) }
+                                    },
+                                    label = "Prior / Unsynced Spend (Optional)",
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Text(
+                                    text = "Progress is estimated from synced purchases (excluding transfers, payments, fees & credits, minus refunds). Add prior spend here if charges occurred before syncing.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.outline
+                                )
                             }
                         }
                         WelcomeBonusMode.EARNED -> {

@@ -104,7 +104,7 @@ private fun WelcomeBonusRow(sub: SubProgressSummary, onClick: () -> Unit) {
             OrbitPillProgressBar(percent = sub.progressRatio, height = 6.dp)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "${MoneyUtils.formatCents(sub.currentSpendCents)} of ${MoneyUtils.formatCents(sub.targetSpendCents)}",
+                    text = "Est. ${MoneyUtils.formatCents(sub.currentSpendCents)} of ${MoneyUtils.formatCents(sub.targetSpendCents)}",
                     style = TabularNumStyle.copy(fontSize = 11.5.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -121,6 +121,16 @@ private fun WelcomeBonusRow(sub: SubProgressSummary, onClick: () -> Unit) {
                     color = if (sub.status == SubTrackerStatus.AT_RISK) OrbitTheme.colors.danger else MaterialTheme.colorScheme.outline
                 )
             }
+            Text(
+                text = if (sub.windowStartIsEstimated) {
+                    "Estimated from earliest synced activity \u00B7 Excludes transfers, fees & credits; confirm with issuer."
+                } else {
+                    "Estimated from synced purchases \u00B7 Excludes transfers, fees & credits; confirm with issuer."
+                },
+                style = MaterialTheme.typography.labelSmall,
+                fontSize = 10.5.sp,
+                color = MaterialTheme.colorScheme.outline
+            )
         }
     }
 }
