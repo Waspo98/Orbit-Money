@@ -179,7 +179,7 @@ fun CardEditorRewardsTab(
                 )
             }
         ) {
-            val lastShownDeletedReward = remember { mutableStateOf(draft.lastDeletedReward) }
+            val lastShownDeletedReward = remember(draft.accountId) { mutableStateOf(draft.lastDeletedReward) }
             if (draft.lastDeletedReward != null) {
                 lastShownDeletedReward.value = draft.lastDeletedReward
             }

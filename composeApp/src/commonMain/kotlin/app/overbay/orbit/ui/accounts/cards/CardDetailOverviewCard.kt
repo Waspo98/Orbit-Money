@@ -312,25 +312,23 @@ internal fun CardDetailOverviewCard(
                     }
                 }
 
-                val show524Pill = (rewardsToolsEnabled || openedIso != null || strat.isBusinessCard)
+                val show524Pill = rewardsToolsEnabled && (!strat.countsToward524 || openedIso != null)
                 if (show524Pill || subEligibility != null) {
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        if (strat.isBusinessCard) {
-                            CardStatusPill("5/24 Exempt (Biz)", CardStatusTone.POSITIVE)
-                        } else if (openedIso != null) {
-                            val opened = LocalDateUtils.parseIsoDate(openedIso)
-                            val dropOff = opened?.let { LocalDateUtils.addMonthsClamped(it, 24) }
-                            val text = if (dropOff != null && dropOff > today) {
-                                "5/24 until ${CardFormat.formatMilestoneDate(LocalDateUtils.formatIsoDate(dropOff))}"
-                            } else {
-                                "5/24 Clear"
+                        if (show524Pill) {
+                            if (!strat.countsToward524) {
+                                val exemptLabel = if (strat.isBusinessCard) "5/24 Exempt (Biz)" else "5/24 Exempt"
+                                CardStatusPill(exemptLabel, CardStatusTone.POSITIVE)
+                            } else if (openedIso != null) {
+                                val dropOff = LocalDateUtils.parseIsoDate(openedIso)?.let { LocalDateUtils.addMonthsClamped(it, 24) }
+                                val active524 = dropOff != null && dropOff > today
+                                val text = if (active524) "5/24 until ${CardFormat.formatMilestoneDate(LocalDateUtils.formatIsoDate(dropOff!!))}" else "5/24 Clear"
+                                CardStatusPill(text, if (active524) CardStatusTone.WARNING else CardStatusTone.POSITIVE)
                             }
-                            val tone = if (dropOff != null && dropOff > today) CardStatusTone.WARNING else CardStatusTone.POSITIVE
-                            CardStatusPill(text, tone)
                         }
                         subEligibility?.let { elig ->
                             CardStatusPill(

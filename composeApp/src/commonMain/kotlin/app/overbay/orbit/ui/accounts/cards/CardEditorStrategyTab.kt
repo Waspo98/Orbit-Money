@@ -150,8 +150,9 @@ fun CardEditorStrategyTab(
                         ageLabel?.let { add("Age: $it") }
                         add("Anniversary: ${LocalDateUtils.monthShortName(parsedOpened.monthNumber)} ${parsedOpened.dayOfMonth}")
                         if (rewardsToolsEnabled) {
-                            if (draft.isBusinessCard) {
-                                add("5/24 Exempt (Biz)")
+                            val countsToward524 = draft.countsToward524Override ?: !draft.isBusinessCard
+                            if (!countsToward524) {
+                                add(if (draft.isBusinessCard) "5/24 Exempt (Biz)" else "5/24 Exempt")
                             } else {
                                 val dropOff = LocalDateUtils.addMonthsClamped(parsedOpened, 24)
                                 if (dropOff > today) {

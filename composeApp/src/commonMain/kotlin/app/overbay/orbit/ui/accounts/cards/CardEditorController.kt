@@ -310,6 +310,7 @@ class CardEditorController(
                     subEstimatedValueCents = null,
                     targetSpendCents = null,
                     targetDeadlineDate = null,
+                    subManualSpendOffsetCents = 0L,
                     subCompleted = false,
                     subReceivedDate = null
                 )

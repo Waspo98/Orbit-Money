@@ -50,6 +50,9 @@ object MerchantLogoImageCache {
     @Volatile
     private var confirmedUpstreamFailedUrlsSnapshot: Set<String> = emptySet()
 
+    @Volatile
+    private var configGeneration: Int = 0
+
     private val inFlightRequests = HashMap<String, Deferred<ImageBitmap?>>()
     private val reportedLogoStatuses = HashSet<String>()
 
@@ -59,6 +62,7 @@ object MerchantLogoImageCache {
     ) {
         selfHostedBaseUrlProvider = baseUrlProvider
         selfHostedCookieProvider = cookieProvider
+        configGeneration += 1
         // Clear any previously failed URLs (e.g. pre-auth/CORS misses) so they retry through the proxy.
         failedUrlsSnapshot = emptySet()
         confirmedUpstreamFailedUrlsSnapshot = emptySet()
@@ -67,6 +71,7 @@ object MerchantLogoImageCache {
     fun clearSelfHosted() {
         selfHostedBaseUrlProvider = null
         selfHostedCookieProvider = null
+        configGeneration += 1
     }
 
     internal data class ResolvedFetchTarget(
@@ -142,6 +147,7 @@ object MerchantLogoImageCache {
             bitmapSnapshot[url]?.let { return it }
             if (url in failedUrlsSnapshot) return null
             inFlightRequests.getOrPut(url) {
+                val requestGeneration = configGeneration
                 fetchScope.async {
                     var confirmedUpstreamFailure = false
                     try {
@@ -195,9 +201,11 @@ object MerchantLogoImageCache {
                         bitmap
                     } catch (_: Throwable) {
                         stateMutex.withLock {
-                            failedUrlsSnapshot = failedUrlsSnapshot + url
-                            if (confirmedUpstreamFailure) {
-                                confirmedUpstreamFailedUrlsSnapshot = confirmedUpstreamFailedUrlsSnapshot + url
+                            if (configGeneration == requestGeneration) {
+                                failedUrlsSnapshot = failedUrlsSnapshot + url
+                                if (confirmedUpstreamFailure) {
+                                    confirmedUpstreamFailedUrlsSnapshot = confirmedUpstreamFailedUrlsSnapshot + url
+                                }
                             }
                         }
                         null

@@ -285,7 +285,9 @@ class CardEditorControllerTest {
         controller.setWelcomeBonusMode(WelcomeBonusMode.WORKING)
         assertEquals(WelcomeBonusMode.WORKING, controller.draft.value!!.welcomeBonusMode)
 
-        controller.updateDraft { it.copy(subRewardText = "60k Pts", targetSpendCents = 400000L) }
+        controller.updateDraft {
+            it.copy(subRewardText = "60k Pts", targetSpendCents = 400000L, subManualSpendOffsetCents = 75000L)
+        }
         assertEquals(WelcomeBonusMode.WORKING, controller.draft.value!!.welcomeBonusMode)
 
         // Switching to EARNED preserves subRewardText so user sees what bonus was earned
@@ -303,6 +305,8 @@ class CardEditorControllerTest {
         assertEquals(WelcomeBonusMode.NONE, controller.draft.value!!.welcomeBonusMode)
         assertNull(controller.draft.value!!.subRewardText)
         assertNull(controller.draft.value!!.targetSpendCents)
+        assertEquals(0L, controller.draft.value!!.subManualSpendOffsetCents)
+        assertEquals(0L, controller.draft.value!!.toProfile().strategy.subManualSpendOffsetCents)
     }
 
     @Test

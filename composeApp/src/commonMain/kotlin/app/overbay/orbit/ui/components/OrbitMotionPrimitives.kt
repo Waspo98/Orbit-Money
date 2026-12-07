@@ -93,6 +93,10 @@ private class OrbitTactilePressNode(
     private var passivePointerNode: SuspendingPointerInputModifierNode? = null
 
     override fun onAttach() {
+        if (scaleAnim.value != 1f) {
+            animJob?.cancel()
+            animJob = coroutineScope.launch { scaleAnim.snapTo(1f) }
+        }
         syncObservationMode()
     }
 
@@ -108,6 +112,7 @@ private class OrbitTactilePressNode(
         this.pressedScale = pressedScale
         this.interactionSource = interactionSource
         if (isAttached && sourceChanged) {
+            animatePressed(false)
             syncObservationMode()
         }
     }
@@ -166,18 +171,21 @@ private class OrbitTactilePressNode(
                         }
                         if (!abortedBeforePress) {
                             animatePressed(true)
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Final)
-                                val change = event.changes.firstOrNull { it.id == down.id }
-                                    ?: event.changes.firstOrNull()
-                                if (change == null ||
-                                    !change.pressed ||
-                                    (change.position - down.position).getDistance() > touchSlop
-                                ) {
-                                    break
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Final)
+                                    val change = event.changes.firstOrNull { it.id == down.id }
+                                        ?: event.changes.firstOrNull()
+                                    if (change == null ||
+                                        !change.pressed ||
+                                        (change.position - down.position).getDistance() > touchSlop
+                                    ) {
+                                        break
+                                    }
                                 }
+                            } finally {
+                                animatePressed(false)
                             }
-                            animatePressed(false)
                         }
                     }
                 }

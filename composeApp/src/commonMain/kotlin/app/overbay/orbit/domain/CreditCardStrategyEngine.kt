@@ -375,17 +375,19 @@ object CreditCardStrategyEngine {
         if (targetCents <= 0L && strategy.subRewardText.isNullOrBlank()) return null
 
         val parsedOpened = LocalDateUtils.parseIsoDate(strategy.openedDate)
+        val parsedDeadline = LocalDateUtils.parseIsoDate(strategy.subDeadlineDate)
         val fallbackOpened = if (parsedOpened == null) {
-            transactions
+            transactions.asSequence()
                 .filter { it.accountId == account.id && !it.effectiveIsIgnored }
-                .minOfOrNull { it.effectiveDate.take(10) }
-                ?.let { LocalDateUtils.parseIsoDate(it) }
+                .mapNotNull { LocalDateUtils.parseIsoDate(it.effectiveDate.take(10)) }
+                .minOrNull()
+                ?: parsedDeadline?.let { LocalDateUtils.addMonthsClamped(it, -3) }
+                ?: if (strategy.subManualSpendOffsetCents > 0L) today else null
         } else null
         val opened = parsedOpened ?: fallbackOpened ?: return null
         val windowStartIsEstimated = parsedOpened == null
-        val deadlineIsEstimated = strategy.subDeadlineDate.isNullOrBlank()
-        val deadline = LocalDateUtils.parseIsoDate(strategy.subDeadlineDate)
-            ?: LocalDateUtils.addMonthsClamped(opened, 3)
+        val deadlineIsEstimated = parsedDeadline == null
+        val deadline = parsedDeadline ?: LocalDateUtils.addMonthsClamped(opened, 3)
 
         val openedIso = LocalDateUtils.formatIsoDate(opened)
         val deadlineIso = LocalDateUtils.formatIsoDate(deadline)

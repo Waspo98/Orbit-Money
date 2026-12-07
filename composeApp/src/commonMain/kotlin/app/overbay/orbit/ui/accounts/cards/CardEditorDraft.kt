@@ -191,7 +191,7 @@ data class CardEditorDraft(
                 subEstimatedValueCents = if (welcomeBonusMode == WelcomeBonusMode.NONE) null else subEstimatedValueCents,
                 subTargetSpendCents = if (welcomeBonusMode == WelcomeBonusMode.NONE) null else targetSpendCents,
                 subDeadlineDate = if (welcomeBonusMode == WelcomeBonusMode.NONE) null else targetDeadlineDate?.trim()?.ifBlank { null },
-                subManualSpendOffsetCents = subManualSpendOffsetCents,
+                subManualSpendOffsetCents = if (welcomeBonusMode == WelcomeBonusMode.NONE) 0L else subManualSpendOffsetCents,
                 subCompleted = welcomeBonusMode == WelcomeBonusMode.EARNED,
                 subReceivedDate = if (welcomeBonusMode == WelcomeBonusMode.EARNED) subReceivedDate?.trim()?.ifBlank { null } else null,
                 subCooldownMonths = subCooldownMonths,

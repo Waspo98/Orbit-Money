@@ -97,5 +97,17 @@ test('fetchProxiedLogoImage validates redirects against SSRF and proxies valid P
   });
   assert.equal(svgRejected.ok, false);
   assert.equal(svgRejected.status, 415);
+
+  // HTML/SVG masquerading with a spoofed image/png Content-Type must also be rejected
+  const spoofedPng = await fetchProxiedLogoImage('https://logos.example.com/spoofed.png', {
+    lookupFn: async () => [{ address: '93.184.216.34', family: 4 }],
+    fetchImpl: async () =>
+      new Response('<html><body>Not actually a PNG</body></html>', {
+        status: 200,
+        headers: { 'content-type': 'image/png' }
+      })
+  });
+  assert.equal(spoofedPng.ok, false);
+  assert.equal(spoofedPng.status, 415);
   assert.equal(sniffRasterImageMime(PNG_HEADER), 'image/png');
 });

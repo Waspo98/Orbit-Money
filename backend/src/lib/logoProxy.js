@@ -1,15 +1,6 @@
 import dns from 'dns/promises';
 import net from 'net';
 
-const ALLOWED_IMAGE_MIME_TYPES = new Set([
-  'image/png',
-  'image/jpeg',
-  'image/jpg',
-  'image/webp',
-  'image/gif',
-  'image/bmp'
-]);
-
 const DEFAULT_MAX_BYTES = 1024 * 1024; // 1 MB
 const DEFAULT_TIMEOUT_MS = 6000;
 const DEFAULT_MAX_REDIRECTS = 3;
@@ -250,12 +241,7 @@ export async function fetchProxiedLogoImage(
       return { ok: false, status: 404, error: 'Upstream returned an empty logo.' };
     }
 
-    const declaredMime = String(response.headers.get('content-type') || '')
-      .split(';')[0]
-      .trim()
-      .toLowerCase();
-    const sniffedMime = sniffRasterImageMime(buffer);
-    const resolvedMime = sniffedMime || (ALLOWED_IMAGE_MIME_TYPES.has(declaredMime) ? declaredMime : null);
+    const resolvedMime = sniffRasterImageMime(buffer);
 
     if (!resolvedMime) {
       return { ok: false, status: 415, error: 'Unsupported logo image format.' };
@@ -265,7 +251,7 @@ export async function fetchProxiedLogoImage(
       ok: true,
       status: 200,
       buffer,
-      contentType: resolvedMime === 'image/jpg' ? 'image/jpeg' : resolvedMime
+      contentType: resolvedMime
     };
   }
 

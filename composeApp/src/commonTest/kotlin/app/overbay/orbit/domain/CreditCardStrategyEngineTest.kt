@@ -252,6 +252,36 @@ class CreditCardStrategyEngineTest {
     }
 
     @Test
+    fun computeSubProgressIgnoresMalformedDatesAndSupportsPriorSpendWithoutTransactions() {
+        val acctWithBadTxn = creditAccount(
+            1L, "Card With Blank Date Txn",
+            strategy = CreditCardStrategy(openedDate = null, subTargetSpendCents = 4000_00L)
+        )
+        val txns = listOf(
+            Transaction(id = 1L, accountId = 1L, originalDate = "", originalMerchant = "Broken Import", originalAmountCents = -50_00L),
+            Transaction(id = 2L, accountId = 1L, originalDate = "2026-10-05", originalMerchant = "Target", originalAmountCents = -800_00L)
+        )
+        val fromValidTxn = CreditCardStrategyEngine.computeSubProgress(acctWithBadTxn, txns, refToday)
+        assertNotNull(fromValidTxn)
+        assertTrue(fromValidTxn.windowStartIsEstimated)
+        assertEquals(800_00L, fromValidTxn.currentSpendCents)
+
+        val acctPriorOnly = creditAccount(
+            2L, "Brand New Card",
+            strategy = CreditCardStrategy(
+                openedDate = null,
+                subTargetSpendCents = 4000_00L,
+                subManualSpendOffsetCents = 1500_00L
+            )
+        )
+        val priorProgress = CreditCardStrategyEngine.computeSubProgress(acctPriorOnly, emptyList(), refToday)
+        assertNotNull(priorProgress)
+        assertTrue(priorProgress.windowStartIsEstimated)
+        assertEquals(1500_00L, priorProgress.currentSpendCents)
+        assertEquals(2500_00L, priorProgress.remainingSpendCents)
+    }
+
+    @Test
     fun cardTransactionClassifierFiltersUntaggedPaymentsAndNonSpendCharges() {
         val purchase = Transaction(id = 1L, accountId = 1L, originalDate = "2026-10-05", originalMerchant = "Best Buy", originalAmountCents = -1000_00L)
         val untaggedPayment = Transaction(id = 2L, accountId = 1L, originalDate = "2026-10-10", originalMerchant = "PAYMENT THANK YOU", originalAmountCents = 1500_00L, isTransfer = false)
