@@ -14,7 +14,7 @@ enum class CardEditorTab(val label: String) {
     CARD("Card"),
     BILLING("Billing"),
     REWARDS("Rewards"),
-    STRATEGY("Strategy")
+    STRATEGY("History")
 }
 
 data class CardEditorDraft(
@@ -26,7 +26,7 @@ data class CardEditorDraft(
     // Appearance & Identity (hybrid artworkUrl + CardArtPalette fallback)
     val cardName: String = "",
     val issuer: String = "",
-    val network: String = "Visa",
+    val network: String = "",
     val artKey: String? = null,
     val artworkUrl: String? = null,
     // Billing & Cycle
@@ -50,9 +50,11 @@ data class CardEditorDraft(
     val cardholder: String? = null,
     val openedDate: String? = null,
     val closedDate: String? = null,
+    val productChangedFrom: String? = null,
     val isBusinessCard: Boolean = false,
     val countsToward524Override: Boolean? = null,
     // Welcome Bonus
+    val welcomeBonusMode: WelcomeBonusMode = WelcomeBonusMode.NONE,
     val subRewardText: String? = null,
     val subEstimatedValueCents: Cents? = null,
     val targetSpendCents: Cents? = null,
@@ -79,17 +81,11 @@ data class CardEditorDraft(
     val saveError: String? = null,
     val showDiscardConfirm: Boolean = false,
     val lastDeletedBenefit: CardBenefit? = null,
+    val lastDeletedReward: Pair<Int, RewardCategory>? = null,
     val originalProfile: CreditCardProfile? = null,
     val originalAccountName: String = "",
     val originalAccountInstitution: String = ""
 ) {
-    val welcomeBonusMode: WelcomeBonusMode
-        get() = when {
-            subReceivedDate != null || subCompleted -> WelcomeBonusMode.EARNED
-            targetSpendCents != null || !subRewardText.isNullOrBlank() -> WelcomeBonusMode.WORKING
-            else -> WelcomeBonusMode.NONE
-        }
-
     val errors: Map<String, String>
         get() {
             val errs = mutableMapOf<String, String>()
@@ -112,11 +108,27 @@ data class CardEditorDraft(
                     errs["promoEndDate"] = "Valid promo end date is required"
                 }
             }
-            if (!openedDate.isNullOrBlank() && LocalDateUtils.parseIsoDate(openedDate) == null) {
+            val parsedOpened = openedDate?.takeIf { it.isNotBlank() }?.let { LocalDateUtils.parseIsoDate(it) }
+            if (!openedDate.isNullOrBlank() && parsedOpened == null) {
                 errs["openedDate"] = "Invalid opened date format"
             }
-            if (!targetDeadlineDate.isNullOrBlank() && LocalDateUtils.parseIsoDate(targetDeadlineDate) == null) {
+            val parsedClosed = closedDate?.takeIf { it.isNotBlank() }?.let { LocalDateUtils.parseIsoDate(it) }
+            if (!closedDate.isNullOrBlank() && parsedClosed == null) {
+                errs["closedDate"] = "Invalid closed date format"
+            } else if (parsedOpened != null && parsedClosed != null && parsedClosed < parsedOpened) {
+                errs["closedDate"] = "Closed date cannot be before opened date"
+            }
+            val parsedDeadline = targetDeadlineDate?.takeIf { it.isNotBlank() }?.let { LocalDateUtils.parseIsoDate(it) }
+            if (!targetDeadlineDate.isNullOrBlank() && parsedDeadline == null) {
                 errs["targetDeadlineDate"] = "Invalid deadline date format"
+            } else if (welcomeBonusMode == WelcomeBonusMode.WORKING && parsedOpened != null && parsedDeadline != null && parsedDeadline < parsedOpened) {
+                errs["targetDeadlineDate"] = "Spend deadline cannot be before opened date"
+            }
+            val parsedSubReceived = subReceivedDate?.takeIf { it.isNotBlank() }?.let { LocalDateUtils.parseIsoDate(it) }
+            if (!subReceivedDate.isNullOrBlank() && parsedSubReceived == null) {
+                errs["subReceivedDate"] = "Invalid bonus received date format"
+            } else if (welcomeBonusMode == WelcomeBonusMode.EARNED && parsedOpened != null && parsedSubReceived != null && parsedSubReceived < parsedOpened) {
+                errs["subReceivedDate"] = "Bonus received date cannot be before opened date"
             }
             if (hasAnnualFee && !annualFeePostDate.isNullOrBlank() && LocalDateUtils.parseIsoDate(annualFeePostDate) == null) {
                 errs["annualFeePostDate"] = "Invalid annual fee post date"
@@ -128,7 +140,7 @@ data class CardEditorDraft(
 
     fun tabForErrorKey(key: String): CardEditorTab = when (key) {
         "statementCloseDay", "paymentDueDay", "apr", "promoApr", "promoEndDate", "annualFeePostDate" -> CardEditorTab.BILLING
-        "openedDate", "targetDeadlineDate" -> CardEditorTab.STRATEGY
+        "openedDate", "closedDate", "targetDeadlineDate", "subReceivedDate" -> CardEditorTab.STRATEGY
         else -> CardEditorTab.CARD
     }
 
@@ -172,15 +184,16 @@ data class CardEditorDraft(
                 cardholder = cardholder?.trim()?.ifBlank { null },
                 openedDate = openedDate?.trim()?.ifBlank { null },
                 closedDate = closedDate?.trim()?.ifBlank { null },
+                productChangedFrom = productChangedFrom?.trim()?.ifBlank { null },
                 isBusinessCard = isBusinessCard,
                 countsToward524Override = countsToward524Override,
-                subRewardText = subRewardText?.trim()?.ifBlank { null },
-                subEstimatedValueCents = subEstimatedValueCents,
-                subTargetSpendCents = targetSpendCents,
-                subDeadlineDate = targetDeadlineDate?.trim()?.ifBlank { null },
+                subRewardText = if (welcomeBonusMode == WelcomeBonusMode.NONE) null else subRewardText?.trim()?.ifBlank { null },
+                subEstimatedValueCents = if (welcomeBonusMode == WelcomeBonusMode.NONE) null else subEstimatedValueCents,
+                subTargetSpendCents = if (welcomeBonusMode == WelcomeBonusMode.NONE) null else targetSpendCents,
+                subDeadlineDate = if (welcomeBonusMode == WelcomeBonusMode.NONE) null else targetDeadlineDate?.trim()?.ifBlank { null },
                 subManualSpendOffsetCents = subManualSpendOffsetCents,
-                subCompleted = subCompleted,
-                subReceivedDate = subReceivedDate?.trim()?.ifBlank { null },
+                subCompleted = welcomeBonusMode == WelcomeBonusMode.EARNED,
+                subReceivedDate = if (welcomeBonusMode == WelcomeBonusMode.EARNED) subReceivedDate?.trim()?.ifBlank { null } else null,
                 subCooldownMonths = subCooldownMonths,
                 authorizedUserMemberIds = authorizedUserMemberIds
             )
@@ -192,6 +205,11 @@ data class CardEditorDraft(
             val p = profile ?: CreditCardProfile(accountId = account.id)
             val strat = p.strategy
             val isInitialSetup = p.cardName.isNullOrBlank() && p.benefits.isEmpty() && p.rewardCategories.isEmpty()
+            val initialBonusMode = when {
+                !strat.subReceivedDate.isNullOrBlank() || strat.subCompleted -> WelcomeBonusMode.EARNED
+                strat.subTargetSpendCents != null || !strat.subRewardText.isNullOrBlank() -> WelcomeBonusMode.WORKING
+                else -> WelcomeBonusMode.NONE
+            }
 
             val draft = CardEditorDraft(
                 accountId = account.id,
@@ -200,7 +218,7 @@ data class CardEditorDraft(
                 accountInstitution = account.institution.orEmpty(),
                 cardName = p.cardName.orEmpty(),
                 issuer = p.issuerName.orEmpty(),
-                network = p.network ?: "Visa",
+                network = p.network.orEmpty(),
                 artKey = p.imageUrl,
                 artworkUrl = p.artworkUrl,
                 creditLimitCents = p.creditLimitCents,
@@ -214,7 +232,9 @@ data class CardEditorDraft(
                 annualFeePostDate = p.annualFeePostDate,
                 cardholderMemberId = strat.cardholderMemberId, cardholder = strat.cardholder,
                 openedDate = strat.openedDate, closedDate = strat.closedDate,
+                productChangedFrom = strat.productChangedFrom,
                 isBusinessCard = strat.isBusinessCard, countsToward524Override = strat.countsToward524Override,
+                welcomeBonusMode = initialBonusMode,
                 subRewardText = strat.subRewardText, subEstimatedValueCents = strat.subEstimatedValueCents,
                 targetSpendCents = strat.subTargetSpendCents,
                 targetDeadlineDate = strat.subDeadlineDate, subManualSpendOffsetCents = strat.subManualSpendOffsetCents,

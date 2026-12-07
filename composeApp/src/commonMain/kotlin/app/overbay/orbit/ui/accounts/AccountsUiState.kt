@@ -11,6 +11,7 @@ import app.overbay.orbit.data.model.Transaction
 import app.overbay.orbit.domain.AccountClosureCandidate
 import app.overbay.orbit.domain.AccountClosureResolution
 import app.overbay.orbit.domain.CardCycleStatus
+import app.overbay.orbit.domain.CardHistorySummary
 import app.overbay.orbit.domain.Cents
 import app.overbay.orbit.domain.CreditCardPortfolioSummary
 import app.overbay.orbit.domain.CreditCardStrategyEngine
@@ -96,6 +97,7 @@ data class AccountsUiState(
     val perkUsageTarget: PerkUsageTarget? = null,
     val selectedCardPlayer: String = CreditCardStrategyEngine.ALL_PLAYERS,
     val cardPortfolioSummary: CreditCardPortfolioSummary = CreditCardPortfolioSummary(),
+    val cardHistorySummary: CardHistorySummary = CardHistorySummary(),
     val householdCredit: HouseholdCreditSummary? = null,
     val cardCycles: List<CardCycleStatus> = emptyList(),
     val feesAhead: List<AnnualFeeCardItem> = emptyList(),
@@ -104,6 +106,9 @@ data class AccountsUiState(
     val showUsedPerks: Boolean = false,
     val showCardPerksCustomize: Boolean = false,
     val perkPeriodFilter: PerkPeriodFilter = PerkPeriodFilter.ALL,
+    val cardHistoryFilter: CardHistoryFilter = CardHistoryFilter.ALL,
+    val showClosedCardsInHistory: Boolean = false,
+    val detailPerksExpandedOverrides: Map<Long, Boolean> = emptyMap(),
     val whichCardQuery: String = "",
     val chase524SelectedHolderKey: String? = null,
     val lastPerkUndoEvent: PerkToggleUndoEvent? = null,

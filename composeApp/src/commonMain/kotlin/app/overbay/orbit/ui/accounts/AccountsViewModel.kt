@@ -194,11 +194,15 @@ class AccountsViewModel(
             showUsedPerks = ctrl.showUsedPerks,
             showCardPerksCustomize = ctrl.showCardPerksCustomize,
             perkPeriodFilter = ctrl.perkPeriodFilter,
+            cardHistoryFilter = ctrl.cardHistoryFilter,
+            showClosedCardsInHistory = ctrl.showClosedCardsInHistory,
+            detailPerksExpandedOverrides = ctrl.detailPerksExpandedOverrides,
             whichCardQuery = ctrl.whichCardQuery,
             chase524SelectedHolderKey = ctrl.chase524SelectedHolderKey,
             lastPerkUndoEvent = ctrl.lastPerkUndoEvent,
             selectedCardPlayer = hub.portfolio.selectedPlayer,
             cardPortfolioSummary = hub.portfolio,
+            cardHistorySummary = hub.history,
             householdCredit = hub.householdCredit,
             cardCycles = hub.cardCycles,
             feesAhead = hub.feesAhead,
@@ -299,6 +303,10 @@ class AccountsViewModel(
     fun dismissInspectorPane() {
         _selectedAccountId.value = null
         clearInspectorOverlays()
+    }
+
+    fun requestDismissInspectorPane() {
+        if (cardEditor.currentDraft?.isDirty == true) cardEditor.requestClose() else dismissInspectorPane()
     }
 
     fun openAddAccount(defaultType: AccountType = AccountType.CHECKING) {

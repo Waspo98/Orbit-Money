@@ -1,24 +1,31 @@
 package app.overbay.orbit.ui.accounts.cards
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.overbay.orbit.data.model.Transaction
 import app.overbay.orbit.domain.CreditCardStrategyEngine
 import app.overbay.orbit.domain.LocalDateUtils
+import app.overbay.orbit.theme.OrbitTheme
+import app.overbay.orbit.theme.TabularNumStyle
 import app.overbay.orbit.ui.components.CurrencyTextField
 import app.overbay.orbit.ui.components.DateFieldButton
 import app.overbay.orbit.ui.components.OrbitAccordionVisibility
@@ -47,6 +54,7 @@ fun CardEditorStrategyTab(
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalOrbitHaptics.current
+    val today = remember { LocalDateUtils.todayLocalDate() }
     val historySuggestions = remember(draft.accountId, transactions, draft.annualFeeCents) {
         CreditCardStrategyEngine.detectHistorySuggestions(
             accountId = draft.accountId,
@@ -55,43 +63,237 @@ fun CardEditorStrategyTab(
         )
     }
 
+    val parsedOpened = remember(draft.openedDate) { LocalDateUtils.parseIsoDate(draft.openedDate) }
+    val ageLabel = remember(draft.openedDate, draft.closedDate, today) {
+        CardFormat.formatAccountAge(draft.openedDate, today, draft.closedDate)
+    }
+    val liveEligibility = remember(
+        draft.openedDate,
+        draft.subReceivedDate,
+        draft.subCooldownMonths,
+        draft.welcomeBonusMode
+    ) {
+        if (draft.subCooldownMonths != null) {
+            CreditCardStrategyEngine.computeSubEligibility(draft.toProfile(), today)
+        } else null
+    }
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // 1. Account Timeline — ALWAYS visible (core lifecycle history)
+        OrbitSectionCard(
+            title = "Account Timeline",
+            subtitle = "Opening date, closure date & product-change history",
+            showHeaderDivider = false
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OrbitAccordionVisibility(
+                    visible = historySuggestions.suggestedOpenedDate != null &&
+                        draft.openedDate != historySuggestions.suggestedOpenedDate
+                ) {
+                    historySuggestions.suggestedOpenedDate?.let { opDate ->
+                        AssistChip(
+                            onClick = {
+                                haptics.confirm()
+                                controller.setOpenedDate(opDate)
+                            },
+                            label = {
+                                Text("Earliest activity ${CardFormat.formatMilestoneDate(opDate)} \u00B7 Set as Opened Date")
+                            }
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    DateFieldButton(
+                        date = parsedOpened,
+                        onDateSelected = { dt -> controller.setOpenedDate(LocalDateUtils.formatIsoDate(dt)) },
+                        onClear = { controller.setOpenedDate(null) },
+                        label = "Opened Date",
+                        placeholder = "Not Set",
+                        isError = draft.errors.containsKey("openedDate"),
+                        modifier = Modifier.weight(1f)
+                    )
+                    DateFieldButton(
+                        date = draft.closedDate?.let { LocalDateUtils.parseIsoDate(it) },
+                        onDateSelected = { dt ->
+                            controller.updateDraft { it.copy(closedDate = LocalDateUtils.formatIsoDate(dt)) }
+                        },
+                        onClear = {
+                            controller.updateDraft { it.copy(closedDate = null) }
+                        },
+                        label = "Closed Date",
+                        placeholder = "Active",
+                        isError = draft.errors.containsKey("closedDate"),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                OrbitTextField(
+                    value = draft.productChangedFrom.orEmpty(),
+                    onValueChange = { pc ->
+                        controller.updateDraft { it.copy(productChangedFrom = pc.ifBlank { null }) }
+                    },
+                    label = { Text("Product Changed From (Optional)") },
+                    placeholder = { Text("e.g. Sapphire Preferred") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (parsedOpened != null) {
+                    val summaryParts = buildList {
+                        ageLabel?.let { add("Age: $it") }
+                        add("Anniversary: ${LocalDateUtils.monthShortName(parsedOpened.monthNumber)} ${parsedOpened.dayOfMonth}")
+                        if (rewardsToolsEnabled) {
+                            if (draft.isBusinessCard) {
+                                add("5/24 Exempt (Biz)")
+                            } else {
+                                val dropOff = LocalDateUtils.addMonthsClamped(parsedOpened, 24)
+                                if (dropOff > today) {
+                                    add("Drops off 5/24 ${CardFormat.formatMilestoneDate(LocalDateUtils.formatIsoDate(dropOff))}")
+                                } else {
+                                    add("5/24 Clear")
+                                }
+                            }
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, OrbitTheme.colors.cardBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = summaryParts.joinToString(" \u00B7 "),
+                            style = TabularNumStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 2. Welcome Bonus (SUB) — ALWAYS visible; keeps Bonus Offer editable in Earned mode too
+        OrbitSectionCard(
+            title = "Welcome Bonus (SUB)",
+            subtitle = "Track sign-up bonus offer, spend target & earned date",
+            showHeaderDivider = false
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OrbitSegmentedTabRow(
+                    items = WelcomeBonusMode.entries,
+                    selected = draft.welcomeBonusMode,
+                    onSelect = { controller.setWelcomeBonusMode(it) },
+                    label = { mode ->
+                        when (mode) {
+                            WelcomeBonusMode.NONE -> "None"
+                            WelcomeBonusMode.WORKING -> "In Progress"
+                            WelcomeBonusMode.EARNED -> "Earned"
+                        }
+                    }
+                )
+
+                AnimatedContent(
+                    targetState = draft.welcomeBonusMode,
+                    transitionSpec = { orbitMorphContentTransform(clip = false) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = "welcomeBonusModeTransition"
+                ) { bonusMode ->
+                    when (bonusMode) {
+                        WelcomeBonusMode.WORKING -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                OrbitTextField(
+                                    value = draft.subRewardText.orEmpty(),
+                                    onValueChange = { t -> controller.updateDraft { it.copy(subRewardText = t.ifBlank { null }) } },
+                                    label = { Text("Bonus Offer") },
+                                    placeholder = { Text("e.g. 75,000 Ultimate Rewards pts") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    CurrencyTextField(
+                                        cents = draft.targetSpendCents ?: 0L,
+                                        onCentsChange = { c ->
+                                            controller.updateDraft { it.copy(targetSpendCents = c.takeIf { it > 0L }) }
+                                        },
+                                        label = "Min Spend",
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    DateFieldButton(
+                                        date = draft.targetDeadlineDate?.let { LocalDateUtils.parseIsoDate(it) },
+                                        onDateSelected = { dt ->
+                                            controller.updateDraft { it.copy(targetDeadlineDate = LocalDateUtils.formatIsoDate(dt)) }
+                                        },
+                                        onClear = {
+                                            controller.updateDraft { it.copy(targetDeadlineDate = null) }
+                                        },
+                                        label = "Spend Deadline",
+                                        placeholder = "Not Set",
+                                        isError = draft.errors.containsKey("targetDeadlineDate"),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+                        WelcomeBonusMode.EARNED -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                OrbitTextField(
+                                    value = draft.subRewardText.orEmpty(),
+                                    onValueChange = { t -> controller.updateDraft { it.copy(subRewardText = t.ifBlank { null }) } },
+                                    label = { Text("Bonus Offer Earned") },
+                                    placeholder = { Text("e.g. 75,000 Ultimate Rewards pts") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                DateFieldButton(
+                                    date = draft.subReceivedDate?.let { LocalDateUtils.parseIsoDate(it) },
+                                    onDateSelected = { dt ->
+                                        controller.updateDraft { it.copy(subReceivedDate = LocalDateUtils.formatIsoDate(dt)) }
+                                    },
+                                    onClear = {
+                                        controller.updateDraft { it.copy(subReceivedDate = null) }
+                                    },
+                                    label = "Bonus Received Date",
+                                    placeholder = "Not Set",
+                                    isError = draft.errors.containsKey("subReceivedDate")
+                                )
+                            }
+                        }
+                        WelcomeBonusMode.NONE -> Unit
+                    }
+                }
+
+                if (liveEligibility != null && (parsedOpened != null || !draft.subReceivedDate.isNullOrBlank())) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        CardStatusPill(
+                            text = liveEligibility.statusLabel,
+                            tone = if (liveEligibility.isEligibleNow) CardStatusTone.POSITIVE else CardStatusTone.NEUTRAL
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3. 5/24 & Cooldown Rules (Strategy Tools)
         if (rewardsToolsEnabled) {
             OrbitSectionCard(
-                title = "Card Timeline & 5/24 Status",
-                subtitle = "Account age, Chase 5/24 eligibility & bonus cooldown",
+                title = "5/24 & Cooldown Rules",
+                subtitle = "Chase 5/24 slot eligibility & issuer bonus cooldown",
                 showHeaderDivider = false
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OrbitAccordionVisibility(
-                        visible = historySuggestions.suggestedOpenedDate != null &&
-                            draft.openedDate != historySuggestions.suggestedOpenedDate
-                    ) {
-                        historySuggestions.suggestedOpenedDate?.let { opDate ->
-                            AssistChip(
-                                onClick = {
-                                    haptics.confirm()
-                                    controller.setOpenedDate(opDate)
-                                },
-                                label = {
-                                    Text("Earliest activity ${CardFormat.formatCardDate(opDate)} · Set as Opened Date")
-                                }
-                            )
-                        }
-                    }
-
-                    DateFieldButton(
-                        date = draft.openedDate?.let { LocalDateUtils.parseIsoDate(it) },
-                        onDateSelected = { dt -> controller.setOpenedDate(LocalDateUtils.formatIsoDate(dt)) },
-                        onClear = { controller.setOpenedDate(null) },
-                        label = "Card Opened Date",
-                        placeholder = "Not Set",
-                        isError = draft.errors.containsKey("openedDate")
-                    )
-
                     OrbitSwitchRow(
                         title = "Business Card (5/24 Exempt)",
                         subtitle = "Exclude this card from personal Chase 5/24 count",
@@ -121,99 +323,18 @@ fun CardEditorStrategyTab(
                     }
                 }
             }
-
-            OrbitSectionCard(
-                title = "Welcome Bonus Tracker",
-                subtitle = "Sign-up bonus minimum spend & completion date",
-                showHeaderDivider = false
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OrbitSegmentedTabRow(
-                        items = WelcomeBonusMode.entries,
-                        selected = draft.welcomeBonusMode,
-                        onSelect = { controller.setWelcomeBonusMode(it) },
-                        label = { mode ->
-                            when (mode) {
-                                WelcomeBonusMode.NONE -> "None"
-                                WelcomeBonusMode.WORKING -> "In Progress"
-                                WelcomeBonusMode.EARNED -> "Earned"
-                            }
-                        }
-                    )
-
-                    AnimatedContent(
-                        targetState = draft.welcomeBonusMode,
-                        transitionSpec = { orbitMorphContentTransform(clip = false) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { bonusMode ->
-                        when (bonusMode) {
-                            WelcomeBonusMode.WORKING -> {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    OrbitTextField(
-                                        value = draft.subRewardText.orEmpty(),
-                                        onValueChange = { t -> controller.updateDraft { it.copy(subRewardText = t.ifBlank { null }) } },
-                                        label = { Text("Bonus Offer") },
-                                        placeholder = { Text("e.g. 75,000 Ultimate Rewards pts") },
-                                        singleLine = true,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        CurrencyTextField(
-                                            cents = draft.targetSpendCents ?: 0L,
-                                            onCentsChange = { c ->
-                                                controller.updateDraft { it.copy(targetSpendCents = c.takeIf { it > 0L }) }
-                                            },
-                                            label = "Min Spend",
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        DateFieldButton(
-                                            date = draft.targetDeadlineDate?.let { LocalDateUtils.parseIsoDate(it) },
-                                            onDateSelected = { dt ->
-                                                controller.updateDraft { it.copy(targetDeadlineDate = LocalDateUtils.formatIsoDate(dt)) }
-                                            },
-                                            onClear = {
-                                                controller.updateDraft { it.copy(targetDeadlineDate = null) }
-                                            },
-                                            label = "Spend Deadline",
-                                            placeholder = "Not Set",
-                                            isError = draft.errors.containsKey("targetDeadlineDate"),
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                }
-                            }
-                            WelcomeBonusMode.EARNED -> {
-                                DateFieldButton(
-                                    date = draft.subReceivedDate?.let { LocalDateUtils.parseIsoDate(it) },
-                                    onDateSelected = { dt ->
-                                        controller.updateDraft { it.copy(subReceivedDate = LocalDateUtils.formatIsoDate(dt)) }
-                                    },
-                                    onClear = {
-                                        controller.updateDraft { it.copy(subReceivedDate = null) }
-                                    },
-                                    label = "Bonus Received Date",
-                                    placeholder = "Not Set"
-                                )
-                            }
-                            WelcomeBonusMode.NONE -> Unit
-                        }
-                    }
-                }
-            }
         }
 
+        // 4. Notes & Memo
         OrbitSectionCard(
             title = "Notes & Memo",
-            subtitle = "Retention offers, product-change history & private notes",
+            subtitle = "Retention offers, downgrade paths & private card notes",
             showHeaderDivider = false
         ) {
             OrbitTextField(
                 value = draft.notes.orEmpty(),
                 onValueChange = { t -> controller.updateDraft { it.copy(notes = t.ifBlank { null }) } },
-                placeholder = { Text("Add retention offers, downgrade paths, or card notes…") },
+                placeholder = { Text("Add retention offers, downgrade paths, or card notes\u2026") },
                 minLines = 3,
                 modifier = Modifier.fillMaxWidth()
             )

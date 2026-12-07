@@ -105,13 +105,20 @@ class CardEditorController(
             val applied = template.applyToProfile(baseProfile)
             val resolvedInst = current.accountInstitution.takeIf { it.isNotBlank() } ?: template.issuerName
 
+            val hasTemplateSub = applied.strategy.subTargetSpendCents != null || !applied.strategy.subRewardText.isNullOrBlank()
+            val resolvedBonusMode = when {
+                current.welcomeBonusMode == WelcomeBonusMode.EARNED -> WelcomeBonusMode.EARNED
+                hasTemplateSub -> WelcomeBonusMode.WORKING
+                else -> current.welcomeBonusMode
+            }
+
             current.copy(
                 step = CardEditorStep.FORM,
                 saveError = null,
                 accountInstitution = resolvedInst,
                 cardName = applied.cardName.orEmpty(),
                 issuer = applied.issuerName.orEmpty(),
-                network = applied.network ?: "Visa",
+                network = applied.network.orEmpty(),
                 artKey = applied.imageUrl,
                 artworkUrl = applied.artworkUrl,
                 annualFeeCents = applied.annualFeeCents,
@@ -124,6 +131,7 @@ class CardEditorController(
                 countsToward524Override = applied.strategy.countsToward524Override,
                 subCooldownMonths = applied.strategy.subCooldownMonths,
                 subSpendWindowDays = template.subSpendWindowDays,
+                welcomeBonusMode = resolvedBonusMode,
                 subRewardText = applied.strategy.subRewardText,
                 subEstimatedValueCents = applied.strategy.subEstimatedValueCents,
                 targetSpendCents = applied.strategy.subTargetSpendCents,
@@ -254,11 +262,33 @@ class CardEditorController(
     fun removeReward(index: Int) {
         modifyDraft { current ->
             if (current == null || index !in current.rewardCategories.indices) return@modifyDraft current
+            val removed = current.rewardCategories[index]
             val updated = current.rewardCategories.toMutableList().also { it.removeAt(index) }
             val updatedIds = current.rewardRowIds.toMutableList().also {
                 if (index in it.indices) it.removeAt(index)
             }
-            current.copy(rewardCategories = updated, rewardRowIds = updatedIds)
+            current.copy(
+                rewardCategories = updated,
+                rewardRowIds = updatedIds,
+                lastDeletedReward = index to removed
+            )
+        }
+    }
+
+    fun undoRemoveReward() {
+        modifyDraft { current ->
+            val (idx, reward) = current?.lastDeletedReward ?: return@modifyDraft current
+            val insertAt = idx.coerceIn(0, current.rewardCategories.size)
+            val updated = current.rewardCategories.toMutableList().also { it.add(insertAt, reward) }
+            val updatedIds = current.rewardRowIds.toMutableList().also {
+                it.add(insertAt.coerceIn(0, it.size), current.nextRewardRowId)
+            }
+            current.copy(
+                rewardCategories = updated,
+                rewardRowIds = updatedIds,
+                nextRewardRowId = current.nextRewardRowId + 1L,
+                lastDeletedReward = null
+            )
         }
     }
 
@@ -275,6 +305,7 @@ class CardEditorController(
             if (current == null) return@modifyDraft null
             when (mode) {
                 WelcomeBonusMode.NONE -> current.copy(
+                    welcomeBonusMode = WelcomeBonusMode.NONE,
                     subRewardText = null,
                     subEstimatedValueCents = null,
                     targetSpendCents = null,
@@ -283,10 +314,11 @@ class CardEditorController(
                     subReceivedDate = null
                 )
                 WelcomeBonusMode.WORKING -> current.copy(
-                    subCompleted = false,
-                    subReceivedDate = null
+                    welcomeBonusMode = WelcomeBonusMode.WORKING,
+                    subCompleted = false
                 )
                 WelcomeBonusMode.EARNED -> current.copy(
+                    welcomeBonusMode = WelcomeBonusMode.EARNED,
                     subCompleted = true
                 )
             }

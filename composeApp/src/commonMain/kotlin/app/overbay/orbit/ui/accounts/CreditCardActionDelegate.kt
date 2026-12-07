@@ -23,6 +23,13 @@ enum class PerkPeriodFilter(val label: String) {
     ANNUAL_PLUS("Annual+")
 }
 
+enum class CardHistoryFilter(val label: String) {
+    ALL("All"),
+    SUB_EARNED("SUB Earned"),
+    ACTIVE_SUB("Active SUB"),
+    MISSING_DATE("Missing Date")
+}
+
 enum class PerkToggleOrigin {
     CARD_PERKS,
     ACCOUNTS
@@ -56,6 +63,9 @@ data class CardPerksUiOptionsState(
     val showUsedPerks: Boolean = false,
     val showCardPerksCustomize: Boolean = false,
     val perkPeriodFilter: PerkPeriodFilter = PerkPeriodFilter.ALL,
+    val cardHistoryFilter: CardHistoryFilter = CardHistoryFilter.ALL,
+    val showClosedCardsInHistory: Boolean = false,
+    val detailPerksExpandedOverrides: Map<Long, Boolean> = emptyMap(),
     val whichCardQuery: String = "",
     val chase524SelectedHolderKey: String? = null,
     val lastPerkUndoEvent: PerkToggleUndoEvent? = null
@@ -73,6 +83,9 @@ class CreditCardActionDelegate(
     private val _showUsedPerks = MutableStateFlow(false)
     private val _showCardPerksCustomize = MutableStateFlow(false)
     private val _perkPeriodFilter = MutableStateFlow(PerkPeriodFilter.ALL)
+    private val _cardHistoryFilter = MutableStateFlow(CardHistoryFilter.ALL)
+    private val _showClosedCardsInHistory = MutableStateFlow(false)
+    private val _detailPerksExpandedOverrides = MutableStateFlow<Map<Long, Boolean>>(emptyMap())
     private val _whichCardQuery = MutableStateFlow("")
     private val _chase524SelectedHolderKey = MutableStateFlow<String?>(null)
     private val _lastPerkUndoEvent = MutableStateFlow<PerkToggleUndoEvent?>(null)
@@ -85,6 +98,12 @@ class CreditCardActionDelegate(
         _perkPeriodFilter
     ) { used, customize, filter -> Triple(used, customize, filter) }
 
+    private val historyControlsFlow = combine(
+        _cardHistoryFilter,
+        _showClosedCardsInHistory,
+        _detailPerksExpandedOverrides
+    ) { histFilter, showClosed, detailPerks -> Triple(histFilter, showClosed, detailPerks) }
+
     private val screenControlsFlow = combine(
         _whichCardQuery,
         _chase524SelectedHolderKey,
@@ -95,12 +114,16 @@ class CreditCardActionDelegate(
 
     val uiOptionsFlow: Flow<CardPerksUiOptionsState> = combine(
         coreControlsFlow,
+        historyControlsFlow,
         screenControlsFlow
-    ) { (used, customize, filter), screen ->
+    ) { (used, customize, filter), (histFilter, showClosed, detailPerks), screen ->
         CardPerksUiOptionsState(
             showUsedPerks = used,
             showCardPerksCustomize = customize,
             perkPeriodFilter = filter,
+            cardHistoryFilter = histFilter,
+            showClosedCardsInHistory = showClosed,
+            detailPerksExpandedOverrides = detailPerks,
             whichCardQuery = screen.query,
             chase524SelectedHolderKey = screen.holderKey,
             lastPerkUndoEvent = screen.undo
@@ -110,6 +133,14 @@ class CreditCardActionDelegate(
     fun toggleShowUsedPerks() { _showUsedPerks.value = !_showUsedPerks.value }
     fun setCardPerksCustomize(visible: Boolean) { _showCardPerksCustomize.value = visible }
     fun selectPerkFilter(filter: PerkPeriodFilter) { _perkPeriodFilter.value = filter }
+    fun selectHistoryFilter(filter: CardHistoryFilter) { _cardHistoryFilter.value = filter }
+    fun toggleShowClosedHistory() { _showClosedCardsInHistory.value = !_showClosedCardsInHistory.value }
+    fun toggleDetailPerksExpanded(accountId: Long, defaultExpanded: Boolean) {
+        _detailPerksExpandedOverrides.update { current ->
+            val effective = current[accountId] ?: defaultExpanded
+            current + (accountId to !effective)
+        }
+    }
     fun setWhichCardQuery(query: String) { _whichCardQuery.value = query }
     fun selectChase524Holder(holderKey: String) { _chase524SelectedHolderKey.value = holderKey }
     fun dismissPerkUndo(origin: PerkToggleOrigin? = null) {

@@ -44,6 +44,10 @@ fun CreditCardInspectorDetailContent(
     modifier: Modifier = Modifier,
     today: LocalDate = LocalDateUtils.todayLocalDate(),
     categoryMap: Map<Long, Category> = emptyMap(),
+    isPerksExpanded: Boolean? = null,
+    onTogglePerksExpanded: ((defaultExpanded: Boolean) -> Unit)? = null,
+    onEditHistory: (() -> Unit)? = null,
+    onEditBilling: (() -> Unit)? = null,
     hasClosureAlert: Boolean = false,
     onReviewClosure: (() -> Unit)? = null,
     onHistory: (() -> Unit)? = null,
@@ -124,7 +128,11 @@ fun CreditCardInspectorDetailContent(
                     showBillingDetails = true,
                     onToggleBenefit = onToggleBenefit,
                     onOpenPerkUsage = onOpenPerkUsage,
-                    today = today
+                    today = today,
+                    isPerksExpanded = isPerksExpanded,
+                    onTogglePerksExpanded = onTogglePerksExpanded,
+                    onEditHistory = onEditHistory,
+                    onEditBilling = onEditBilling
                 )
             }
 

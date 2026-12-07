@@ -57,7 +57,7 @@ fun WelcomeBonusesCard(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (subs.isEmpty()) {
                 Text(
-                    text = "No active welcome bonuses \u00B7 Set a spend target in any card's Strategy tab to track progress.",
+                    text = "No active welcome bonuses \u00B7 Set a spend target in any card's History tab to track progress.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.outline,
                     modifier = Modifier.padding(vertical = 4.dp)

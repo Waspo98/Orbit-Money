@@ -31,6 +31,7 @@ import app.overbay.orbit.ui.accounts.AccountsUiState
 import app.overbay.orbit.ui.accounts.AccountsViewModel
 import app.overbay.orbit.ui.accounts.PerkToggleOrigin
 import app.overbay.orbit.ui.accounts.cards.CardEditorSheetContent
+import app.overbay.orbit.ui.accounts.cards.CardEditorTab
 import app.overbay.orbit.ui.accounts.cards.CreditCardInspectorDetailContent
 import app.overbay.orbit.ui.accounts.sheets.AccountBalanceHistoryContent
 import app.overbay.orbit.ui.accounts.sheets.AccountEditorContent
@@ -157,6 +158,10 @@ fun AccountDetailInspectorPane(
                             householdMembers = state.householdMembers,
                             rewardsToolsEnabled = state.rewardsToolsEnabled,
                             categoryMap = state.categoryMap,
+                            isPerksExpanded = state.detailPerksExpandedOverrides[inspecting.id],
+                            onTogglePerksExpanded = { defaultExp -> viewModel.cardActions.toggleDetailPerksExpanded(inspecting.id, defaultExp) },
+                            onEditHistory = { viewModel.openCardSetupById(inspecting.id, CardEditorTab.STRATEGY, false) },
+                            onEditBilling = { viewModel.openCardSetupById(inspecting.id, CardEditorTab.BILLING, false) },
                             hasClosureAlert = hasClosureAlert,
                             onReviewClosure = { viewModel.closurePrompts.openForAccount(inspecting.id) },
                             onEditCard = { viewModel.openCreditCardProfile(inspecting) },

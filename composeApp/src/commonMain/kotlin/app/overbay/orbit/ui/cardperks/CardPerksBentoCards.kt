@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -44,6 +45,7 @@ fun CardPerksBentoItem(
     when (cardType) {
         CardPerksCardType.PERKS_THIS_PERIOD -> PerksThisPeriodBentoCard(uiState, actions, modifier)
         CardPerksCardType.CARD_WALLET_ROI -> CardWalletRoiBentoCard(uiState, actions, modifier)
+        CardPerksCardType.CARD_HISTORY -> CardHistoryBentoCard(uiState, actions, modifier)
         CardPerksCardType.WHICH_CARD_WHERE -> WhichCardWhereCard(
             picks = uiState.cardPortfolioSummary.bestCardsByCategory,
             isExpanded = true,
@@ -140,6 +142,7 @@ private fun PerksThisPeriodBentoCard(
                                 color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
                                 border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else OrbitTheme.colors.cardBorder),
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .clip(RoundedCornerShape(50))
                                     .clickable {
                                         haptics.tick()
@@ -150,7 +153,7 @@ private fun PerksThisPeriodBentoCard(
                                     text = chipLabel,
                                     style = TabularNumStyle.copy(fontSize = 12.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium),
                                     color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                                 )
                             }
                         }

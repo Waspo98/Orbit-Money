@@ -158,31 +158,26 @@ fun CardPerkRow(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    if (!subtitle.isNullOrBlank()) {
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (!isFullyUsed && daysUntilReset != null && daysUntilReset <= 7) {
-                        val urgencyTone = if (daysUntilReset <= 2) CardStatusTone.CRITICAL else CardStatusTone.WARNING
-                        val urgencyText = if (daysUntilReset == 0) "Ends Today" else "${daysUntilReset}d Left"
-                        CardStatusPill(text = urgencyText, tone = urgencyTone)
-                    } else if (!isFullyUsed && daysUntilReset != null) {
-                        Text(
-                            text = "\u00B7 Resets ${CardFormat.formatDaysUntil(daysUntilReset)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.outline
-                        )
-                    }
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (!isFullyUsed && daysUntilReset != null && daysUntilReset <= 7) {
+                    val urgencyTone = if (daysUntilReset <= 2) CardStatusTone.CRITICAL else CardStatusTone.WARNING
+                    val urgencyText = if (daysUntilReset == 0) "Ends Today" else "${daysUntilReset}d Left"
+                    CardStatusPill(text = urgencyText, tone = urgencyTone)
+                } else if (!isFullyUsed && daysUntilReset != null) {
+                    Text(
+                        text = CardFormat.formatResetWindow(daysUntilReset),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.outline
+                    )
                 }
 
                 if (isPartial) {

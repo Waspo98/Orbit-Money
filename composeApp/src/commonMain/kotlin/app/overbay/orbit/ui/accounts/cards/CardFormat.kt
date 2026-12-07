@@ -8,6 +8,7 @@ import app.overbay.orbit.domain.Cents
 import app.overbay.orbit.domain.CreditCardStrategyEngine
 import app.overbay.orbit.domain.LocalDateUtils
 import app.overbay.orbit.domain.MoneyUtils
+import kotlinx.datetime.LocalDate
 import kotlin.math.absoluteValue
 
 object CardFormat {
@@ -26,6 +27,61 @@ object CardFormat {
             LocalDateUtils.formatDisplayDate(parsed)
         } else {
             LocalDateUtils.formatShortDate(parsed)
+        }
+    }
+
+    /**
+     * Formats historical milestones (Opened, Closed, SUB Earned) with an explicit year
+     * so current-year events remain unambiguous in history timelines.
+     */
+    fun formatMilestoneDate(iso: String?): String {
+        if (iso.isNullOrBlank()) return "Not Set"
+        val parsed = LocalDateUtils.parseIsoDate(iso) ?: return "Not Set"
+        return LocalDateUtils.formatDisplayDate(parsed)
+    }
+
+    /**
+     * Formats a concise "Mar 2024" label for compact wallet and preview chips.
+     */
+    fun formatMonthYear(iso: String?): String? {
+        if (iso.isNullOrBlank()) return null
+        val parsed = LocalDateUtils.parseIsoDate(iso) ?: return null
+        return "${LocalDateUtils.monthShortName(parsed.monthNumber)} ${parsed.year}"
+    }
+
+    /**
+     * Formats elapsed card age from [openedIso] to [closedIso] (if closed) or [asOf].
+     */
+    fun formatAccountAge(
+        openedIso: String?,
+        asOf: LocalDate = LocalDateUtils.todayLocalDate(),
+        closedIso: String? = null
+    ): String? {
+        val opened = LocalDateUtils.parseIsoDate(openedIso) ?: return null
+        val end = LocalDateUtils.parseIsoDate(closedIso) ?: asOf
+        if (end < opened) return null
+        var totalMonths = (end.year - opened.year) * 12 + (end.monthNumber - opened.monthNumber)
+        if (end.dayOfMonth < opened.dayOfMonth) totalMonths--
+        if (totalMonths <= 0) return "< 1 mo"
+        val years = totalMonths / 12
+        val months = totalMonths % 12
+        return when {
+            years > 0 && months > 0 -> "${years}y ${months}m"
+            years > 0 -> "${years}y"
+            else -> "$months mo"
+        }
+    }
+
+    /**
+     * Human-readable perk reset countdown that avoids raw multi-year day counts like "1120 days".
+     */
+    fun formatResetWindow(daysUntilReset: Int): String = when {
+        daysUntilReset <= 0 -> "Resets today"
+        daysUntilReset == 1 -> "Resets tomorrow"
+        daysUntilReset < 365 -> "Resets in $daysUntilReset days"
+        else -> {
+            val years = (daysUntilReset + 182) / 365
+            if (years == 1) "Resets in ~1 yr" else "Resets in ~$years yrs"
         }
     }
 

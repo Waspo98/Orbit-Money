@@ -149,7 +149,7 @@ fun AccountsScreen(
                 if (isTwoPane) {
                     OrbitMorphingSplitLayout(
                         isDetailOpen = isDetailOpen,
-                        onDismissDetail = { viewModel.dismissInspectorPane() },
+                        onDismissDetail = { viewModel.requestDismissInspectorPane() },
                         masterContent = masterList,
                         detailContent = {
                             AccountDetailInspectorPane(
@@ -170,7 +170,7 @@ fun AccountsScreen(
         // Compact Phone Modal Sheet hosting AccountDetailInspectorPane
         if (!isTwoPane && isInspectorActive) {
             OrbitModalSheet(
-                onDismissRequest = { viewModel.dismissInspectorPane() }
+                onDismissRequest = { viewModel.requestDismissInspectorPane() }
             ) {
                 AccountDetailInspectorPane(
                     state = state,

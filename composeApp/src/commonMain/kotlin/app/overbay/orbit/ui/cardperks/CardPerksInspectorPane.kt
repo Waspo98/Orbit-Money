@@ -12,6 +12,7 @@ import app.overbay.orbit.OrbitNavKey
 import app.overbay.orbit.data.model.Account
 import app.overbay.orbit.ui.accounts.AccountsUiState
 import app.overbay.orbit.ui.accounts.cards.CardEditorSheetContent
+import app.overbay.orbit.ui.accounts.cards.CardEditorTab
 import app.overbay.orbit.ui.accounts.cards.CreditCardInspectorDetailContent
 import app.overbay.orbit.ui.components.orbitMorphContentTransform
 import app.overbay.orbit.util.BackHandler
@@ -86,7 +87,11 @@ fun CardPerksInspectorPane(
                         onSeeFullTransactions = { onNavigate(OrbitNavKey.Transactions(accountId = inspecting.id)) },
                         onClosePane = onClosePane,
                         today = state.todayDate,
-                        categoryMap = state.categoryMap
+                        categoryMap = state.categoryMap,
+                        isPerksExpanded = state.detailPerksExpandedOverrides[inspecting.id],
+                        onTogglePerksExpanded = { defaultExp -> actions.onToggleDetailPerksExpanded(inspecting.id, defaultExp) },
+                        onEditHistory = { actions.bento.onOpenCardSetup(inspecting.id, CardEditorTab.STRATEGY, false) },
+                        onEditBilling = { actions.bento.onOpenCardSetup(inspecting.id, CardEditorTab.BILLING, false) }
                     )
                 }
             }

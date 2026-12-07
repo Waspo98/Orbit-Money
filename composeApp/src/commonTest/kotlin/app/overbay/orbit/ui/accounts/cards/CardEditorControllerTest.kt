@@ -280,18 +280,89 @@ class CardEditorControllerTest {
         val account = Account(id = 106L, name = "SUB Card", type = AccountType.CREDIT)
         controller.open(account)
 
+        // P0 regression: selecting WORKING from NONE must stick even before fields are populated
+        assertEquals(WelcomeBonusMode.NONE, controller.draft.value!!.welcomeBonusMode)
         controller.setWelcomeBonusMode(WelcomeBonusMode.WORKING)
+        assertEquals(WelcomeBonusMode.WORKING, controller.draft.value!!.welcomeBonusMode)
+
         controller.updateDraft { it.copy(subRewardText = "60k Pts", targetSpendCents = 400000L) }
         assertEquals(WelcomeBonusMode.WORKING, controller.draft.value!!.welcomeBonusMode)
 
+        // Switching to EARNED preserves subRewardText so user sees what bonus was earned
         controller.setWelcomeBonusMode(WelcomeBonusMode.EARNED)
         assertTrue(controller.draft.value!!.subCompleted)
         assertEquals(WelcomeBonusMode.EARNED, controller.draft.value!!.welcomeBonusMode)
+        assertEquals("60k Pts", controller.draft.value!!.subRewardText)
+
+        // Switching back to WORKING preserves subRewardText
+        controller.setWelcomeBonusMode(WelcomeBonusMode.WORKING)
+        assertEquals(WelcomeBonusMode.WORKING, controller.draft.value!!.welcomeBonusMode)
+        assertEquals("60k Pts", controller.draft.value!!.subRewardText)
 
         controller.setWelcomeBonusMode(WelcomeBonusMode.NONE)
         assertEquals(WelcomeBonusMode.NONE, controller.draft.value!!.welcomeBonusMode)
         assertNull(controller.draft.value!!.subRewardText)
         assertNull(controller.draft.value!!.targetSpendCents)
+    }
+
+    @Test
+    fun testHistoryDateCrossValidationAndPersistence() = runTest(testDispatcher) {
+        val cardAcct = Account(id = 112L, name = "History Card", type = AccountType.CREDIT)
+        repository.saveAccount(cardAcct)
+        controller.open(cardAcct)
+
+        controller.setOpenedDate("2025-06-01")
+        controller.setWelcomeBonusMode(WelcomeBonusMode.EARNED)
+        controller.updateDraft {
+            it.copy(
+                subRewardText = "80,000 pts",
+                subReceivedDate = "2025-05-01", // Before openedDate -> error
+                closedDate = "2025-04-01", // Before openedDate -> error
+                productChangedFrom = "Freedom Flex"
+            )
+        }
+        val badDraft = controller.draft.value!!
+        assertFalse(badDraft.isValid)
+        assertTrue(badDraft.errors.containsKey("subReceivedDate"))
+        assertTrue(badDraft.errors.containsKey("closedDate"))
+        assertTrue(badDraft.tabHasErrors(CardEditorTab.STRATEGY))
+
+        // Fix dates and save without targetSpendCents (historical earned SUB)
+        controller.updateDraft {
+            it.copy(
+                subReceivedDate = "2025-09-15",
+                closedDate = "2026-07-01"
+            )
+        }
+        assertTrue(controller.draft.value!!.isValid)
+        assertTrue(controller.save().isSuccess)
+
+        val saved = repository.accounts.value.find { it.id == 112L }?.creditCardProfile?.strategy
+        assertNotNull(saved)
+        assertEquals("2025-06-01", saved.openedDate)
+        assertEquals("2026-07-01", saved.closedDate)
+        assertEquals("Freedom Flex", saved.productChangedFrom)
+        assertTrue(saved.subCompleted)
+        assertEquals("80,000 pts", saved.subRewardText)
+        assertEquals("2025-09-15", saved.subReceivedDate)
+    }
+
+    @Test
+    fun testRewardDeleteAndUndo() {
+        val account = Account(id = 113L, name = "Undo Reward Card", type = AccountType.CREDIT)
+        controller.open(account)
+        val reward = RewardCategory(category = "Travel", multiplier = 3.0)
+        controller.addReward(reward)
+        assertEquals(1, controller.draft.value!!.rewardCategories.size)
+
+        controller.removeReward(0)
+        assertEquals(0, controller.draft.value!!.rewardCategories.size)
+        assertNotNull(controller.draft.value!!.lastDeletedReward)
+
+        controller.undoRemoveReward()
+        assertEquals(1, controller.draft.value!!.rewardCategories.size)
+        assertEquals("Travel", controller.draft.value!!.rewardCategories.first().category)
+        assertNull(controller.draft.value!!.lastDeletedReward)
     }
 
     @Test

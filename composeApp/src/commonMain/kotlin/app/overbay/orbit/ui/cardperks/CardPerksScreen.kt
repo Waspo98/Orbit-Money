@@ -172,7 +172,7 @@ fun CardPerksScreen(
                     .heroScrollHost(heroScrollState)
             ) {
                 MorphingPageHero(
-                    kicker = "REWARDS & STATEMENT CREDITS",
+                    kicker = "CARDS, HISTORY & PERKS",
                     title = "Credit Card Tracker",
                     subtitle = heroSubtitle,
                     scrollState = heroScrollState,
@@ -239,7 +239,7 @@ fun CardPerksScreen(
                 if (isTwoPane) {
                     OrbitMorphingSplitLayout(
                         isDetailOpen = isDetailOpen,
-                        onDismissDetail = actions.onDismissInspectorPane,
+                        onDismissDetail = actions.onRequestDismissInspectorPane,
                         masterContent = masterContent,
                         detailContent = {
                             CardPerksInspectorPane(
@@ -258,7 +258,7 @@ fun CardPerksScreen(
         }
 
         if (!isTwoPane && isInspectorActive) {
-            OrbitModalSheet(onDismissRequest = actions.onDismissInspectorPane) {
+            OrbitModalSheet(onDismissRequest = actions.onRequestDismissInspectorPane) {
                 CardPerksInspectorPane(
                     state = uiState,
                     actions = actions,

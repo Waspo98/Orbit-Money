@@ -5,9 +5,11 @@ import app.overbay.orbit.data.model.AccountType
 import app.overbay.orbit.data.model.HouseholdMember
 import app.overbay.orbit.data.model.Transaction
 import app.overbay.orbit.domain.CardCycleStatus
+import app.overbay.orbit.domain.CardHistorySummary
 import app.overbay.orbit.domain.CardValueLedger
 import app.overbay.orbit.domain.CreditCardBenefitEngine
 import app.overbay.orbit.domain.CreditCardCycleEngine
+import app.overbay.orbit.domain.CreditCardHistoryEngine
 import app.overbay.orbit.domain.CreditCardPortfolioSummary
 import app.overbay.orbit.domain.CreditCardStrategyEngine
 import app.overbay.orbit.domain.HouseholdCreditSummary
@@ -31,6 +33,7 @@ data class PlayerScopedCreditHub(
 
 data class CreditCardHubBundle(
     val portfolio: CreditCardPortfolioSummary,
+    val history: CardHistorySummary,
     val householdCredit: HouseholdCreditSummary,
     val cardCycles: List<CardCycleStatus>,
     val feesAhead: List<AnnualFeeCardItem>,
@@ -58,6 +61,13 @@ object CreditCardHubStateCalculator {
             accounts = accounts,
             transactions = transactions,
             selectedPlayer = selectedPlayer,
+            today = today,
+            householdMembers = householdMembers
+        )
+        val history = CreditCardHistoryEngine.summarize(
+            accounts = accounts,
+            transactions = transactions,
+            selectedPlayer = portfolio.selectedPlayer,
             today = today,
             householdMembers = householdMembers
         )
@@ -91,6 +101,7 @@ object CreditCardHubStateCalculator {
 
         return CreditCardHubBundle(
             portfolio = portfolio,
+            history = history,
             householdCredit = householdCredit,
             cardCycles = cardCycles,
             feesAhead = feesAhead,

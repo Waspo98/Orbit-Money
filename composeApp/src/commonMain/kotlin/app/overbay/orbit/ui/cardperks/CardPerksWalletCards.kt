@@ -37,7 +37,10 @@ import app.overbay.orbit.data.model.Account
 import app.overbay.orbit.data.model.AccountType
 import app.overbay.orbit.domain.ActivePerkItem
 import app.overbay.orbit.domain.CardCycleStatus
+import app.overbay.orbit.domain.CardHistoryEntry
+import app.overbay.orbit.domain.CardSubHistoryStatus
 import app.overbay.orbit.domain.MoneyUtils
+import kotlin.math.roundToInt
 import app.overbay.orbit.theme.OrbitSprings
 import app.overbay.orbit.theme.OrbitTheme
 import app.overbay.orbit.theme.TabularNumStyle
@@ -70,6 +73,9 @@ internal fun CardWalletRoiBentoCard(
     }
     val cycleByAccount = remember(uiState.effectiveCardCycles) {
         uiState.effectiveCardCycles.associateBy { it.accountId }
+    }
+    val historyByAccount = remember(uiState.cardHistorySummary.entries) {
+        uiState.cardHistorySummary.entries.associateBy { it.accountId }
     }
     val unusedPerksByAccount = remember(uiState.cardPortfolioSummary.currentPeriodPerks) {
         uiState.cardPortfolioSummary.currentPeriodPerks.filter { !it.isFullyUsed }.groupBy { it.accountId }
@@ -108,6 +114,7 @@ internal fun CardWalletRoiBentoCard(
                             WalletCardTile(
                                 account = pair[0],
                                 cycle = cycleByAccount[pair[0].id],
+                                history = historyByAccount[pair[0].id],
                                 unusedPerks = unusedPerksByAccount[pair[0].id].orEmpty(),
                                 uiState = uiState,
                                 actions = actions,
@@ -118,6 +125,7 @@ internal fun CardWalletRoiBentoCard(
                                 WalletCardTile(
                                     account = pair[1],
                                     cycle = cycleByAccount[pair[1].id],
+                                    history = historyByAccount[pair[1].id],
                                     unusedPerks = unusedPerksByAccount[pair[1].id].orEmpty(),
                                     uiState = uiState,
                                     actions = actions,
@@ -136,6 +144,7 @@ internal fun CardWalletRoiBentoCard(
                         WalletCardTile(
                             account = account,
                             cycle = cycleByAccount[account.id],
+                            history = historyByAccount[account.id],
                             unusedPerks = unusedPerksByAccount[account.id].orEmpty(),
                             uiState = uiState,
                             actions = actions,
@@ -154,6 +163,7 @@ internal fun CardWalletRoiBentoCard(
 private fun WalletCardTile(
     account: Account,
     cycle: CardCycleStatus?,
+    history: CardHistoryEntry?,
     unusedPerks: List<ActivePerkItem>,
     uiState: AccountsUiState,
     actions: CardPerksBentoActions,
@@ -165,13 +175,29 @@ private fun WalletCardTile(
     val isSelected = uiState.selectedAccountId == account.id
     val displayName = profile?.cardName?.takeIf { it.isNotBlank() } ?: account.name
     val institution = account.institution?.takeIf { it.isNotBlank() } ?: profile?.issuerName?.takeIf { it.isNotBlank() }
-    val metaSubtitle = listOfNotNull(
-        institution,
-        account.accountNumberLast4?.takeIf { it.isNotBlank() }?.let { "\u2022\u2022\u2022\u2022 $it" }
-    ).joinToString(" \u00B7 ")
     val holderName = CardFormat.resolveCardholderName(profile, uiState.householdMembers)
     val auNames = CardFormat.resolveAuthorizedUsers(profile, uiState.householdMembers)
     val network = profile?.network?.takeIf { it.isNotBlank() }
+    val metaSubtitle = listOfNotNull(
+        institution,
+        account.accountNumberLast4?.takeIf { it.isNotBlank() }?.let { "\u2022\u2022\u2022\u2022 $it" },
+        holderName,
+        network
+    ).joinToString(" \u00B7 ")
+
+    val historySubtitle = remember(history) {
+        if (history == null) return@remember null
+        val openedStr = CardFormat.formatMonthYear(history.openedDate)?.let { "Opened $it" }
+        val subStr = when (history.subStatus) {
+            CardSubHistoryStatus.EARNED -> CardFormat.formatMonthYear(history.subReceivedDate)?.let { "SUB $it" } ?: "SUB Earned"
+            CardSubHistoryStatus.SPEND_MET -> "SUB Spend Met"
+            CardSubHistoryStatus.IN_PROGRESS -> history.subProgress?.let {
+                "SUB ${(it.progressRatio * 100f).roundToInt()}%"
+            } ?: "SUB Active"
+            else -> null
+        }
+        listOfNotNull(openedStr, subStr).joinToString(" \u00B7 ").takeIf { it.isNotBlank() }
+    }
 
     val owedCents = cycle?.owedNowCents ?: abs(account.currentBalanceCents)
     val utilBps = cycle?.utilizationBps
@@ -267,63 +293,61 @@ private fun WalletCardTile(
                             CardStatusPill(text = "${CardFormat.formatBps(utilBps)} util", tone = utilTone)
                         }
                     }
+                    if (!historySubtitle.isNullOrBlank()) {
+                        Text(
+                            text = historySubtitle,
+                            style = TabularNumStyle.copy(fontSize = 11.5.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                if (unusedPerks.isNotEmpty()) {
-                    CardStatusPill(
-                        text = "${unusedPerks.size} perk${if (unusedPerks.size == 1) "" else "s"} \u00B7 ${CardFormat.formatAdaptiveCents(unusedCents)}",
-                        tone = CardStatusTone.POSITIVE
-                    )
-                }
-                if (annualFee > 0L) {
-                    OrbitBadge(
-                        text = "${CardFormat.formatAdaptiveCents(annualFee)}/yr",
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (holderName != null) {
-                    OrbitBadge(
-                        text = holderName,
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (network != null) {
-                    OrbitBadge(
-                        text = network,
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                }
-                auNames.forEach { au ->
-                    OrbitBadge(
-                        text = "AU \u00B7 $au",
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-                    )
-                }
-                if (needsTemplate) {
-                    OrbitActionChip(
-                        label = "Link Template",
-                        onClick = {
-                            haptics.tick()
-                            actions.onOpenCardSetup(account.id, CardEditorTab.CARD, true)
-                        }
-                    )
-                } else if (needsBillingDates) {
-                    OrbitActionChip(
-                        label = "Set Billing Dates",
-                        onClick = {
-                            haptics.tick()
-                            actions.onOpenCardSetup(account.id, CardEditorTab.BILLING, false)
-                        }
-                    )
+            val hasBottomChips = unusedPerks.isNotEmpty() || annualFee > 0L || auNames.isNotEmpty() || needsTemplate || needsBillingDates
+            if (hasBottomChips) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (unusedPerks.isNotEmpty()) {
+                        CardStatusPill(
+                            text = "${unusedPerks.size} perk${if (unusedPerks.size == 1) "" else "s"} \u00B7 ${CardFormat.formatAdaptiveCents(unusedCents)}",
+                            tone = CardStatusTone.POSITIVE
+                        )
+                    }
+                    if (annualFee > 0L) {
+                        OrbitBadge(
+                            text = "${CardFormat.formatAdaptiveCents(annualFee)}/yr",
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    auNames.forEach { au ->
+                        OrbitBadge(
+                            text = "AU \u00B7 $au",
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                    }
+                    if (needsTemplate) {
+                        OrbitActionChip(
+                            label = "Link Template",
+                            onClick = {
+                                haptics.tick()
+                                actions.onOpenCardSetup(account.id, CardEditorTab.CARD, true)
+                            }
+                        )
+                    } else if (needsBillingDates) {
+                        OrbitActionChip(
+                            label = "Set Billing Dates",
+                            onClick = {
+                                haptics.tick()
+                                actions.onOpenCardSetup(account.id, CardEditorTab.BILLING, false)
+                            }
+                        )
+                    }
                 }
             }
         }

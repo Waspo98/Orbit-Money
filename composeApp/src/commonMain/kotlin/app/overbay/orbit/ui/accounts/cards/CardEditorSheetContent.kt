@@ -205,9 +205,7 @@ fun CardEditorSheetContent(
                             items = CardEditorTab.entries,
                             selected = draft.activeTab,
                             onSelect = { controller.selectTab(it) },
-                            label = { tab ->
-                                if (tab == CardEditorTab.STRATEGY && !rewardsToolsEnabled) "Notes" else tab.label
-                            },
+                            label = { tab -> tab.label },
                             badgeCount = { tab ->
                                 if (tab == CardEditorTab.REWARDS) draft.benefits.size + draft.rewardCategories.size else 0
                             },
@@ -348,21 +346,13 @@ private fun CardEditorHeroPreview(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    OrbitBadge(
-                        text = feeLabel,
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    draft.cardholder?.takeIf { it.isNotBlank() }?.let { holder ->
-                        OrbitBadge(
-                            text = holder,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    OrbitBadge(feeLabel, containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)
+                    draft.cardholder?.takeIf { it.isNotBlank() }?.let {
+                        OrbitBadge(it, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    CardFormat.formatMonthYear(draft.openedDate)?.let {
+                        OrbitBadge("Opened $it", containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -380,7 +370,12 @@ fun CardEditorModalSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    OrbitModalSheet(onDismissRequest = onDismiss, modifier = modifier) {
+    OrbitModalSheet(
+        onDismissRequest = {
+            if (draft.isDirty) controller.requestClose() else onDismiss()
+        },
+        modifier = modifier
+    ) {
         CardEditorSheetContent(
             draft = draft,
             controller = controller,

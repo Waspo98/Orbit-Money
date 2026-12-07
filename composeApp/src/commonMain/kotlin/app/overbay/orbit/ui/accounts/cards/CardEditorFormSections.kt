@@ -133,44 +133,6 @@ fun CardEditorIdentityTab(
             }
         }
 
-        // CRITICAL D4: Preset Card Art Swatches ONLY (NO artworkUrl text field)
-        OrbitSectionCard(
-            title = "Wallet Finish & Color",
-            subtitle = if (!draft.artworkUrl.isNullOrBlank()) {
-                "Official catalog card art active · choose backdrop accent"
-            } else {
-                "Select a physical card finish for your wallet"
-            },
-            showHeaderDivider = false
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                CardArtPalette.ALL.chunked(3).forEach { rowPresets ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        rowPresets.forEach { preset ->
-                            val selected = draft.artKey == preset.key
-                            CardArtSwatchTile(
-                                preset = preset,
-                                selected = selected,
-                                onClick = {
-                                    haptics.tick()
-                                    controller.updateDraft { d ->
-                                        d.copy(
-                                            artKey = if (selected) null else preset.key,
-                                            network = if (d.network.isBlank()) preset.defaultNetwork else d.network
-                                        )
-                                    }
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
         OrbitSectionCard(
             title = "Cardholders",
             subtitle = "Primary account owner & authorized users",
@@ -254,6 +216,44 @@ fun CardEditorIdentityTab(
                             leadingIcon = Icons.Default.Add,
                             onClick = { showCustomAuDialog = true }
                         )
+                    }
+                }
+            }
+        }
+
+        // CRITICAL D4: Preset Card Art Swatches ONLY (NO artworkUrl text field)
+        OrbitSectionCard(
+            title = "Wallet Finish & Color",
+            subtitle = if (!draft.artworkUrl.isNullOrBlank()) {
+                "Official catalog card art active · choose backdrop accent"
+            } else {
+                "Select a physical card finish for your wallet"
+            },
+            showHeaderDivider = false
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                CardArtPalette.ALL.chunked(3).forEach { rowPresets ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowPresets.forEach { preset ->
+                            val selected = draft.artKey == preset.key
+                            CardArtSwatchTile(
+                                preset = preset,
+                                selected = selected,
+                                onClick = {
+                                    haptics.tick()
+                                    controller.updateDraft { d ->
+                                        d.copy(
+                                            artKey = if (selected) null else preset.key,
+                                            network = if (d.network.isBlank()) preset.defaultNetwork else d.network
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }

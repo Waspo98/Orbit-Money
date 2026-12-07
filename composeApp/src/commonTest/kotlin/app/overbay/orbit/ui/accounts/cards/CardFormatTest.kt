@@ -27,6 +27,26 @@ class CardFormatTest {
     }
 
     @Test
+    fun testFormatMilestoneDateMonthYearAccountAgeAndResetWindow() {
+        assertEquals("Not Set", CardFormat.formatMilestoneDate(null))
+        assertEquals("Mar 14, 2026", CardFormat.formatMilestoneDate("2026-03-14"))
+        assertEquals("Mar 2026", CardFormat.formatMonthYear("2026-03-14"))
+        assertEquals(null, CardFormat.formatMonthYear("bad"))
+
+        val asOf = kotlinx.datetime.LocalDate(2026, 12, 7)
+        assertEquals("< 1 mo", CardFormat.formatAccountAge("2026-11-20", asOf))
+        assertEquals("8 mo", CardFormat.formatAccountAge("2026-03-14", asOf))
+        assertEquals("2y 8m", CardFormat.formatAccountAge("2024-03-14", asOf))
+        assertEquals("2y", CardFormat.formatAccountAge("2024-12-01", asOf))
+        assertEquals("1y 1m", CardFormat.formatAccountAge("2024-01-01", asOf, closedIso = "2025-02-15"))
+
+        assertEquals("Resets today", CardFormat.formatResetWindow(0))
+        assertEquals("Resets tomorrow", CardFormat.formatResetWindow(1))
+        assertEquals("Resets in 24 days", CardFormat.formatResetWindow(24))
+        assertEquals("Resets in ~3 yrs", CardFormat.formatResetWindow(1120))
+    }
+
+    @Test
     fun testFormatDaysUntil() {
         assertEquals("Today", CardFormat.formatDaysUntil(0))
         assertEquals("Tomorrow", CardFormat.formatDaysUntil(1))

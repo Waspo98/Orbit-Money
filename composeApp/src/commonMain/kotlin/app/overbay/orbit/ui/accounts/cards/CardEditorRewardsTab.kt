@@ -143,13 +143,13 @@ fun CardEditorRewardsTab(
                                         haptics.reject()
                                         controller.removeBenefit(b.id)
                                     },
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Delete,
                                         contentDescription = "Delete Perk",
                                         tint = MaterialTheme.colorScheme.error,
-                                        modifier = Modifier.size(17.dp)
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             },
@@ -179,6 +179,10 @@ fun CardEditorRewardsTab(
                 )
             }
         ) {
+            val lastShownDeletedReward = remember { mutableStateOf(draft.lastDeletedReward) }
+            if (draft.lastDeletedReward != null) {
+                lastShownDeletedReward.value = draft.lastDeletedReward
+            }
             val keyedRewards = remember(draft.rewardCategories, draft.rewardRowIds) {
                 draft.rewardCategories.mapIndexed { idx, r ->
                     (draft.rewardRowIds.getOrElse(idx) { -(idx + 1L) }) to r
@@ -189,7 +193,44 @@ fun CardEditorRewardsTab(
                 itemKey = { it.first },
                 resetKey = draft.accountId
             )
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OrbitAccordionVisibility(visible = draft.lastDeletedReward != null) {
+                    val deletedReward = lastShownDeletedReward.value?.second
+                    if (deletedReward != null) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                            border = BorderStroke(1.dp, OrbitTheme.colors.cardBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Removed \"${deletedReward.label.ifBlank { deletedReward.category }}\"",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(
+                                    onClick = {
+                                        haptics.tick()
+                                        controller.undoRemoveReward()
+                                    }
+                                ) {
+                                    Text("Undo", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
                 OrbitAccordionVisibility(visible = draft.rewardCategories.isEmpty()) {
                     EmptyRewardsListHint(
                         message = "No earning multipliers configured. Add category rates like 3× Dining or 2% Everything Else."
@@ -223,13 +264,13 @@ fun CardEditorRewardsTab(
                                     haptics.reject()
                                     controller.removeReward(displayIndex)
                                 },
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Delete,
                                     contentDescription = "Delete Multiplier",
                                     tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(17.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         },
