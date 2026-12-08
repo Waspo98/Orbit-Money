@@ -24,6 +24,7 @@ import {
   revertEditsForRule,
   previewRuleImpact
 } from '../services/ruleMatcher.js';
+import { reconcileLoanPaymentsForHousehold } from '../services/loanProfileService.js';
 import {
   sendBadRequest,
   sendNotFound,
@@ -49,24 +50,45 @@ function parseCategoryActionValue(value) {
 
 function validateActions(householdId, actions) {
   const categoryIds = [];
+  const loanAccountIds = [];
   for (const action of actions) {
-    if (action?.type !== 'categorize') continue;
-    const categoryId = parseCategoryActionValue(action.value);
-    if (categoryId === null) {
-      return 'Categorize actions must choose a valid category.';
+    if (action?.type === 'categorize') {
+      const categoryId = parseCategoryActionValue(action.value);
+      if (categoryId === null) {
+        return 'Categorize actions must choose a valid category.';
+      }
+      categoryIds.push(categoryId);
+    } else if (action?.type === 'link_loan_payment') {
+      const loanAccountId = parseCategoryActionValue(action.value);
+      if (loanAccountId === null) {
+        return 'Link to Loan actions must choose a valid loan or mortgage account.';
+      }
+      loanAccountIds.push(loanAccountId);
     }
-    categoryIds.push(categoryId);
   }
 
   const uniqueIds = Array.from(new Set(categoryIds));
-  if (uniqueIds.length === 0) return null;
+  if (uniqueIds.length > 0) {
+    const placeholders = uniqueIds.map(() => '?').join(',');
+    const rows = db
+      .prepare(`SELECT id FROM categories WHERE household_id = ? AND id IN (${placeholders})`)
+      .all(householdId, ...uniqueIds);
+    if (rows.length !== uniqueIds.length) {
+      return 'Categorize actions can only use categories from this household.';
+    }
+  }
 
-  const placeholders = uniqueIds.map(() => '?').join(',');
-  const rows = db
-    .prepare(`SELECT id FROM categories WHERE household_id = ? AND id IN (${placeholders})`)
-    .all(householdId, ...uniqueIds);
-  if (rows.length !== uniqueIds.length) {
-    return 'Categorize actions can only use categories from this household.';
+  const uniqueLoanIds = Array.from(new Set(loanAccountIds));
+  if (uniqueLoanIds.length > 0) {
+    const placeholders = uniqueLoanIds.map(() => '?').join(',');
+    const rows = db
+      .prepare(
+        `SELECT id FROM accounts WHERE household_id = ? AND type IN ('loan', 'mortgage') AND id IN (${placeholders})`
+      )
+      .all(householdId, ...uniqueLoanIds);
+    if (rows.length !== uniqueLoanIds.length) {
+      return 'Link to Loan actions can only target loan or mortgage accounts in this household.';
+    }
   }
   return null;
 }
@@ -225,6 +247,7 @@ router.post('/', requireAuth, (req, res) => {
     // the UI predictable.
     try {
       reapplyRulesToAllTransactions(db, householdId);
+      reconcileLoanPaymentsForHousehold(db, householdId);
     } catch (err) {
       console.error('Auto-reapply after rule create failed:', err);
     }
@@ -297,6 +320,7 @@ router.put('/:id', requireAuth, (req, res) => {
     // Synchronous reapply — see POST note above.
     try {
       reapplyRulesToAllTransactions(db, householdId);
+      reconcileLoanPaymentsForHousehold(db, householdId);
     } catch (err) {
       console.error('Auto-reapply after rule update failed:', err);
     }
@@ -328,6 +352,7 @@ router.patch('/:id/enabled', requireAuth, (req, res) => {
     // Synchronous reapply so the response reflects settled state.
     try {
       reapplyRulesToAllTransactions(db, householdId);
+      reconcileLoanPaymentsForHousehold(db, householdId);
     } catch (err) {
       console.error('Auto-reapply after toggle failed:', err);
     }
@@ -380,6 +405,11 @@ router.delete('/all', requireAuth, (req, res) => {
     });
 
     const deleted = run();
+    try {
+      reconcileLoanPaymentsForHousehold(db, householdId);
+    } catch (loanErr) {
+      console.error('Loan reconcile after wipe all rules failed:', loanErr);
+    }
     sendOk(res, { success: true, deleted });
   } catch (err) {
     console.error('Wipe all rules failed:', err);
@@ -411,6 +441,11 @@ router.delete('/:id', requireAuth, (req, res) => {
     // synchronous so the response reflects settled state — the client can
     // refetch confidently right after.
     revertEditsForRule(db, id, householdId);
+    try {
+      reconcileLoanPaymentsForHousehold(db, householdId);
+    } catch (err) {
+      console.error('Loan reconcile after rule delete failed:', err);
+    }
 
     sendOk(res, { success: true });
   } catch (err) {
@@ -427,6 +462,7 @@ router.post('/reapply-all', requireAuth, (req, res) => {
   try {
     const start = Date.now();
     const result = reapplyRulesToAllTransactions(db, householdId);
+    reconcileLoanPaymentsForHousehold(db, householdId);
     const elapsedMs = Date.now() - start;
     sendOk(res, { success: true, elapsedMs, ...result });
   } catch (err) {

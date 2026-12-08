@@ -92,7 +92,7 @@ function parseCategoryActionValue(value) {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
-function sanitizeActions(actions, validCategoryIds) {
+function sanitizeActions(actions, validCategoryIds, validLoanAccountIds = null) {
   if (!Array.isArray(actions)) return null;
   const sanitized = [];
   for (const action of actions) {
@@ -101,6 +101,15 @@ function sanitizeActions(actions, validCategoryIds) {
       const categoryId = parseCategoryActionValue(action.value);
       if (categoryId === null || !validCategoryIds.has(categoryId)) continue;
       sanitized.push({ ...action, value: categoryId });
+      continue;
+    }
+    if (action.type === 'link_loan_payment') {
+      const loanAccountId = parseCategoryActionValue(action.value);
+      if (loanAccountId === null || (validLoanAccountIds && !validLoanAccountIds.has(loanAccountId))) {
+        continue;
+      }
+      const paymentKind = action.payment_kind === 'extra_principal' ? 'extra_principal' : 'regular';
+      sanitized.push({ ...action, value: loanAccountId, payment_kind: paymentKind });
       continue;
     }
     sanitized.push(action);
@@ -120,6 +129,17 @@ export function loadRules(db, householdId = 1) {
       .all(householdId)
       .map((row) => row.id)
   );
+  let validLoanAccountIds = null;
+  try {
+    validLoanAccountIds = new Set(
+      db
+        .prepare(`SELECT id FROM accounts WHERE household_id = ? AND type IN ('loan', 'mortgage')`)
+        .all(householdId)
+        .map((row) => row.id)
+    );
+  } catch {
+    validLoanAccountIds = null;
+  }
   const rows = db
     .prepare(
       `SELECT id, name, conditions, actions, priority
@@ -135,7 +155,7 @@ export function loadRules(db, householdId = 1) {
       id: r.id,
       name: r.name,
       conditions: safeJsonParse(r.conditions, null),
-      actions: sanitizeActions(safeJsonParse(r.actions, null), validCategoryIds),
+      actions: sanitizeActions(safeJsonParse(r.actions, null), validCategoryIds, validLoanAccountIds),
       priority: r.priority
     }))
     .filter(
@@ -332,6 +352,10 @@ export function computeEdits(transaction, rules) {
           edits.edited_is_ignored_source = source;
           break;
         }
+
+        case 'link_loan_payment':
+          // Handled by loanProfileService.reconcileLoanPaymentsForHousehold without mutating transaction transfer/category fields.
+          break;
 
         default:
           break; // unknown action type

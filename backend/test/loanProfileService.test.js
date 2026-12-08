@@ -1,0 +1,194 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import Database from 'better-sqlite3';
+
+import { runMigrations } from '../src/db/migrations.js';
+import {
+  attachLoanProfiles,
+  createOrLinkLoanPayment,
+  deleteOrUnlinkLoanPaymentEntry,
+  reconcileLoanPaymentsForHousehold,
+  upsertLoanProfile
+} from '../src/services/loanProfileService.js';
+import { restoreOrbitBackup } from '../src/services/orbitBackupRestore.js';
+
+function makeDb() {
+  const db = new Database(':memory:');
+  db.pragma('foreign_keys = ON');
+  runMigrations(db);
+  return db;
+}
+
+function insertAccount(db, { name, type, balance = 0, isManual = 1 }) {
+  const res = db
+    .prepare(
+      `INSERT INTO accounts (household_id, name, type, current_balance, is_manual, sort_order)
+       VALUES (1, ?, ?, ?, ?, 0)`
+    )
+    .run(name, type, balance, isManual);
+  return Number(res.lastInsertRowid);
+}
+
+function insertTxn(db, { accountId, date, merchant, amount, isIgnored = 0 }) {
+  const res = db
+    .prepare(
+      `INSERT INTO transactions (
+         household_id, account_id, date, original_merchant, amount, is_ignored, source
+       ) VALUES (1, ?, ?, ?, ?, ?, 'manual')`
+    )
+    .run(accountId, date, merchant, amount, isIgnored);
+  return Number(res.lastInsertRowid);
+}
+
+test('upsertLoanProfile creates managed auto-match rule, links checking payments, updates balance & history, and honors sticky unlink', () => {
+  const db = makeDb();
+  const checkingId = insertAccount(db, { name: 'Main Checking', type: 'checking', balance: 1_000_000 });
+  const mortgageId = insertAccount(db, { name: 'Parents Mortgage', type: 'mortgage', balance: -25_500_000 });
+
+  const t1 = insertTxn(db, {
+    accountId: checkingId,
+    date: '2027-01-05',
+    merchant: 'Zelle Mom & Dad',
+    amount: -140_000
+  });
+  const t2 = insertTxn(db, {
+    accountId: checkingId,
+    date: '2027-02-05',
+    merchant: 'Zelle Mom & Dad',
+    amount: -140_000
+  });
+  // Ignored transaction should be skipped
+  insertTxn(db, {
+    accountId: checkingId,
+    date: '2027-03-05',
+    merchant: 'Zelle Mom & Dad',
+    amount: -140_000,
+    isIgnored: 1
+  });
+
+  const saved = upsertLoanProfile(db, {
+    householdId: 1,
+    accountId: mortgageId,
+    body: {
+      interest_mode: 'annual_reset',
+      opening_balance_cents: 25_500_000,
+      start_date: '2027-01-01',
+      apr_bps: 400,
+      reset_month: 1,
+      scheduled_payment_cents: 140_000,
+      auto_apply_pending: false,
+      auto_match: {
+        enabled: true,
+        funding_account_id: checkingId,
+        merchant_contains: 'Mom & Dad',
+        min_amount_cents: 135_000,
+        max_amount_cents: 145_000
+      }
+    }
+  });
+
+  assert.ok(saved.managed_rule_id > 0);
+  assert.equal(saved.entries.length, 2);
+  assert.equal(saved.entries[0].source_transaction_id, t1);
+  assert.equal(saved.entries[0].interest_cents, 85_000);
+  assert.equal(saved.entries[0].principal_cents, 55_000);
+  assert.equal(saved.entries[1].balance_after_cents, 25_390_000);
+
+  // Account current_balance and balance history checkpoints updated
+  const acct = db.prepare('SELECT current_balance FROM accounts WHERE id = ?').get(mortgageId);
+  assert.equal(acct.current_balance, -25_390_000);
+  const records = db
+    .prepare('SELECT record_date, balance FROM account_balance_records WHERE account_id = ? ORDER BY record_date ASC')
+    .all(mortgageId);
+  assert.equal(records.length, 3); // start_date + 2 payment dates
+  assert.equal(records[2].balance, -25_390_000);
+
+  // Unlink t2 -> sticky tombstone prevents rule re-run from re-linking it!
+  const afterUnlink = deleteOrUnlinkLoanPaymentEntry(db, {
+    householdId: 1,
+    loanAccountId: mortgageId,
+    entryId: saved.entries[1].id
+  });
+  const appliedAfterUnlink = afterUnlink.entries.filter((e) => e.status === 'applied');
+  assert.equal(appliedAfterUnlink.length, 1);
+  assert.equal(
+    db.prepare('SELECT current_balance FROM accounts WHERE id = ?').get(mortgageId).current_balance,
+    -25_445_000
+  );
+
+  // Re-run reconciliation: t2 must stay unlinked
+  reconcileLoanPaymentsForHousehold(db, 1);
+  const afterReconcile = attachLoanProfiles(db, 1, [{ id: mortgageId }])[0].loan_profile;
+  assert.equal(afterReconcile.entries.filter((e) => e.status === 'applied').length, 1);
+  assert.equal(afterReconcile.entries.find((e) => e.source_transaction_id === t2).status, 'unlinked');
+
+  // Manual extra principal payment
+  const extra = createOrLinkLoanPayment(db, {
+    householdId: 1,
+    loanAccountId: mortgageId,
+    body: {
+      payment_kind: 'extra_principal',
+      payment_date: '2027-02-20',
+      total_paid_cents: 500_000,
+      notes: 'Bonus extra payment'
+    }
+  });
+  assert.equal(extra.entry.principal_cents, 500_000);
+  assert.equal(extra.entry.interest_cents, 0);
+  assert.equal(
+    db.prepare('SELECT current_balance FROM accounts WHERE id = ?').get(mortgageId).current_balance,
+    -24_945_000
+  );
+});
+
+test('backup and restore round-trips loan_profiles, loan_payment_entries, and link_loan_payment rules with ID remapping', () => {
+  const db = makeDb();
+  const checkingId = insertAccount(db, { name: 'Checking', type: 'checking', balance: 500_000 });
+  const loanId = insertAccount(db, { name: 'Parents Loan', type: 'mortgage', balance: -25_500_000 });
+  insertTxn(db, { accountId: checkingId, date: '2027-01-05', merchant: 'Parents', amount: -140_000 });
+
+  upsertLoanProfile(db, {
+    householdId: 1,
+    accountId: loanId,
+    body: {
+      interest_mode: 'annual_reset',
+      opening_balance_cents: 25_500_000,
+      start_date: '2027-01-01',
+      apr_bps: 400,
+      scheduled_payment_cents: 140_000,
+      auto_match: { enabled: true, funding_account_id: checkingId, merchant_contains: 'Parents' }
+    }
+  });
+
+  const backup = {
+    type: 'orbit_money_backup',
+    version: 1,
+    tables: {
+      accounts: db.prepare('SELECT * FROM accounts WHERE household_id = 1').all(),
+      categories: db.prepare('SELECT * FROM categories WHERE household_id = 1').all(),
+      credit_card_profiles: [],
+      rules: db.prepare('SELECT * FROM rules WHERE household_id = 1').all(),
+      transactions: db.prepare('SELECT * FROM transactions WHERE household_id = 1').all(),
+      loan_profiles: db.prepare('SELECT * FROM loan_profiles WHERE household_id = 1').all(),
+      loan_payment_entries: db.prepare('SELECT * FROM loan_payment_entries WHERE household_id = 1').all(),
+      account_balance_records: db.prepare('SELECT * FROM account_balance_records WHERE household_id = 1').all()
+    }
+  };
+
+  // Restore into a fresh DB
+  const freshDb = makeDb();
+  const ownerId = Number(
+    freshDb
+      .prepare(`INSERT INTO users (email, username, display_name) VALUES ('owner@test.local', 'owner', 'Owner')`)
+      .run().lastInsertRowid
+  );
+  restoreOrbitBackup(freshDb, backup, 1, ownerId);
+
+  const restoredProfiles = freshDb.prepare('SELECT * FROM loan_profiles WHERE household_id = 1').all();
+  const restoredEntries = freshDb.prepare('SELECT * FROM loan_payment_entries WHERE household_id = 1').all();
+  assert.equal(restoredProfiles.length, 1);
+  assert.equal(restoredEntries.length, 1);
+  assert.equal(restoredProfiles[0].interest_mode, 'annual_reset');
+  assert.equal(restoredEntries[0].interest_cents, 85_000);
+  assert.equal(restoredEntries[0].principal_cents, 55_000);
+});

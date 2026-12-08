@@ -31,6 +31,7 @@ import {
   upsertCreditCardProfile
 } from '../services/creditCardProfileService.js';
 import { attachInstitutionLogo, attachInstitutionLogos } from '../services/institutionLogos.js';
+import { attachLoanProfiles } from '../services/loanProfileService.js';
 
 const router = express.Router();
 
@@ -72,7 +73,12 @@ router.get('/', requireAuth, (req, res) => {
       .all(householdId, householdId)
       .map((row) => moneyFieldsToDollars(row, ACCOUNT_MONEY_FIELDS));
 
-    sendOk(res, { items: attachInstitutionLogos(db, attachCreditCardProfiles(db, householdId, items)) });
+    const withProfiles = attachLoanProfiles(
+      db,
+      householdId,
+      attachCreditCardProfiles(db, householdId, items)
+    );
+    sendOk(res, { items: attachInstitutionLogos(db, withProfiles) });
   } catch (err) {
     console.error('List accounts failed:', err);
     sendServerError(res, err);

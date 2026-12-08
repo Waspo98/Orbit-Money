@@ -18,6 +18,8 @@ data class OrbitWorkspaceSnapshot(
     val shares: List<HouseholdShare> = emptyList(),
     val accounts: List<Account> = emptyList(),
     val creditCardProfiles: List<CreditCardProfile> = emptyList(),
+    val loanProfiles: List<LoanProfile> = emptyList(),
+    val loanPaymentEntries: List<LoanPaymentEntry> = emptyList(),
     val balanceRecords: List<BalanceRecord> = emptyList(),
     val categories: List<Category> = emptyList(),
     val transactions: List<Transaction> = emptyList(),

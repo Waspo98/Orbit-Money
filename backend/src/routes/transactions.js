@@ -35,6 +35,7 @@ import {
   loadRules,
   reapplyRulesToTransaction
 } from '../services/ruleMatcher.js';
+import { reconcileLoanPaymentsForHousehold } from '../services/loanProfileService.js';
 import { attachMerchantLogos } from '../services/merchantLogos.js';
 import {
   sendBadRequest,
@@ -671,6 +672,11 @@ router.post('/', requireAuth, (req, res) => {
     const row = db
       .prepare(`SELECT ${SELECT_COLS} FROM transactions WHERE id = ? AND household_id = ?`)
       .get(result.lastInsertRowid, householdId);
+    try {
+      reconcileLoanPaymentsForHousehold(db, householdId);
+    } catch (loanErr) {
+      console.error('Loan reconcile after manual txn create failed (non-fatal):', loanErr);
+    }
     sendOk(res, {
       success: true,
       transaction: attachMerchantLogos(db, [hydrate(row)])[0]
@@ -838,6 +844,12 @@ router.patch('/:id', requireAuth, (req, res) => {
 
     db.prepare(`UPDATE transactions SET ${sets.join(', ')} WHERE id = ? AND household_id = ?`).run(...values);
 
+    try {
+      reconcileLoanPaymentsForHousehold(db, householdId);
+    } catch (loanErr) {
+      console.error('Loan reconcile after txn update failed (non-fatal):', loanErr);
+    }
+
     const updated = db
       .prepare(`SELECT ${SELECT_COLS} FROM transactions WHERE id = ? AND household_id = ?`)
       .get(id, householdId);
@@ -880,6 +892,11 @@ router.post('/:id/reset', requireAuth, (req, res) => {
   try {
     db.prepare(`UPDATE transactions SET ${clauses.join(', ')} WHERE id = ? AND household_id = ?`).run(id, householdId);
     reapplyRulesToTransaction(db, id, householdId);
+    try {
+      reconcileLoanPaymentsForHousehold(db, householdId);
+    } catch (loanErr) {
+      console.error('Loan reconcile after txn reset failed (non-fatal):', loanErr);
+    }
 
     const updated = db
       .prepare(`SELECT ${SELECT_COLS} FROM transactions WHERE id = ? AND household_id = ?`)
@@ -906,6 +923,11 @@ router.delete('/:id', requireAuth, (req, res) => {
     const result = db.prepare('DELETE FROM transactions WHERE id = ? AND household_id = ?').run(id, householdId);
     if (result.changes === 0) {
       return sendNotFound(res, 'Transaction not found.');
+    }
+    try {
+      reconcileLoanPaymentsForHousehold(db, householdId);
+    } catch (loanErr) {
+      console.error('Loan reconcile after txn delete failed (non-fatal):', loanErr);
     }
     sendOk(res, { success: true });
   } catch (err) {

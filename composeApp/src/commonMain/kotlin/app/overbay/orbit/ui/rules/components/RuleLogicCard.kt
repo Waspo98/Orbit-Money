@@ -143,6 +143,7 @@ fun RuleLogicCard(
                 ActionEditorRow(
                     action = entry.value,
                     categories = categories,
+                    accounts = accounts,
                     canDelete = canDelete,
                     onTypeChanged = { nextType -> onActionTypeChanged(entry.key, nextType) },
                     onActionChanged = { updated -> onActionChanged(entry.key, updated) },

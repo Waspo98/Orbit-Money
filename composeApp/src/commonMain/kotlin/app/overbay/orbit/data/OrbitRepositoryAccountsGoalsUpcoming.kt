@@ -533,6 +533,10 @@ fun OrbitRepository.previewRuleLocal(rule: TransactionRule): RulePreviewResult {
                         val after = (action.booleanValue ?: (action.value == "true")).toString()
                         if (before != after) fieldDiffs.add(RuleFieldDiff("mha_eligible", before, after))
                     }
+                    RuleActionType.LINK_LOAN_PAYMENT -> {
+                        val targetLoan = (action.targetAccountId ?: action.value.toLongOrNull())?.toString() ?: ""
+                        if (targetLoan.isNotEmpty()) fieldDiffs.add(RuleFieldDiff("loan_payment", "", targetLoan))
+                    }
                 }
             }
             if (fieldDiffs.isNotEmpty()) {
@@ -545,6 +549,7 @@ fun OrbitRepository.previewRuleLocal(rule: TransactionRule): RulePreviewResult {
                     RuleActionType.MARK_TRANSFER -> "is_transfer"
                     RuleActionType.MARK_IGNORED -> "is_ignored"
                     RuleActionType.SET_MHA_ELIGIBLE -> "mha_eligible"
+                    RuleActionType.LINK_LOAN_PAYMENT -> "loan_payment"
                 }
             }.toSet()
             for (existing in existingRules) {
@@ -556,6 +561,7 @@ fun OrbitRepository.previewRuleLocal(rule: TransactionRule): RulePreviewResult {
                             RuleActionType.MARK_TRANSFER -> "is_transfer"
                             RuleActionType.MARK_IGNORED -> "is_ignored"
                             RuleActionType.SET_MHA_ELIGIBLE -> "mha_eligible"
+                            RuleActionType.LINK_LOAN_PAYMENT -> "loan_payment"
                         }
                     }.toSet()
                     val overlapping = ruleTargetFields.intersect(existingFields)

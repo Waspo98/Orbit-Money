@@ -5,6 +5,7 @@ import {
   reapplyRulesToAllTransactions,
   revertEditsForRule
 } from './ruleMatcher.js';
+import { reconcileLoanPaymentsForHousehold } from './loanProfileService.js';
 import { dollarsToCents } from '../lib/money.js';
 import {
   computeContentHash,
@@ -366,6 +367,7 @@ export function applyRocketMoneyImportBatch(db, importBatchId, householdId = 1) 
   let reapplyResult = { processed: 0, updated: 0 };
   try {
     reapplyResult = reapplyRulesToAllTransactions(db, householdId);
+    reconcileLoanPaymentsForHousehold(db, householdId);
   } catch (err) {
     console.error('Post-import reapply failed (non-fatal):', err);
   }

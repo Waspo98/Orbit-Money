@@ -313,14 +313,14 @@ fun RuleEditorContent(
                 actionEntries.add(
                     OrbitAnimatedEntry(
                         key = entryKeyCounter.nextKey(),
-                        value = RuleDraftDefaults.actionForType(nextType, sourceTransaction, sortedCategories),
+                        value = RuleDraftDefaults.actionForType(nextType, sourceTransaction, sortedCategories, accounts),
                         animateEnter = true
                     )
                 )
             },
             onActionTypeChanged = { key, nextType ->
                 actionEntries.updateActiveEntry(key) {
-                    RuleDraftDefaults.actionForType(nextType, sourceTransaction, sortedCategories)
+                    RuleDraftDefaults.actionForType(nextType, sourceTransaction, sortedCategories, accounts)
                 }
             },
             onActionChanged = { key, updated ->

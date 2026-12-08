@@ -256,7 +256,7 @@ class OrbitRepository(
         val (updatedSnapshot, modifiedManualAccounts) = BalanceHistoryEngine.applyTransactionBalanceDeltas(
             _snapshot.value, oldTxns, newTxns, LocalDateUtils.todayIsoDate()
         )
-        commitSnapshot(updatedSnapshot)
+        commitSnapshot(reconcileLocalLoansIfNeeded(updatedSnapshot))
         modifiedManualAccounts.forEach { activeEngine.pushAccount(it) }
     }
 
@@ -416,6 +416,8 @@ class OrbitRepository(
         commitSnapshot(_snapshot.value.copy(
             accounts = _accounts.value.filterNot { it.id == id },
             creditCardProfiles = _snapshot.value.creditCardProfiles.filterNot { it.accountId == id },
+            loanProfiles = _snapshot.value.loanProfiles.filterNot { it.accountId == id },
+            loanPaymentEntries = _snapshot.value.loanPaymentEntries.filterNot { it.loanAccountId == id },
             balanceRecords = _snapshot.value.balanceRecords.filterNot { it.accountId == id }
         ))
         activeEngine.deleteAccount(id)
@@ -501,25 +503,28 @@ class OrbitRepository(
         val updatedRules = if (exists) current.map { if (it.id == rule.id) saved else it } else current + saved
         val rawUpdatedTxns = if (!exists && saved.enabled) RuleMatcherEngine.applyNewRuleIncrementally(_transactions.value, updatedRules, saved) else RuleMatcherEngine.applyRules(_transactions.value, updatedRules)
         val updatedTxns = reconcileLocalTransactionsIfNeeded(rawUpdatedTxns)
-        commitSnapshot(_snapshot.value.copy(rules = updatedRules, transactions = updatedTxns))
+        commitSnapshot(reconcileLocalLoansIfNeeded(_snapshot.value.copy(rules = updatedRules, transactions = updatedTxns)))
         val pushed = activeEngine.pushRule(if (exists) rule else rule.copy(id = 0L)).getOrNull()
         if (pushed != null && pushed.id > 0L && pushed.id != localId) {
-            commitSnapshot(_snapshot.value.copy(
+            commitSnapshot(reconcileLocalLoansIfNeeded(_snapshot.value.copy(
                 rules = _rules.value.map { if (it.id == localId) it.copy(id = pushed.id) else it },
                 transactions = RuleMatcherEngine.remapRuleSourceTag(_transactions.value, localId, pushed.id)
-            ))
+            )))
         }
+        refreshLoansFromServerIfNeeded(rule.actions)
     }
     suspend fun deleteRule(id: Long) {
         val remaining = _rules.value.filterNot { it.id == id }
         val updatedTxns = reconcileLocalTransactionsIfNeeded(RuleMatcherEngine.applyRules(_transactions.value, remaining))
-        commitSnapshot(_snapshot.value.copy(rules = remaining, transactions = updatedTxns))
+        commitSnapshot(reconcileLocalLoansIfNeeded(_snapshot.value.copy(rules = remaining, transactions = updatedTxns)))
         activeEngine.deleteRule(id)
+        refreshLoansFromServerIfNeeded()
     }
     suspend fun runRulesOnAllTransactions() {
         val updatedTxns = reconcileLocalTransactionsIfNeeded(RuleMatcherEngine.evaluateAll(_rules.value, _transactions.value))
-        commitSnapshot(_snapshot.value.copy(transactions = updatedTxns))
+        commitSnapshot(reconcileLocalLoansIfNeeded(_snapshot.value.copy(transactions = updatedTxns)))
         activeEngine.runRules()
+        refreshLoansFromServerIfNeeded()
     }
 
     suspend fun pairTransfers() = commitSnapshot(

@@ -298,5 +298,10 @@ internal fun formatRuleAction(act: RuleAction, categoryMap: Map<Long, Category>)
         RuleActionType.MARK_TRANSFER -> "Mark as Transfer"
         RuleActionType.MARK_IGNORED -> "Ignore Transaction"
         RuleActionType.SET_MHA_ELIGIBLE -> "Mark MHA Eligible"
+        RuleActionType.LINK_LOAN_PAYMENT -> if (act.paymentKind == "extra_principal") {
+            "Link Extra Principal to Loan"
+        } else {
+            "Link to Loan Payment"
+        }
     }
 }

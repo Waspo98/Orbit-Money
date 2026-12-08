@@ -36,7 +36,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.overbay.orbit.data.model.Account
 import app.overbay.orbit.data.model.AccountType
+import app.overbay.orbit.data.model.LoanAutoMatchConfig
+import app.overbay.orbit.data.model.LoanProfile
+import app.overbay.orbit.data.model.TransactionRule
+import app.overbay.orbit.data.model.UpcomingItem
 import app.overbay.orbit.theme.OrbitTheme
+import app.overbay.orbit.ui.accounts.loans.AccountLoanFieldsState
+import app.overbay.orbit.ui.accounts.loans.LoanEditorSection
 import app.overbay.orbit.ui.components.CurrencyTextField
 import app.overbay.orbit.ui.components.LocalOrbitSheetDismiss
 import app.overbay.orbit.ui.components.OrbitAccordionVisibility
@@ -75,7 +81,11 @@ private enum class EditorAccountKind(val label: String, val accountType: Account
 fun AccountEditorContent(
     account: Account,
     availablePropertyAnchors: List<Account> = emptyList(),
+    fundingAccounts: List<Account> = emptyList(),
+    rules: List<TransactionRule> = emptyList(),
+    upcomingItems: List<UpcomingItem> = emptyList(),
     onSave: (Account) -> Unit,
+    onSaveWithLoan: ((Account, LoanProfile?, LoanAutoMatchConfig?, Boolean) -> Unit)? = null,
     onDelete: ((Long) -> Unit)? = null,
     onUnlinkSimpleFin: (() -> Unit)? = null,
     onDismiss: () -> Unit,
@@ -96,6 +106,15 @@ fun AccountEditorContent(
     var linkedPropertyId by remember(account) { mutableStateOf(account.linkedPropertyAccountId) }
     var mhaEligible by remember(account) { mutableStateOf(account.mhaDefaultEligible) }
     val billingState = remember(account) { AccountBillingFieldsState(account.creditCardProfile, account.id) }
+    val loanState = remember(account, rules) {
+        AccountLoanFieldsState(account.loanProfile, account.id, account.currentBalanceCents, rules)
+    }
+    val eligibleFundingAccounts = remember(fundingAccounts, account.id) {
+        fundingAccounts.filter { !it.isArchived && !it.isProperty && it.id != account.id }
+    }
+    val eligibleHousingUpcoming = remember(upcomingItems) {
+        upcomingItems.filter { it.direction.equals("expense", ignoreCase = true) }
+    }
     val eligibleProperties = remember(availablePropertyAnchors, account.id) {
         availablePropertyAnchors.filter { it.id != 0L && it.id != account.id }
     }
@@ -297,6 +316,14 @@ fun AccountEditorContent(
                 AccountEditorBillingSection(state = billingState)
             }
 
+            OrbitAccordionVisibility(visible = !selectedKind.isProperty && selectedType in setOf(AccountType.MORTGAGE, AccountType.LOAN)) {
+                LoanEditorSection(
+                    state = loanState,
+                    fundingAccounts = eligibleFundingAccounts,
+                    housingUpcomingItems = eligibleHousingUpcoming
+                )
+            }
+
             OrbitAccordionVisibility(visible = showMhaOption && !selectedKind.isProperty) {
                 val taxLabels = app.overbay.orbit.util.currentTaxTrackingLabels()
                 OrbitSwitchRow(
@@ -312,10 +339,18 @@ fun AccountEditorContent(
             }
         }
 
+        val isLoanKind = !selectedKind.isProperty && selectedType in setOf(AccountType.MORTGAGE, AccountType.LOAN)
         OrbitModalFooter(
             confirmText = if (account.id == 0L) "Add Account" else "Save Account",
-            confirmEnabled = name.isNotBlank() && (!selectedKind.isProperty || estimatedValueCents > 0L) && (selectedType != AccountType.CREDIT || billingState.isValid),
-            errorBannerText = if (selectedType == AccountType.CREDIT) billingState.firstErrorMessage else null,
+            confirmEnabled = name.isNotBlank() &&
+                (!selectedKind.isProperty || estimatedValueCents > 0L) &&
+                (selectedType != AccountType.CREDIT || billingState.isValid) &&
+                (!isLoanKind || loanState.isValid),
+            errorBannerText = when {
+                selectedType == AccountType.CREDIT -> billingState.firstErrorMessage
+                isLoanKind -> loanState.firstErrorMessage
+                else -> null
+            },
             onDismiss = onDismiss,
             onConfirm = {
                 val resolvedLinkId = if (selectedType in setOf(AccountType.MORTGAGE, AccountType.LOAN) && !selectedKind.isProperty) {
@@ -329,6 +364,10 @@ fun AccountEditorContent(
                         institution = institution
                     )
                 } else account.creditCardProfile
+                val nextLoanProfile = if (isLoanKind && loanState.enabled) {
+                    loanState.toLoanProfile(account.loanProfile, account.id)
+                } else null
+                val removeLoan = isLoanKind && !loanState.enabled && account.loanProfile != null
 
                 val updated = account.copy(
                     name = name.trim(),
@@ -341,9 +380,19 @@ fun AccountEditorContent(
                     linkedPropertyAccountId = resolvedLinkId,
                     accountNumberLast4 = if (selectedKind.isProperty) null else accountNumberLast4.trim().ifBlank { null },
                     mhaDefaultEligible = if (selectedKind.isProperty) false else mhaEligible,
-                    creditCardProfile = updatedProfile
+                    creditCardProfile = updatedProfile,
+                    loanProfile = nextLoanProfile
                 )
-                onSave(updated)
+                if (onSaveWithLoan != null) {
+                    onSaveWithLoan(
+                        updated,
+                        nextLoanProfile,
+                        if (isLoanKind && loanState.enabled) loanState.toAutoMatchConfig() else null,
+                        removeLoan
+                    )
+                } else {
+                    onSave(updated)
+                }
             }
         )
     }

@@ -34,14 +34,16 @@ object RuleDraftDefaults {
         RuleActionType.RENAME_MERCHANT,
         RuleActionType.SET_CATEGORY,
         RuleActionType.MARK_TRANSFER,
-        RuleActionType.MARK_IGNORED
+        RuleActionType.MARK_IGNORED,
+        RuleActionType.LINK_LOAN_PAYMENT
     )
 
     val EDITOR_ACTION_TYPES: List<RuleActionType> = listOf(
         RuleActionType.RENAME,
         RuleActionType.CATEGORIZE,
         RuleActionType.MARK_TRANSFER,
-        RuleActionType.MARK_IGNORED
+        RuleActionType.MARK_IGNORED,
+        RuleActionType.LINK_LOAN_PAYMENT
     )
 
     fun canonicalField(field: RuleConditionField): RuleConditionField = when (field) {
@@ -107,6 +109,7 @@ object RuleDraftDefaults {
         RuleActionType.CATEGORIZE, RuleActionType.SET_CATEGORY -> "Set category to"
         RuleActionType.MARK_TRANSFER -> "Mark as transfer"
         RuleActionType.MARK_IGNORED -> "Ignore from budget"
+        RuleActionType.LINK_LOAN_PAYMENT -> "Link to loan payment"
         else -> "Action"
     }
 
@@ -255,7 +258,8 @@ object RuleDraftDefaults {
     fun actionForType(
         type: RuleActionType,
         sourceTransaction: Transaction? = null,
-        categories: List<Category> = emptyList()
+        categories: List<Category> = emptyList(),
+        accounts: List<Account> = emptyList()
     ): RuleAction {
         val resolvedType = canonicalActionType(type)
         return when (resolvedType) {
@@ -283,6 +287,20 @@ object RuleDraftDefaults {
                 value = "true",
                 booleanValue = true
             )
+            RuleActionType.LINK_LOAN_PAYMENT -> {
+                val loanAcct = accounts.firstOrNull {
+                    !it.isArchived && (it.loanProfile != null || it.type in setOf(
+                        app.overbay.orbit.data.model.AccountType.MORTGAGE,
+                        app.overbay.orbit.data.model.AccountType.LOAN
+                    ))
+                }
+                RuleAction(
+                    type = RuleActionType.LINK_LOAN_PAYMENT,
+                    value = loanAcct?.id?.toString().orEmpty(),
+                    targetAccountId = loanAcct?.id,
+                    paymentKind = "regular"
+                )
+            }
             else -> RuleAction(type = resolvedType, value = "")
         }
     }
@@ -306,6 +324,7 @@ object RuleDraftDefaults {
     fun isActionValid(action: RuleAction): Boolean = when (canonicalActionType(action.type)) {
         RuleActionType.CATEGORIZE -> (action.targetCategoryId ?: action.value.toLongOrNull()) != null
         RuleActionType.RENAME -> (action.textValue ?: action.value).isNotBlank()
+        RuleActionType.LINK_LOAN_PAYMENT -> (action.targetAccountId ?: action.value.toLongOrNull()) != null
         else -> true
     }
 

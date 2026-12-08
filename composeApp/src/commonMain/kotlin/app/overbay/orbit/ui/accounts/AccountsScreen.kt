@@ -21,6 +21,7 @@ import app.overbay.orbit.ui.accounts.cards.PerkUndoSnackbarEffect
 import app.overbay.orbit.ui.accounts.cards.PerkUsageDialog
 import app.overbay.orbit.ui.accounts.components.AccountDetailInspectorPane
 import app.overbay.orbit.ui.accounts.components.AccountGroupSection
+import app.overbay.orbit.ui.accounts.loans.LoanModalsHost
 import app.overbay.orbit.ui.accounts.sheets.AccountClosurePromptDialog
 import app.overbay.orbit.ui.accounts.sheets.AccountMergeDialog
 import app.overbay.orbit.ui.accounts.sheets.AddBalanceRecordDialog
@@ -286,6 +287,7 @@ fun AccountsScreen(
             onSnooze = { viewModel.closurePrompts.snoozeCurrent(promptCandidate.account.id) }
         )
     }
+    LoanModalsHost(controller = viewModel.loans)
 }
 
 @Composable

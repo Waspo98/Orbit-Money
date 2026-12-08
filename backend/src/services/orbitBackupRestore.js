@@ -17,6 +17,8 @@ const RESTORE_DELETE_ORDER = [
   'goal_account_allocations',
   'goals',
   'budgets',
+  'loan_payment_entries',
+  'loan_profiles',
   'rules',
   'transactions',
   'credit_card_profiles',
@@ -31,6 +33,8 @@ const RESTORE_INSERT_ORDER = [
   'categories',
   'rules',
   'transactions',
+  'loan_profiles',
+  'loan_payment_entries',
   'budgets',
   'goals',
   'goal_account_allocations',
@@ -56,6 +60,8 @@ const RULE_SOURCE_FIELDS = [
 const IMPORT_BATCH_ROW_TABLES = new Set([
   'accounts',
   'credit_card_profiles',
+  'loan_profiles',
+  'loan_payment_entries',
   'categories',
   'transactions',
   'rules',
@@ -169,8 +175,14 @@ function remapRuleActions(value, context) {
   if (!Array.isArray(actions)) return value;
 
   const remapped = actions.map((action) => {
-    if (!action || typeof action !== 'object' || action.type !== 'categorize') return action;
-    return { ...action, value: remapRuleScalarValue(context, 'categories', action.value) };
+    if (!action || typeof action !== 'object') return action;
+    if (action.type === 'categorize') {
+      return { ...action, value: remapRuleScalarValue(context, 'categories', action.value) };
+    }
+    if (action.type === 'link_loan_payment') {
+      return { ...action, value: remapRuleScalarValue(context, 'accounts', action.value) };
+    }
+    return action;
   });
 
   return JSON.stringify(remapped);
@@ -314,6 +326,31 @@ function transformRestoreRow(table, row, householdId, context) {
       const accountId = mapRequiredId(context, 'accounts', next.account_id);
       if (!accountId) return null;
       next.account_id = accountId;
+      break;
+    }
+
+    case 'loan_profiles': {
+      const accountId = mapRequiredId(context, 'accounts', next.account_id);
+      if (!accountId) return null;
+      next.account_id = accountId;
+      if (hasOwn(next, 'managed_rule_id')) {
+        next.managed_rule_id = mapOptionalId(context, 'rules', next.managed_rule_id);
+      }
+      break;
+    }
+
+    case 'loan_payment_entries': {
+      const loanAccountId = mapRequiredId(context, 'accounts', next.loan_account_id);
+      if (!loanAccountId) return null;
+      next.loan_account_id = loanAccountId;
+      if (hasOwn(next, 'source_transaction_id') && next.source_transaction_id != null) {
+        const mappedTxn = mapOptionalId(context, 'transactions', next.source_transaction_id);
+        if (!mappedTxn) return null;
+        next.source_transaction_id = mappedTxn;
+      }
+      if (hasOwn(next, 'match_source')) {
+        next.match_source = remapRuleSource(next.match_source, context) || 'user';
+      }
       break;
     }
 

@@ -227,6 +227,13 @@ export function convertWorkspaceSnapshotToOrbitBackup(snap) {
       (r.actions || []).map((act) => {
         const rawType = String(act.type || 'CATEGORIZE').toLowerCase();
         const type = rawType === 'set_category' ? 'categorize' : rawType === 'rename_merchant' ? 'rename' : rawType;
+        if (type === 'link_loan_payment') {
+          return {
+            type,
+            value: act.targetAccountId ?? act.value ?? '',
+            payment_kind: act.paymentKind || 'regular'
+          };
+        }
         return {
           type,
           value: act.targetCategoryId ?? act.textValue ?? act.booleanValue ?? act.value ?? ''
@@ -326,6 +333,46 @@ export function convertWorkspaceSnapshotToOrbitBackup(snap) {
     source: String(br.source || 'MANUAL').toLowerCase()
   }));
 
+  const rawLoanProfiles = Array.isArray(snap.loanProfiles) && snap.loanProfiles.length > 0
+    ? snap.loanProfiles
+    : (snap.accounts || []).map((a) => a.loanProfile).filter(Boolean);
+  const loanProfiles = rawLoanProfiles.map((lp, idx) => ({
+    id: lp.id || idx + 1,
+    account_id: lp.accountId,
+    interest_mode: String(lp.interestMode || 'STANDARD_MONTHLY').toLowerCase(),
+    opening_balance: lp.openingBalanceCents || 0,
+    start_date: lp.startDate || new Date().toISOString().slice(0, 10),
+    apr_bps: lp.aprBps || 0,
+    reset_month: lp.resetMonth || 1,
+    scheduled_payment: lp.scheduledPaymentCents || 0,
+    payment_day_of_month: lp.paymentDayOfMonth ?? null,
+    escrow_portion: lp.escrowPortionCents || 0,
+    lender_name: lp.lenderName || null,
+    term_months: lp.termMonths ?? null,
+    auto_apply_pending: lp.autoApplyPending ? 1 : 0,
+    managed_rule_id: lp.managedRuleId ?? null,
+    annual_reset_overrides_json: JSON.stringify(lp.annualResetOverrides || {}),
+    linked_housing_upcoming_ids_json: JSON.stringify(lp.linkedHousingUpcomingIds || []),
+    notes: lp.notes || null
+  }));
+
+  const loanPaymentEntries = (snap.loanPaymentEntries || []).map((entry, idx) => ({
+    id: entry.id || idx + 1,
+    loan_account_id: entry.loanAccountId,
+    source_transaction_id: entry.sourceTransactionId ?? null,
+    status: String(entry.status || 'APPLIED').toLowerCase(),
+    payment_kind: String(entry.paymentKind || 'REGULAR').toLowerCase(),
+    match_source: entry.matchSource || 'user',
+    payment_date: entry.paymentDate,
+    total_paid: entry.totalPaidCents || 0,
+    principal_cents: entry.principalCents || 0,
+    interest_cents: entry.interestCents || 0,
+    escrow_cents: entry.escrowCents || 0,
+    balance_after_cents: entry.balanceAfterCents || 0,
+    is_user_override: entry.isUserOverride ? 1 : 0,
+    notes: entry.notes || null
+  }));
+
   return {
     type: 'orbit_money_backup',
     version: 1,
@@ -338,6 +385,8 @@ export function convertWorkspaceSnapshotToOrbitBackup(snap) {
     tables: {
       accounts,
       credit_card_profiles: creditCardProfiles,
+      loan_profiles: loanProfiles,
+      loan_payment_entries: loanPaymentEntries,
       categories,
       transactions,
       rules,

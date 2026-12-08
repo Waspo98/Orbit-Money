@@ -30,6 +30,7 @@ import { markMissingSimpleFinAccounts } from './accountRealEstateService.js';
 import { fetchAccounts } from './simplefinClient.js';
 import { loadRules, applyRulesToDraft } from './ruleMatcher.js';
 import { matchTransfers } from './transferMatcher.js';
+import { reconcileLoanPaymentsForHousehold } from './loanProfileService.js';
 import { reconcileUpcomingTransactions } from './upcomingReconciliation.js';
 import {
   notifySyncIssue,
@@ -467,14 +468,19 @@ export async function runSync({ trigger = 'manual', householdId = 1 } = {}) {
     // --- Step 5: Transfer matcher. ------------------------------------------
     const transfersPaired = matchTransfers(db, householdId);
 
-    // --- Step 6: Upcoming reconciliation. -----------------------------------
-    // Transaction inserts are complete, so expected occurrences can now be
-    // matched against the freshly-synced data without changing visible UI.
+    // --- Step 6: Upcoming & Loan reconciliation. ----------------------------
+    // Transaction inserts are complete, so expected occurrences and linked
+    // loan payments can now be reconciled against freshly-synced data.
     let upcomingReconciliation = null;
     try {
       upcomingReconciliation = reconcileUpcomingTransactions(db, { householdId });
     } catch (err) {
       console.error('[simplefin] Upcoming reconciliation failed:', err.message || err);
+    }
+    try {
+      reconcileLoanPaymentsForHousehold(db, householdId);
+    } catch (err) {
+      console.error('[simplefin] Loan reconciliation failed:', err.message || err);
     }
 
     // --- Step 7: Persist last_sync_at. --------------------------------------

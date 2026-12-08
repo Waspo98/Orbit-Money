@@ -55,6 +55,7 @@ data class Account(
     val sortOrder: Int = 0,
     val mhaDefaultEligible: Boolean = false,
     val creditCardProfile: CreditCardProfile? = null,
+    val loanProfile: LoanProfile? = null,
     val institutionLogo: MerchantLogo? = null,
     val transactionCount: Int = 0,
     val createdAt: String = "",

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,7 +24,10 @@ import app.overbay.orbit.data.model.Account
 import app.overbay.orbit.data.model.AccountType
 import app.overbay.orbit.data.model.BalanceRecord
 import app.overbay.orbit.data.model.Category
+import app.overbay.orbit.data.model.LoanPaymentEntry
 import app.overbay.orbit.data.model.Transaction
+import app.overbay.orbit.data.model.TransactionRule
+import app.overbay.orbit.data.model.UpcomingItem
 import app.overbay.orbit.theme.OrbitSprings
 import app.overbay.orbit.theme.OrbitTheme
 import app.overbay.orbit.ui.accounts.AccountDetailTab
@@ -33,6 +37,7 @@ import app.overbay.orbit.ui.accounts.PerkToggleOrigin
 import app.overbay.orbit.ui.accounts.cards.CardEditorSheetContent
 import app.overbay.orbit.ui.accounts.cards.CardEditorTab
 import app.overbay.orbit.ui.accounts.cards.CreditCardInspectorDetailContent
+import app.overbay.orbit.ui.accounts.loans.LoanDetailSection
 import app.overbay.orbit.ui.accounts.sheets.AccountBalanceHistoryContent
 import app.overbay.orbit.ui.accounts.sheets.AccountEditorContent
 import app.overbay.orbit.ui.accounts.sheets.AccountInlineBalanceHistorySection
@@ -92,10 +97,18 @@ fun AccountDetailInspectorPane(
             AccountInspectorSubMode.EDIT -> {
                 val editTarget = state.editingAccount ?: inspecting
                 if (editTarget != null) {
+                    val rules by viewModel.loans.rules.collectAsState()
+                    val upcomingItems by viewModel.loans.upcomingItems.collectAsState()
                     AccountEditorContent(
                         account = editTarget,
                         availablePropertyAnchors = state.availablePropertyAnchors,
+                        fundingAccounts = state.accounts,
+                        rules = rules,
+                        upcomingItems = upcomingItems,
                         onSave = { viewModel.saveAccount(it) },
+                        onSaveWithLoan = { acct, lp, autoMatch, removeLoan ->
+                            viewModel.saveAccount(acct, lp, autoMatch, removeLoan)
+                        },
                         onDelete = { viewModel.requestDeleteAccount(it) },
                         onUnlinkSimpleFin = if (!editTarget.simplefinAccountId.isNullOrBlank()) {
                             { viewModel.unlinkSimpleFin(editTarget.id) }
@@ -178,9 +191,15 @@ fun AccountDetailInspectorPane(
                             onClosePane = onClosePane
                         )
                     } else {
+                        val allTxns by viewModel.loans.transactions.collectAsState()
+                        val allRules by viewModel.loans.rules.collectAsState()
+                        val allUpcoming by viewModel.loans.upcomingItems.collectAsState()
                         AccountReadOnlyDetailContent(
                             account = inspecting,
                             transactions = state.selectedAccountTransactions,
+                            allTransactions = allTxns,
+                            rules = allRules,
+                            upcomingItems = allUpcoming,
                             balanceRecords = state.displayedBalanceRecords,
                             unchangedSnapshotCount = state.unchangedBalanceSnapshotCount,
                             showAllSnapshots = state.showAllBalanceSnapshots,
@@ -192,6 +211,11 @@ fun AccountDetailInspectorPane(
                             onReviewClosure = { viewModel.closurePrompts.openForAccount(inspecting.id) },
                             onClose = onClosePane,
                             onEdit = { viewModel.openEditAccount(inspecting) },
+                            onOpenLoanSchedule = { viewModel.loans.openSchedule(inspecting.id) },
+                            onLinkLoanTransaction = { viewModel.loans.openLinkTransaction(inspecting.id) },
+                            onLogExtraPrincipal = { viewModel.loans.openLogManualPayment(inspecting.id, defaultExtraPrincipal = true) },
+                            onEditAnnualReset = { yr -> viewModel.loans.openAnnualResetOverride(inspecting.id, yr) },
+                            onSelectLoanEntry = { entry -> viewModel.loans.openEditEntry(inspecting.id, entry) },
                             onFindLogo = { viewModel.accountLogos.open(inspecting) },
                             onUseAccountIcon = { viewModel.accountLogos.resetToAccountIconAsync(inspecting.id) },
                             onReportLogoStatus = { k, s -> viewModel.accountLogos.reportStatus(k, s) },
@@ -214,6 +238,9 @@ fun AccountDetailInspectorPane(
 private fun AccountReadOnlyDetailContent(
     account: Account,
     transactions: List<Transaction>,
+    allTransactions: List<Transaction>,
+    rules: List<TransactionRule>,
+    upcomingItems: List<UpcomingItem>,
     balanceRecords: List<BalanceRecord>,
     unchangedSnapshotCount: Int,
     showAllSnapshots: Boolean,
@@ -225,6 +252,11 @@ private fun AccountReadOnlyDetailContent(
     onReviewClosure: (() -> Unit)? = null,
     onClose: () -> Unit,
     onEdit: () -> Unit,
+    onOpenLoanSchedule: () -> Unit,
+    onLinkLoanTransaction: () -> Unit,
+    onLogExtraPrincipal: () -> Unit,
+    onEditAnnualReset: (Int) -> Unit,
+    onSelectLoanEntry: (LoanPaymentEntry) -> Unit,
     onFindLogo: () -> Unit,
     onUseAccountIcon: () -> Unit,
     onReportLogoStatus: (String, String) -> Unit,
@@ -306,6 +338,24 @@ private fun AccountReadOnlyDetailContent(
                     account = account,
                     onAddBalanceRecord = if (account.isManual && !account.isProperty) onAddBalanceRecord else null
                 )
+            }
+
+            account.loanProfile?.let { lp ->
+                item(key = "acct_loan_detail") {
+                    LoanDetailSection(
+                        account = account,
+                        profile = lp,
+                        allTransactions = allTransactions,
+                        rules = rules,
+                        upcomingItems = upcomingItems,
+                        onOpenSchedule = onOpenLoanSchedule,
+                        onLinkTransaction = onLinkLoanTransaction,
+                        onLogExtraPrincipal = onLogExtraPrincipal,
+                        onEditLoanTerms = onEdit,
+                        onEditAnnualReset = onEditAnnualReset,
+                        onSelectPaymentEntry = onSelectLoanEntry
+                    )
+                }
             }
 
             if (account.isProperty) {

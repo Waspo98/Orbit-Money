@@ -203,6 +203,9 @@ object RuleMatcherEngine {
                                 editedMhaEligibleSource = ruleSourceTag
                             }
                         }
+                        RuleActionType.LINK_LOAN_PAYMENT -> {
+                            // Handled by LoanEngine.reconcileSnapshot without mutating transaction transfer/category fields.
+                        }
                     }
                 }
             }

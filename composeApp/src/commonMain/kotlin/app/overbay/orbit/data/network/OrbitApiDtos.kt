@@ -55,6 +55,7 @@ data class AccountDto(
     @SerialName("mha_default_eligible") @Serializable(with = FlexibleBooleanSerializer::class) val mhaDefaultEligible: Boolean = false,
     @SerialName("simplefin_account_id") val simplefinAccountId: String? = null,
     @SerialName("credit_card_profile") val creditCardProfile: CreditCardProfileDto? = null,
+    @SerialName("loan_profile") val loanProfile: LoanProfileDto? = null,
     @SerialName("institution_logo") val institutionLogo: MerchantLogoDto? = null,
     @SerialName("transaction_count") val transactionCount: Int = 0
 ) {
@@ -78,6 +79,7 @@ data class AccountDto(
         mhaDefaultEligible = mhaDefaultEligible,
         simplefinAccountId = simplefinAccountId,
         creditCardProfile = creditCardProfile?.toDomain(),
+        loanProfile = loanProfile?.toDomain(),
         institutionLogo = institutionLogo?.toDomain(),
         transactionCount = transactionCount
     )
@@ -381,9 +383,10 @@ data class RuleConditionDto(
 @Serializable
 data class RuleActionDto(
     val type: String = "categorize",
-    val value: JsonElement = JsonPrimitive("")
+    val value: JsonElement = JsonPrimitive(""),
+    @SerialName("payment_kind") val paymentKind: String? = null
 ) {
-    constructor(type: String = "categorize", value: String) : this(type, JsonPrimitive(value))
+    constructor(type: String = "categorize", value: String) : this(type, JsonPrimitive(value), null)
     fun toDomain(): RuleAction = RuleWireMapper.actionToDomain(this)
 }
 

@@ -162,7 +162,11 @@ fun TransactionDetailInspectorPane(
                         },
                         onFindLogo = { viewModel.openLogoFinder(inspecting.id) },
                         onUseCategoryIcon = { viewModel.useCategoryIconForTransaction(inspecting.id) },
-                        onReportLogoStatus = { key, status -> viewModel.reportMerchantLogoStatus(key, status) }
+                        onReportLogoStatus = { key, status -> viewModel.reportMerchantLogoStatus(key, status) },
+                        accounts = state.accounts,
+                        onLinkToLoan = { loanId, kind -> viewModel.linkTransactionToLoan(loanId, inspecting, kind) },
+                        onUnlinkFromLoan = { loanId, entryId -> viewModel.unlinkTransactionFromLoan(loanId, entryId) },
+                        onOpenLoanAccount = { loanId -> onNavigate(OrbitNavKey.Accounts(accountId = loanId)) }
                     )
                 }
             }
@@ -200,7 +204,11 @@ private fun TransactionReadOnlyDetailContent(
     onViewBudgetMonth: (String) -> Unit,
     onFindLogo: () -> Unit = {},
     onUseCategoryIcon: () -> Unit = {},
-    onReportLogoStatus: (String, String) -> Unit = { _, _ -> }
+    onReportLogoStatus: (String, String) -> Unit = { _, _ -> },
+    accounts: List<app.overbay.orbit.data.model.Account> = emptyList(),
+    onLinkToLoan: (Long, app.overbay.orbit.data.model.LoanPaymentKind) -> Unit = { _, _ -> },
+    onUnlinkFromLoan: (Long, Long) -> Unit = { _, _ -> },
+    onOpenLoanAccount: (Long) -> Unit = {}
 ) {
     val haptics = LocalOrbitHaptics.current
     val colors = OrbitTheme.colors
@@ -263,6 +271,16 @@ private fun TransactionReadOnlyDetailContent(
             onViewRule = onViewRule,
             onViewBudgetMonth = onViewBudgetMonth,
             onMarkRecurring = onMarkRecurring
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        TransactionLoanLinkRow(
+            transaction = transaction,
+            accounts = accounts,
+            onLinkToLoan = onLinkToLoan,
+            onUnlinkFromLoan = onUnlinkFromLoan,
+            onOpenLoanAccount = onOpenLoanAccount
         )
 
         Spacer(modifier = Modifier.height(14.dp))

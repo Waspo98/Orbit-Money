@@ -23,6 +23,8 @@ const BACKUP_TABLES = [
   'credit_card_profiles',
   'transactions',
   'rules',
+  'loan_profiles',
+  'loan_payment_entries',
   'budgets',
   'goals',
   'goal_account_allocations',
@@ -77,6 +79,12 @@ function buildFinancialExport(householdId) {
     ),
     creditCardProfiles: rowsForTable('credit_card_profiles', householdId).map((row) =>
       withDollars(row, ['annual_fee', 'credit_limit'])
+    ),
+    loanProfiles: rowsForTable('loan_profiles', householdId).map((row) =>
+      withDollars(row, ['opening_balance', 'scheduled_payment', 'escrow_portion'])
+    ),
+    loanPaymentEntries: rowsForTable('loan_payment_entries', householdId).map((row) =>
+      withDollars(row, ['total_paid', 'principal_cents', 'interest_cents', 'escrow_cents', 'balance_after_cents'])
     ),
     categories: rowsForTable('categories', householdId),
     transactions: rowsForTable('transactions', householdId).map((row) =>

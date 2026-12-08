@@ -11,6 +11,8 @@ import app.overbay.orbit.data.model.Account
 import app.overbay.orbit.data.model.AccountType
 import app.overbay.orbit.data.model.BalanceRecord
 import app.overbay.orbit.data.model.CreditCardProfile
+import app.overbay.orbit.data.model.LoanAutoMatchConfig
+import app.overbay.orbit.data.model.LoanProfile
 import app.overbay.orbit.data.reorderAccounts
 import app.overbay.orbit.data.saveCreditCardProfile
 import app.overbay.orbit.data.setAccountArchived
@@ -24,6 +26,7 @@ import app.overbay.orbit.domain.LocalDateUtils
 import app.overbay.orbit.domain.NetWorthEngine
 import app.overbay.orbit.ui.accounts.cards.CardEditorController
 import app.overbay.orbit.ui.accounts.cards.CardEditorTab
+import app.overbay.orbit.ui.accounts.loans.LoanController
 import app.overbay.orbit.ui.settings.SettingsSection
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +53,7 @@ class AccountsViewModel(
     val cardEditor = CardEditorController(repository)
     val accountLogos = AccountLogoController(repository, viewModelScope)
     val closurePrompts = AccountClosureController(repository, viewModelScope)
+    val loans = LoanController(repository, viewModelScope)
     private val _selectedAccountId = MutableStateFlow<Long?>(null)
     internal val currentSelectedAccountId: Long? get() = _selectedAccountId.value
     internal val currentPerkUndoEvent: PerkToggleUndoEvent?
@@ -331,7 +335,12 @@ class AccountsViewModel(
         _editingAccount.value = null
     }
 
-    fun saveAccount(account: Account) {
+    fun saveAccount(
+        account: Account,
+        loanProfile: LoanProfile? = account.loanProfile,
+        loanAutoMatch: LoanAutoMatchConfig? = null,
+        removeLoanProfile: Boolean = false
+    ) {
         viewModelScope.launch {
             val saved = repository.saveAccount(account)
             if (account.type == AccountType.CREDIT && account.creditCardProfile != null && saved.id != 0L) {
@@ -342,6 +351,7 @@ class AccountsViewModel(
                     accountInstitution = account.institution
                 )
             }
+            loans.syncSavedAccountLoan(saved.id, account.type, account.isProperty, loanProfile, loanAutoMatch, removeLoanProfile)
             closeEditorSheet()
         }
     }

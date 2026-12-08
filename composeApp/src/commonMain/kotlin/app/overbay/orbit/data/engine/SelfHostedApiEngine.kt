@@ -139,6 +139,8 @@ class SelfHostedApiEngine(
         val upcomingSuggestions = upcomingFull?.suggestions?.map { it.toDomain() } ?: emptyList()
 
         val creditCardProfiles = accounts.mapNotNull { it.creditCardProfile }
+        val loanProfiles = accounts.mapNotNull { it.loanProfile }
+        val loanPaymentEntries = loanProfiles.flatMap { it.entries }
         val incomeRecords = runCatching { householdDto?.records?.map { it.toDomain() } }.getOrNull() ?: emptyList()
         val retirementAccountLinks = runCatching { householdDto?.retirementAccounts?.map { it.toDomain(it.memberId) } }
             .getOrNull()?.ifEmpty { null } ?: memberRetirementLinks
@@ -229,6 +231,8 @@ class SelfHostedApiEngine(
             shares = sharing?.shares ?: emptyList(),
             accounts = mergedAccounts,
             creditCardProfiles = creditCardProfiles,
+            loanProfiles = loanProfiles,
+            loanPaymentEntries = loanPaymentEntries,
             balanceRecords = balanceRecordsDeferred.await(),
             categories = categories,
             transactions = transactions,

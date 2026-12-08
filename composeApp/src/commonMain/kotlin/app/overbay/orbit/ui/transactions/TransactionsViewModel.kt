@@ -573,4 +573,26 @@ class TransactionsViewModel(
             repository.createUpcomingFromTransaction(transaction.id)
         }
     }
+
+    fun linkTransactionToLoan(
+        loanAccountId: Long,
+        transaction: Transaction,
+        paymentKind: app.overbay.orbit.data.model.LoanPaymentKind
+    ) {
+        viewModelScope.launch(computeDispatcher) {
+            repository.createOrLinkLoanPayment(
+                loanAccountId = loanAccountId,
+                sourceTransactionId = transaction.id,
+                paymentKind = paymentKind,
+                paymentDate = transaction.effectiveDate,
+                totalPaidCents = kotlin.math.abs(transaction.effectiveAmountCents)
+            )
+        }
+    }
+
+    fun unlinkTransactionFromLoan(loanAccountId: Long, entryId: Long) {
+        viewModelScope.launch(computeDispatcher) {
+            repository.deleteOrUnlinkLoanPayment(loanAccountId, entryId)
+        }
+    }
 }

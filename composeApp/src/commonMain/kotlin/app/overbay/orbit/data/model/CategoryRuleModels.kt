@@ -110,6 +110,7 @@ enum class RuleActionType {
     MARK_TRANSFER,
     MARK_IGNORED,
     SET_MHA_ELIGIBLE,
+    LINK_LOAN_PAYMENT,
     RENAME,
     CATEGORIZE
 }
@@ -120,6 +121,8 @@ data class RuleAction(
     val value: String = "",
     val textValue: String? = null,
     val targetCategoryId: Long? = null,
+    val targetAccountId: Long? = null,
+    val paymentKind: String? = null,
     val booleanValue: Boolean? = null
 )
 

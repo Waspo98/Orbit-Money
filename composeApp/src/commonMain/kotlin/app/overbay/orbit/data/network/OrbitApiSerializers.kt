@@ -374,6 +374,7 @@ object RuleWireMapper {
             "mark_transfer" -> RuleActionType.MARK_TRANSFER
             "mark_ignored" -> RuleActionType.MARK_IGNORED
             "set_mha_eligible" -> RuleActionType.SET_MHA_ELIGIBLE
+            "link_loan_payment" -> RuleActionType.LINK_LOAN_PAYMENT
             else -> RuleActionType.CATEGORIZE
         }
         val strValue = jsonElementToRuleString(dto.value)
@@ -383,6 +384,8 @@ object RuleWireMapper {
             value = strValue,
             textValue = if (resolvedType == RuleActionType.RENAME) strValue else null,
             targetCategoryId = if (resolvedType == RuleActionType.CATEGORIZE) strValue.toLongOrNull() else null,
+            targetAccountId = if (resolvedType == RuleActionType.LINK_LOAN_PAYMENT) strValue.toLongOrNull() else null,
+            paymentKind = if (resolvedType == RuleActionType.LINK_LOAN_PAYMENT) (dto.paymentKind ?: "regular") else null,
             booleanValue = if (isBoolFlag) (strValue.isEmpty() || strValue.lowercase() in setOf("1", "true")) else null
         )
     }
@@ -446,6 +449,7 @@ object RuleWireMapper {
             RuleActionType.MARK_TRANSFER -> "mark_transfer"
             RuleActionType.MARK_IGNORED -> "mark_ignored"
             RuleActionType.SET_MHA_ELIGIBLE -> "set_mha_eligible"
+            RuleActionType.LINK_LOAN_PAYMENT -> "link_loan_payment"
         }
         val wireValue: JsonElement = when (act.type) {
             RuleActionType.CATEGORIZE, RuleActionType.SET_CATEGORY -> {
@@ -462,8 +466,16 @@ object RuleWireMapper {
                 val boolVal = act.booleanValue ?: (act.value.isEmpty() || act.value.lowercase() in setOf("1", "true"))
                 JsonPrimitive(boolVal)
             }
+            RuleActionType.LINK_LOAN_PAYMENT -> {
+                val acctId = act.targetAccountId ?: act.value.toLongOrNull()
+                if (acctId != null) JsonPrimitive(acctId) else JsonPrimitive(act.value)
+            }
         }
-        return RuleActionDto(type = wireType, value = wireValue)
+        return RuleActionDto(
+            type = wireType,
+            value = wireValue,
+            paymentKind = if (act.type == RuleActionType.LINK_LOAN_PAYMENT) (act.paymentKind ?: "regular") else null
+        )
     }
 
     private fun jsonElementToRuleString(element: JsonElement): String = when (element) {
