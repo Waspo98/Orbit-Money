@@ -154,6 +154,80 @@ class CreditCardStrategyEngineTest {
     }
 
     @Test
+    fun subEligibilityAutoPopulatesFromTemplateAndRespectsOverrides() {
+        val autoSapphire = CreditCardProfile(
+            accountId = 10L,
+            cardName = "Sapphire Preferred",
+            issuerName = "Chase",
+            strategy = CreditCardStrategy(openedDate = "2024-07-01", subCooldownMonths = null)
+        )
+        val sapphireElig = CreditCardStrategyEngine.computeSubEligibility(autoSapphire, refToday)
+        assertNotNull(sapphireElig)
+        assertEquals("2028-10-01", sapphireElig.eligibleDate)
+        assertFalse(sapphireElig.isEligibleNow)
+
+        val autoAadvantage = CreditCardProfile(
+            accountId = 11L,
+            cardName = "AAdvantage Aviator Red World Elite",
+            issuerName = "Barclays",
+            strategy = CreditCardStrategy(subReceivedDate = "2024-06-01", subCooldownMonths = null)
+        )
+        val aaElig = CreditCardStrategyEngine.computeSubEligibility(autoAadvantage, refToday)
+        assertNotNull(aaElig)
+        assertEquals("2028-06-01", aaElig.eligibleDate)
+
+        val autoUnited = CreditCardProfile(
+            accountId = 12L,
+            cardName = "United Explorer",
+            issuerName = "Chase",
+            strategy = CreditCardStrategy(subReceivedDate = "2025-01-15", subCooldownMonths = null)
+        )
+        val unitedElig = CreditCardStrategyEngine.computeSubEligibility(autoUnited, refToday)
+        assertNotNull(unitedElig)
+        assertEquals("2027-01-15", unitedElig.eligibleDate)
+
+        val autoAmex = CreditCardProfile(
+            accountId = 13L,
+            cardName = "Blue Cash Preferred",
+            issuerName = "American Express",
+            strategy = CreditCardStrategy(openedDate = "2024-05-01", subCooldownMonths = null)
+        )
+        val amexElig = CreditCardStrategyEngine.computeSubEligibility(autoAmex, refToday)
+        assertNotNull(amexElig)
+        assertEquals("Once per Lifetime", amexElig.statusLabel)
+
+        val customCiti = CreditCardProfile(
+            accountId = 14L,
+            cardName = "AAdvantage Platinum Select",
+            issuerName = "Citi",
+            strategy = CreditCardStrategy(subReceivedDate = "2024-04-01", subCooldownMonths = null)
+        )
+        val citiElig = CreditCardStrategyEngine.computeSubEligibility(customCiti, refToday)
+        assertNotNull(citiElig)
+        assertEquals("2028-04-01", citiElig.eligibleDate)
+
+        val manualOverride = autoSapphire.copy(
+            strategy = autoSapphire.strategy.copy(subReceivedDate = "2025-01-01", subCooldownMonths = 24)
+        )
+        val overrideElig = CreditCardStrategyEngine.computeSubEligibility(manualOverride, refToday)
+        assertNotNull(overrideElig)
+        assertEquals("2027-01-01", overrideElig.eligibleDate)
+
+        val disabledOverride = autoSapphire.copy(
+            strategy = autoSapphire.strategy.copy(subCooldownMonths = NO_COOLDOWN_OVERRIDE)
+        )
+        assertNull(CreditCardStrategyEngine.computeSubEligibility(disabledOverride, refToday))
+
+        val autoWithoutDates = CreditCardProfile(
+            accountId = 15L,
+            cardName = "United Explorer",
+            issuerName = "Chase",
+            strategy = CreditCardStrategy(openedDate = null, subCooldownMonths = null)
+        )
+        assertNull(CreditCardStrategyEngine.computeSubEligibility(autoWithoutDates, refToday))
+    }
+
+    @Test
     fun templateApplyToProfileAppliesDefaultFeeAndCategories() {
         val amexGoldTemplate = CreditCardTemplates.ALL.first { it.id == "amex_gold" }
         val applied = amexGoldTemplate.applyToProfile(CreditCardProfile(accountId = 99L))
@@ -195,6 +269,18 @@ class CreditCardStrategyEngineTest {
         assertEquals(3, sam524.summary.count)
         assertTrue(alex524.summary.isUnder524)
         assertTrue(sam524.summary.isUnder524)
+    }
+
+    @Test
+    fun summarizePortfolioExcludesUnassignedFromChase524() {
+        val accounts = listOf(
+            creditAccount(1L, "Assigned Card", openedDate = "2025-05-01", cardholder = "Neal"),
+            creditAccount(2L, "Unassigned Card", openedDate = "2025-06-01", cardholder = null)
+        )
+        val summary = CreditCardStrategyEngine.summarizePortfolio(accounts, emptyList(), today = refToday)
+        assertEquals(1, summary.chase524ByPerson.size)
+        assertEquals("Neal", summary.chase524ByPerson.single().holderLabel)
+        assertTrue(summary.chase524ByPerson.none { it.holderKey == UNASSIGNED_KEY || it.holderLabel == "Unassigned" })
     }
 
     @Test

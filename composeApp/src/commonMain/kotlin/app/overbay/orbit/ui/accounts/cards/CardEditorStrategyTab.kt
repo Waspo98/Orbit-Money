@@ -22,7 +22,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.overbay.orbit.data.model.Transaction
 import app.overbay.orbit.domain.CreditCardStrategyEngine
+import app.overbay.orbit.domain.LIFETIME_COOLDOWN_MONTHS
 import app.overbay.orbit.domain.LocalDateUtils
+import app.overbay.orbit.domain.NO_COOLDOWN_OVERRIDE
 import app.overbay.orbit.theme.OrbitTheme
 import app.overbay.orbit.theme.TabularNumStyle
 import app.overbay.orbit.ui.components.CurrencyTextField
@@ -30,6 +32,7 @@ import app.overbay.orbit.ui.components.DateFieldButton
 import app.overbay.orbit.ui.components.OrbitAccordionVisibility
 import app.overbay.orbit.ui.components.OrbitFieldLabel
 import app.overbay.orbit.ui.components.OrbitOptionGrid
+import app.overbay.orbit.ui.components.OrbitOptionTile
 import app.overbay.orbit.ui.components.OrbitSectionCard
 import app.overbay.orbit.ui.components.OrbitSegmentedTabRow
 import app.overbay.orbit.ui.components.OrbitSwitchRow
@@ -37,11 +40,11 @@ import app.overbay.orbit.ui.components.OrbitTextField
 import app.overbay.orbit.ui.components.orbitMorphContentTransform
 import app.overbay.orbit.util.LocalOrbitHaptics
 
-private val COOLDOWN_OPTIONS = listOf(
-    null to "None",
+private val COOLDOWN_OVERRIDE_OPTIONS = listOf(
     24 to "24 Months",
     48 to "48 Months",
-    999 to "Lifetime"
+    LIFETIME_COOLDOWN_MONTHS to "Lifetime",
+    NO_COOLDOWN_OVERRIDE to "None"
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -67,13 +70,22 @@ fun CardEditorStrategyTab(
     val ageLabel = remember(draft.openedDate, draft.closedDate, today) {
         CardFormat.formatAccountAge(draft.openedDate, today, draft.closedDate)
     }
+    val autoCooldown = remember(draft.cardName, draft.issuer) {
+        CreditCardStrategyEngine.resolveAutoCooldownMonths(draft.cardName, draft.issuer)
+    }
+    val autoCooldownLabel = remember(autoCooldown) {
+        val (months, _) = autoCooldown
+        if (months >= LIFETIME_COOLDOWN_MONTHS) "Lifetime" else "$months Months"
+    }
     val liveEligibility = remember(
+        draft.cardName,
+        draft.issuer,
         draft.openedDate,
         draft.subReceivedDate,
         draft.subCooldownMonths,
         draft.welcomeBonusMode
     ) {
-        if (draft.subCooldownMonths != null) {
+        if (draft.subCooldownMonths != NO_COOLDOWN_OVERRIDE) {
             CreditCardStrategyEngine.computeSubEligibility(draft.toProfile(), today)
         } else null
     }
@@ -315,11 +327,17 @@ fun CardEditorStrategyTab(
                         onCheckedChange = { b -> controller.updateDraft { it.copy(isBusinessCard = b) } }
                     )
 
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OrbitFieldLabel("Issuer Cooldown Rule")
+                        OrbitOptionTile(
+                            label = "Auto ($autoCooldownLabel)",
+                            selected = draft.subCooldownMonths == null,
+                            onClick = { controller.updateDraft { it.copy(subCooldownMonths = null) } },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         OrbitOptionGrid(
-                            items = COOLDOWN_OPTIONS,
-                            selected = COOLDOWN_OPTIONS.firstOrNull { it.first == draft.subCooldownMonths },
+                            items = COOLDOWN_OVERRIDE_OPTIONS,
+                            selected = COOLDOWN_OVERRIDE_OPTIONS.firstOrNull { it.first == draft.subCooldownMonths },
                             onSelect = { (months, _) ->
                                 controller.updateDraft { it.copy(subCooldownMonths = months) }
                             },

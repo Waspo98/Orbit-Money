@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -26,6 +27,7 @@ import app.overbay.orbit.data.model.Account
 import app.overbay.orbit.data.model.CreditCardProfile
 import app.overbay.orbit.domain.CardCycleStatus
 import app.overbay.orbit.domain.CardSubHistoryStatus
+import app.overbay.orbit.domain.CardValueLedger
 import app.overbay.orbit.domain.CreditCardHistoryEngine
 import app.overbay.orbit.domain.LocalDateUtils
 import app.overbay.orbit.domain.MoneyUtils
@@ -37,6 +39,7 @@ import app.overbay.orbit.theme.TabularNumStyle
 import app.overbay.orbit.ui.components.OrbitPillProgressBar
 import app.overbay.orbit.util.LocalOrbitHaptics
 import kotlinx.datetime.LocalDate
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -49,6 +52,7 @@ internal fun CardDetailOverviewCard(
     account: Account,
     profile: CreditCardProfile,
     cycle: CardCycleStatus?,
+    ledger: CardValueLedger,
     subProgress: SubProgressSummary?,
     subEligibility: SubEligibilityInfo?,
     rewardsToolsEnabled: Boolean,
@@ -67,7 +71,10 @@ internal fun CardDetailOverviewCard(
     val subReceivedIso = strat.subReceivedDate?.trim()?.takeIf { it.isNotBlank() }
 
     val feeValue = profile.annualFeeCents?.takeIf { it > 0L }?.let { fee ->
-        val renewSuffix = cycle?.nextAnnualFeeDate?.let { " \u00B7 Renews ${CardFormat.formatCardDate(it.toString())}" }.orEmpty()
+        val renewSuffix = cycle?.nextAnnualFeeDate?.let { dt ->
+            val daysSuffix = cycle.daysUntilAnnualFee?.let { " (${CardFormat.formatDaysUntil(it)})" }.orEmpty()
+            " \u00B7 Renews ${CardFormat.formatCardDate(dt.toString())}$daysSuffix"
+        }.orEmpty()
         "${CardFormat.formatAdaptiveCents(fee)}/yr$renewSuffix"
     } ?: "\$0/yr"
 
@@ -158,6 +165,21 @@ internal fun CardDetailOverviewCard(
 
                 OverviewKeyValueRow(label = "Annual Fee", value = feeValue)
 
+                if (ledger.annualFeeCents > 0L || ledger.creditsAvailableCents > 0L) {
+                    val isNetPositive = ledger.feeAfterCreditsCents <= 0L
+                    val netLabel = if (isNetPositive) "Net Card Value" else "Net Annual Fee"
+                    val netAmount = when {
+                        ledger.feeAfterCreditsCents < 0L -> "+${MoneyUtils.formatCents(abs(ledger.feeAfterCreditsCents))}"
+                        ledger.feeAfterCreditsCents == 0L -> "\$0 (Offset)"
+                        else -> MoneyUtils.formatCents(ledger.feeAfterCreditsCents)
+                    }
+                    OverviewKeyValueRow(
+                        label = netLabel,
+                        value = netAmount,
+                        valueColor = if (isNetPositive) OrbitTheme.colors.income else null
+                    )
+                }
+
                 OverviewKeyValueRow(
                     label = "Credit Limit",
                     value = limitValue,
@@ -179,10 +201,7 @@ internal fun CardDetailOverviewCard(
                 )
 
                 cycle?.estimatedStatementBalanceCents?.let { est ->
-                    OverviewKeyValueRow(
-                        label = "Est. Statement",
-                        value = MoneyUtils.formatCents(est)
-                    )
+                    OverviewKeyValueRow(label = "Est. Statement", value = MoneyUtils.formatCents(est))
                 }
             }
 
@@ -349,30 +368,17 @@ private fun OverviewKeyValueRow(
     value: String?,
     missingLabel: String = "Not Set",
     actionLabel: String? = null,
-    onAction: (() -> Unit)? = null
+    onAction: (() -> Unit)? = null,
+    valueColor: Color? = null
 ) {
     val haptics = LocalOrbitHaptics.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = value ?: missingLabel,
-                style = TabularNumStyle.copy(
-                    fontSize = 13.sp,
-                    fontWeight = if (value != null) FontWeight.SemiBold else FontWeight.Normal
-                ),
-                color = if (value != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
+                style = TabularNumStyle.copy(fontSize = 13.sp, fontWeight = if (value != null) FontWeight.SemiBold else FontWeight.Normal),
+                color = valueColor ?: if (value != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -384,10 +390,7 @@ private fun OverviewKeyValueRow(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .clickable {
-                            haptics.tick()
-                            onAction()
-                        }
+                        .clickable { haptics.tick(); onAction() }
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 )
             }

@@ -160,12 +160,13 @@ fun CreditCardDetailSection(
             CardDetailStatsRow(account, profile, cycleStatus)
         }
 
-        // 3. Unified Basic Account Overview, History & Welcome Bonus
+        // 3. Unified Basic Account Overview, History, Net Fee & Welcome Bonus
         if (showBillingDetails) {
             CardDetailOverviewCard(
                 account = account,
                 profile = profile,
                 cycle = cycleStatus,
+                ledger = ledger,
                 subProgress = subProgress,
                 subEligibility = subEligibility,
                 rewardsToolsEnabled = rewardsToolsEnabled,
@@ -175,12 +176,12 @@ fun CreditCardDetailSection(
             )
         }
 
-        // 4. Annual Fee & Value Ledger (clean 2-row layout, no column collisions)
-        if (profile.annualFeeCents != null || upgradedProfile.benefits.isNotEmpty()) {
-            CardDetailLedgerSection(ledger, cycleStatus?.nextAnnualFeeDate, cycleStatus?.daysUntilAnnualFee)
+        // 4. Reward Multipliers
+        if (profile.rewardCategories.isNotEmpty()) {
+            CardDetailMultipliersSection(profile)
         }
 
-        // 5. Collapsible Statement Credits & Perks (1 tap away without pushing basic data off-screen)
+        // 5. Collapsible Card Perks
         if (upgradedProfile.benefits.isNotEmpty()) {
             val defaultExpanded = upgradedProfile.benefits.size <= 2
             val effectiveExpanded = isPerksExpanded ?: defaultExpanded
@@ -200,12 +201,7 @@ fun CreditCardDetailSection(
             )
         }
 
-        // 6. Reward Multipliers
-        if (profile.rewardCategories.isNotEmpty()) {
-            CardDetailMultipliersSection(profile)
-        }
-
-        // 7. Notes
+        // 6. Notes
         profile.notes?.takeIf { it.isNotBlank() }?.let { notes ->
             Text(
                 text = notes,
@@ -268,7 +264,7 @@ private fun CardDetailPerksList(
     }
 
     OrbitSectionCard(
-        title = "Statement Credits & Perks",
+        title = "Card Perks",
         subtitle = subtitle,
         showHeaderDivider = isExpanded,
         actionText = when {
@@ -307,70 +303,45 @@ private fun CardDetailPerksList(
     }
 }
 
-@Composable
-private fun CardDetailLedgerSection(ledger: CardValueLedger, nextFeeDate: LocalDate?, daysUntilFee: Int?) {
-    val isNetPositive = ledger.feeAfterCreditsCents <= 0L
-    val netLabel = if (isNetPositive) "Net Card Value" else "Net Annual Fee"
-    val netAmount = if (ledger.feeAfterCreditsCents < 0L) "+${MoneyUtils.formatCents(abs(ledger.feeAfterCreditsCents))}"
-        else MoneyUtils.formatCents(ledger.feeAfterCreditsCents)
-    val netColor = if (isNetPositive) OrbitTheme.colors.income else MaterialTheme.colorScheme.onSurface
-
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, OrbitTheme.colors.cardBorder),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Text("Annual Fee & Value Ledger", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                if (nextFeeDate != null) {
-                    val daysSuffix = daysUntilFee?.let { " (${CardFormat.formatDaysUntil(it)})" } ?: ""
-                    Text("Renews ${CardFormat.formatCardDate(nextFeeDate.toString())}$daysSuffix", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Annual Fee", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
-                    Text(MoneyUtils.formatCents(ledger.annualFeeCents), style = TabularNumStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface)
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Credits Captured", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
-                    Text(
-                        text = "${CardFormat.formatAdaptiveCents(ledger.creditsCapturedCents)} of ${CardFormat.formatAdaptiveCents(ledger.creditsAvailableCents)}",
-                        style = TabularNumStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
-                        color = OrbitTheme.colors.income
-                    )
-                }
-            }
-            HorizontalDivider(thickness = 1.dp, color = OrbitTheme.colors.cardBorder)
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(netLabel, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        text = if (isNetPositive) "Annual fee offset by card-year credits" else "Annual fee minus card-year credits",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                }
-                Text(netAmount, style = TabularNumStyle.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold), color = netColor)
-            }
-        }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CardDetailMultipliersSection(profile: CreditCardProfile) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Reward Multipliers", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = "Reward Multipliers",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             profile.rewardCategories.forEach { cat ->
-                Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, OrbitTheme.colors.cardBorder)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)) {
-                        Text(CardFormat.formatEarnRate(cat), style = TabularNumStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(5.dp))
-                        Text(cat.label.ifBlank { cat.category }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, OrbitTheme.colors.cardBorder)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = CardFormat.formatEarnRate(cat),
+                            style = TabularNumStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = cat.label.ifBlank { cat.category },
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                 }
             }

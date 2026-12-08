@@ -4,18 +4,25 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -107,30 +114,21 @@ internal fun CardWalletRoiBentoCard(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     rows.forEach { pair ->
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.Top
                         ) {
+                            val tileModifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 132.dp)
                             WalletCardTile(
-                                account = pair[0],
-                                cycle = cycleByAccount[pair[0].id],
-                                history = historyByAccount[pair[0].id],
-                                accountPerks = perksByAccount[pair[0].id].orEmpty(),
-                                uiState = uiState,
-                                actions = actions,
-                                isCompactTile = true,
-                                modifier = Modifier.weight(1f)
+                                account = pair[0], cycle = cycleByAccount[pair[0].id],
+                                history = historyByAccount[pair[0].id], accountPerks = perksByAccount[pair[0].id].orEmpty(),
+                                uiState = uiState, actions = actions, isCompactTile = true, modifier = tileModifier
                             )
                             if (pair.size > 1) {
                                 WalletCardTile(
-                                    account = pair[1],
-                                    cycle = cycleByAccount[pair[1].id],
-                                    history = historyByAccount[pair[1].id],
-                                    accountPerks = perksByAccount[pair[1].id].orEmpty(),
-                                    uiState = uiState,
-                                    actions = actions,
-                                    isCompactTile = true,
-                                    modifier = Modifier.weight(1f)
+                                    account = pair[1], cycle = cycleByAccount[pair[1].id],
+                                    history = historyByAccount[pair[1].id], accountPerks = perksByAccount[pair[1].id].orEmpty(),
+                                    uiState = uiState, actions = actions, isCompactTile = true, modifier = tileModifier
                                 )
                             } else {
                                 Spacer(modifier = Modifier.weight(1f))
@@ -232,7 +230,12 @@ private fun WalletCardTile(
                 actions.onInspectAccount(account.id)
             }
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            modifier = Modifier
+                .then(if (isCompactTile) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
+                .padding(11.dp),
+            verticalArrangement = if (isCompactTile) Arrangement.SpaceBetween else Arrangement.spacedBy(8.dp)
+        ) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 CardVisualPlate(
                     name = displayName,
@@ -308,17 +311,12 @@ private fun WalletCardTile(
             }
 
             val hasActiveSubBadge = activeSub != null || activeSubFallbackStatus != null
-            val hasBottomChips = hasActiveSubBadge || totalPerksCents > 0L || annualFee > 0L || auNames.isNotEmpty() || needsTemplate || needsBillingDates
+            val showFeeBadge = annualFee > 0L || !needsTemplate
+            val hasBottomChips = hasActiveSubBadge || totalPerksCents > 0L || showFeeBadge || auNames.isNotEmpty() || needsTemplate || needsBillingDates
             if (hasBottomChips) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
+                val chipContent: @Composable () -> Unit = {
                     if (activeSub != null) {
-                        ActiveSubWalletBadge(
-                            progressRatio = activeSub.progressRatio,
-                            status = activeSub.status
-                        )
+                        ActiveSubWalletBadge(progressRatio = activeSub.progressRatio, status = activeSub.status)
                     } else if (activeSubFallbackStatus != null) {
                         ActiveSubWalletBadge(
                             progressRatio = if (activeSubFallbackStatus == SubTrackerStatus.SPEND_MET) 1f else 0f,
@@ -328,10 +326,7 @@ private fun WalletCardTile(
                     if (totalPerksCents > 0L) {
                         val perksLabel = "${CardFormat.formatAdaptiveCents(usedPerksCents)} of ${CardFormat.formatAdaptiveCents(totalPerksCents)} perks"
                         when {
-                            usedPerksCents >= totalPerksCents -> CardStatusPill(
-                                text = perksLabel,
-                                tone = CardStatusTone.POSITIVE
-                            )
+                            usedPerksCents >= totalPerksCents -> CardStatusPill(text = perksLabel, tone = CardStatusTone.POSITIVE)
                             usedPerksCents > 0L -> OrbitBadge(
                                 text = perksLabel,
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -344,9 +339,9 @@ private fun WalletCardTile(
                             )
                         }
                     }
-                    if (annualFee > 0L) {
+                    if (showFeeBadge) {
                         OrbitBadge(
-                            text = "${CardFormat.formatAdaptiveCents(annualFee)}/yr",
+                            text = if (annualFee > 0L) "${CardFormat.formatAdaptiveCents(annualFee)}/yr" else "\$0/yr",
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -361,20 +356,29 @@ private fun WalletCardTile(
                     if (needsTemplate) {
                         OrbitActionChip(
                             label = "Link Template",
-                            onClick = {
-                                haptics.tick()
-                                actions.onOpenCardSetup(account.id, CardEditorTab.CARD, true)
-                            }
+                            onClick = { haptics.tick(); actions.onOpenCardSetup(account.id, CardEditorTab.CARD, true) }
                         )
                     } else if (needsBillingDates) {
                         OrbitActionChip(
                             label = "Set Billing Dates",
-                            onClick = {
-                                haptics.tick()
-                                actions.onOpenCardSetup(account.id, CardEditorTab.BILLING, false)
-                            }
+                            onClick = { haptics.tick(); actions.onOpenCardSetup(account.id, CardEditorTab.BILLING, false) }
                         )
                     }
+                }
+                if (isCompactTile) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) { chipContent() }
+                } else {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) { chipContent() }
                 }
             }
         }

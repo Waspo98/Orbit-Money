@@ -52,7 +52,7 @@ fun Chase524SectionCard(
     if (people.isEmpty()) {
         OrbitSectionCard(title = "Chase 5/24 Status", modifier = modifier) {
             Text(
-                text = "Add card opening dates in any card's History tab to track personal 5/24 eligibility.",
+                text = "Assign a cardholder and opening date in any card's History tab to track personal 5/24 eligibility.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.outline,
                 modifier = Modifier.padding(vertical = 4.dp)

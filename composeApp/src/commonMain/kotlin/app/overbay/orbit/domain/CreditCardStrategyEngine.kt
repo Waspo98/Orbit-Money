@@ -11,13 +11,7 @@ import kotlinx.datetime.LocalDate
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
-enum class SubTrackerStatus {
-    ON_TRACK,
-    AT_RISK,
-    SPEND_MET,
-    RECEIVED,
-    EXPIRED
-}
+enum class SubTrackerStatus { ON_TRACK, AT_RISK, SPEND_MET, RECEIVED, EXPIRED }
 
 data class Chase524SlotItem(
     val accountId: Long, val cardTitle: String, val issuerName: String?, val cardholder: String?,
@@ -50,19 +44,12 @@ data class SubEligibilityInfo(
     val daysUntilEligible: Int? = null, val isEstimated: Boolean = false
 )
 
+data class ResolvedCooldownRule(val months: Int, val isAuto: Boolean, val sourceLabel: String)
+
 data class ActivePerkItem(
-    val accountId: Long,
-    val cardTitle: String,
-    val cardholder: String?,
-    val benefitId: String,
-    val benefit: CardBenefit,
-    val period: BenefitPeriod,
-    val periodValueCents: Cents,
-    val usedCents: Cents,
-    val remainingCents: Cents,
-    val daysUntilReset: Int,
-    val isFullyUsed: Boolean,
-    val benefitIndex: Int = 0
+    val accountId: Long, val cardTitle: String, val cardholder: String?, val benefitId: String,
+    val benefit: CardBenefit, val period: BenefitPeriod, val periodValueCents: Cents, val usedCents: Cents,
+    val remainingCents: Cents, val daysUntilReset: Int, val isFullyUsed: Boolean, val benefitIndex: Int = 0
 ) {
     val periodKey: String get() = period.key
     val periodLabel: String get() = period.label
@@ -86,10 +73,8 @@ data class CreditCardPortfolioSummary(
     val totalCardsCount: Int = 0,
     val chase524ByPerson: List<Chase524PersonSummary> = emptyList(),
     val activeSubs: List<SubProgressSummary> = emptyList(),
-    val totalAnnualFeesCents: Cents = 0L,
-    val totalAnnualCreditsPotentialCents: Cents = 0L,
-    val capturedCreditsCardYearCents: Cents = 0L,
-    val feeAfterCreditsCents: Cents = 0L,
+    val totalAnnualFeesCents: Cents = 0L, val totalAnnualCreditsPotentialCents: Cents = 0L,
+    val capturedCreditsCardYearCents: Cents = 0L, val feeAfterCreditsCents: Cents = 0L,
     val currentPeriodPerks: List<ActivePerkItem> = emptyList(),
     val bestCardsByCategory: List<CategoryBestCardPick> = emptyList()
 ) {
@@ -99,6 +84,7 @@ data class CreditCardPortfolioSummary(
 
 const val UNASSIGNED_KEY = "~unassigned"
 const val LIFETIME_COOLDOWN_MONTHS = 999
+const val NO_COOLDOWN_OVERRIDE = 0
 
 internal fun holderKey(s: CreditCardStrategy): String =
     s.cardholderMemberId?.let { "m:$it" } ?: s.cardholder?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: UNASSIGNED_KEY
@@ -184,31 +170,24 @@ object CreditCardStrategyEngine {
 
         val activeCards = playerFiltered.filter { !it.isArchived && it.creditCardProfile?.strategy?.closedDate.isNullOrBlank() }
 
-        // Partition 5/24 by person including authorized users
-        val allKeys = if (creditAccounts.any { (it.creditCardProfile?.let { p -> holderKey(p.strategy) } ?: UNASSIGNED_KEY) == UNASSIGNED_KEY }) {
-            playerMap.keys + UNASSIGNED_KEY
-        } else {
-            playerMap.keys
-        }
+        // Partition 5/24 by assigned cardholders (including authorized users)
         val chase524List = mutableListOf<Chase524PersonSummary>()
-        for (hKey in allKeys) {
+        for (hKey in playerMap.keys) {
             if (effectivePlayer != ALL_PLAYERS && hKey != effectivePlayer) continue
-            val label = if (hKey == UNASSIGNED_KEY) "Unassigned" else (playerMap[hKey] ?: hKey.replaceFirstChar { it.uppercase() })
+            val label = playerMap[hKey] ?: hKey.replaceFirstChar { it.uppercase() }
             val mId = if (hKey.startsWith("m:")) hKey.removePrefix("m:").toLongOrNull() else null
-            val acctsForPerson = when {
-                hKey == UNASSIGNED_KEY -> creditAccounts.filter { (it.creditCardProfile?.let { p -> holderKey(p.strategy) } ?: UNASSIGNED_KEY) == UNASSIGNED_KEY }
-                mId != null -> creditAccounts.filter {
+            val acctsForPerson = if (mId != null) {
+                creditAccounts.filter {
                     val s = it.creditCardProfile?.strategy
                     s != null && (s.cardholderMemberId == mId || s.authorizedUserMemberIds.contains(mId))
                 }
-                else -> creditAccounts.filter { it.creditCardProfile?.let { p -> holderKey(p.strategy) } == hKey }
+            } else {
+                creditAccounts.filter { it.creditCardProfile?.let { p -> holderKey(p.strategy) } == hKey }
             }
             val sum = computeChase524Status(acctsForPerson, today, forMemberId = mId, householdMembers = householdMembers)
             chase524List.add(Chase524PersonSummary(hKey, label, sum))
         }
-        val chase524ByPerson = chase524List.sortedWith(
-            compareBy<Chase524PersonSummary> { it.holderKey == UNASSIGNED_KEY }.thenBy { it.holderLabel }
-        )
+        val chase524ByPerson = chase524List.sortedBy { it.holderLabel }
 
         val cutoffReceivedDate = LocalDateUtils.addDays(today, -90)
         val activeSubs = playerFiltered.mapNotNull { account ->
@@ -458,32 +437,46 @@ object CreditCardStrategyEngine {
         )
     }
 
-    fun computeSubEligibility(
-        profile: CreditCardProfile,
-        today: LocalDate = LocalDateUtils.todayLocalDate()
-    ): SubEligibilityInfo? {
+    fun resolveAutoCooldownMonths(cardName: String?, issuerName: String?): Pair<Int, String> {
+        CreditCardTemplates.resolveTemplate(cardName, issuerName)?.subCooldownMonths
+            ?.takeIf { it > 0 }?.let { return it to "Template" }
+        val name = cardName.orEmpty().lowercase()
+        val issuer = issuerName.orEmpty().lowercase()
+        return when {
+            "amex" in issuer || "american express" in issuer || "amex" in name || "american express" in name ->
+                LIFETIME_COOLDOWN_MONTHS to "Amex Rule"
+            "aadvantage" in name || "sapphire" in name -> 48 to "Issuer Rule"
+            listOf("citi", "barclays", "bank of america", "bofa", "capital one").any { it in issuer || it in name } ->
+                48 to "Issuer Rule"
+            else -> 24 to "Standard Rule"
+        }
+    }
+
+    fun resolveEffectiveCooldown(profile: CreditCardProfile): ResolvedCooldownRule? {
+        val explicit = profile.strategy.subCooldownMonths
+        if (explicit == NO_COOLDOWN_OVERRIDE) return null
+        if (explicit != null && explicit > 0) return ResolvedCooldownRule(explicit, isAuto = false, sourceLabel = "Manual")
+        val (months, source) = resolveAutoCooldownMonths(profile.cardName, profile.issuerName)
+        return ResolvedCooldownRule(months, isAuto = true, sourceLabel = source)
+    }
+
+    fun computeSubEligibility(profile: CreditCardProfile, today: LocalDate = LocalDateUtils.todayLocalDate()): SubEligibilityInfo? {
         val strategy = profile.strategy
-        val cooldown = strategy.subCooldownMonths ?: return null
+        val resolved = resolveEffectiveCooldown(profile) ?: return null
+        val cooldown = resolved.months
         if (cooldown <= 0) return null
         if (cooldown >= LIFETIME_COOLDOWN_MONTHS) {
-            return SubEligibilityInfo(
-                isEligibleNow = false,
-                statusLabel = "Once per Lifetime",
-                isEstimated = false
-            )
+            return SubEligibilityInfo(isEligibleNow = false, statusLabel = "Once per Lifetime", isEstimated = false)
         }
-
         val hasReceivedDate = !strategy.subReceivedDate.isNullOrBlank()
         val isEstimated = !hasReceivedDate
         val anchorDate = if (hasReceivedDate) {
             LocalDateUtils.parseIsoDate(strategy.subReceivedDate)
         } else {
             LocalDateUtils.parseIsoDate(strategy.openedDate)?.let { LocalDateUtils.addMonthsClamped(it, 3) }
-        } ?: return SubEligibilityInfo(
-            isEligibleNow = true,
-            statusLabel = "${cooldown}-Mo Rule (Set Opened Date)",
-            isEstimated = false
-        )
+        } ?: return if (!resolved.isAuto) {
+            SubEligibilityInfo(isEligibleNow = true, statusLabel = "${cooldown}-Mo Rule (Set Opened Date)", isEstimated = false)
+        } else null
 
         val eligibleLocalDate = LocalDateUtils.addMonthsClamped(anchorDate, cooldown)
         val eligibleIso = LocalDateUtils.formatIsoDate(eligibleLocalDate)

@@ -79,7 +79,7 @@ data class CreditCardTemplate(
             strategy = existing.strategy.copy(
                 isBusinessCard = existing.strategy.isBusinessCard || isBusinessCard,
                 countsToward524Override = existing.strategy.countsToward524Override ?: countsToward524Override,
-                subCooldownMonths = existing.strategy.subCooldownMonths ?: subCooldownMonths,
+                subCooldownMonths = existing.strategy.subCooldownMonths,
                 subRewardText = existing.strategy.subRewardText ?: defaultSubRewardText,
                 subEstimatedValueCents = existing.strategy.subEstimatedValueCents ?: defaultSubEstimatedValueCents,
                 subTargetSpendCents = existing.strategy.subTargetSpendCents ?: defaultSubTargetSpendCents,
