@@ -1,6 +1,8 @@
 package app.overbay.orbit.ui.accounts
 
 import app.overbay.orbit.data.OrbitRepository
+import app.overbay.orbit.data.dismissSubCelebration
+import app.overbay.orbit.data.migrateAnnualPerksToCardmemberYearOnce
 import app.overbay.orbit.data.model.Account
 import app.overbay.orbit.data.model.DashboardWidgetConfig
 import app.overbay.orbit.data.setCardBenefitUsage
@@ -8,7 +10,10 @@ import app.overbay.orbit.domain.Cents
 import app.overbay.orbit.domain.CreditCardBenefitEngine
 import app.overbay.orbit.domain.LocalDateUtils
 import app.overbay.orbit.ui.accounts.cards.CardFormat
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -78,6 +83,7 @@ data class CardPerksUiOptionsState(
 class CreditCardActionDelegate(
     private val repository: OrbitRepository,
     private val scope: CoroutineScope,
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val onSyncError: (String) -> Unit
 ) {
     private val _showUsedPerks = MutableStateFlow(false)
@@ -91,6 +97,7 @@ class CreditCardActionDelegate(
     private val _lastPerkUndoEvent = MutableStateFlow<PerkToggleUndoEvent?>(null)
     internal val currentPerkUndoEvent: PerkToggleUndoEvent? get() = _lastPerkUndoEvent.value
     private var nextUndoEventId = 1L
+    private var annualPerkMigrationJob: Job? = null
 
     private val coreControlsFlow = combine(
         _showUsedPerks,
@@ -233,6 +240,22 @@ class CreditCardActionDelegate(
     fun undoLastPerkToggle(account: Account?, event: PerkToggleUndoEvent, today: LocalDate) {
         _lastPerkUndoEvent.value = null
         setCardBenefitUsage(account, event.benefitId, event.previousAmountCents, today)
+    }
+
+    fun dismissSubCelebration(accountId: Long) {
+        scope.launch {
+            repository.dismissSubCelebration(accountId).onFailure { e ->
+                onSyncError("Couldn't dismiss bonus banner: ${e.message ?: "unknown error"}")
+            }
+        }
+    }
+
+    fun ensureAnnualPerksMigrated() {
+        if (repository.preferences.value.migratedAnnualPerksToCardmemberYear) return
+        if (annualPerkMigrationJob?.isActive == true) return
+        annualPerkMigrationJob = scope.launch(computeDispatcher) {
+            repository.migrateAnnualPerksToCardmemberYearOnce()
+        }
     }
 
     private data class ScreenControlsBundle(

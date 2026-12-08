@@ -70,12 +70,11 @@ fun CardEditorStrategyTab(
     val ageLabel = remember(draft.openedDate, draft.closedDate, today) {
         CardFormat.formatAccountAge(draft.openedDate, today, draft.closedDate)
     }
-    val autoCooldown = remember(draft.cardName, draft.issuer) {
+    val autoCooldownMonths = remember(draft.cardName, draft.issuer) {
         CreditCardStrategyEngine.resolveAutoCooldownMonths(draft.cardName, draft.issuer)
     }
-    val autoCooldownLabel = remember(autoCooldown) {
-        val (months, _) = autoCooldown
-        if (months >= LIFETIME_COOLDOWN_MONTHS) "Lifetime" else "$months Months"
+    val autoCooldownLabel = remember(autoCooldownMonths) {
+        if (autoCooldownMonths >= LIFETIME_COOLDOWN_MONTHS) "Lifetime" else "$autoCooldownMonths Months"
     }
     val liveEligibility = remember(
         draft.cardName,

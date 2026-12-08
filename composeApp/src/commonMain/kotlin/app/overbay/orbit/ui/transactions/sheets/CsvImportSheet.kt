@@ -30,7 +30,7 @@ import app.overbay.orbit.ui.components.OrbitTextField
 import app.overbay.orbit.util.LocalFileImportExportHelper
 import app.overbay.orbit.util.LocalOrbitHaptics
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CsvImportSheet(
     accounts: List<Account>,

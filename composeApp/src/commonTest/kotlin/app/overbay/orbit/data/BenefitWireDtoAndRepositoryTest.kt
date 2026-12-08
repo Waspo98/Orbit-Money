@@ -7,7 +7,10 @@ import app.overbay.orbit.data.model.BenefitCadence
 import app.overbay.orbit.data.model.BenefitUsage
 import app.overbay.orbit.data.model.CardBenefit
 import app.overbay.orbit.data.model.CreditCardProfile
+import app.overbay.orbit.data.model.CreditCardStrategy
 import app.overbay.orbit.data.model.StorageMode
+import app.overbay.orbit.ui.accounts.cards.CardEditorDraft
+import app.overbay.orbit.ui.accounts.cards.WelcomeBonusMode
 import app.overbay.orbit.data.network.BenefitUsageRequestDto
 import app.overbay.orbit.data.network.BenefitUsageWireDto
 import app.overbay.orbit.data.network.CardBenefitWireDto
@@ -298,5 +301,109 @@ class BenefitWireDtoAndRepositoryTest {
         assertNotNull(snapProfile)
         assertEquals(1, snapProfile.benefits.first().usage.size)
         assertEquals("2026-10", snapProfile.benefits.first().usage.first().periodKey)
+    }
+
+    @Test
+    fun testMigrateAnnualPerksToCardmemberYearOnceIsIdempotentAndPreservesManualCalendarReset() = runTest(testDispatcher) {
+        val annualCal = CardBenefit(
+            id = "b_annual",
+            title = "Annual Credit",
+            periodValueCents = 200_00L,
+            cadence = BenefitCadence.ANNUAL,
+            anchor = BenefitAnchor.CALENDAR
+        )
+        val monthlyCal = CardBenefit(
+            id = "b_monthly",
+            title = "Monthly Credit",
+            periodValueCents = 10_00L,
+            cadence = BenefitCadence.MONTHLY,
+            anchor = BenefitAnchor.CALENDAR
+        )
+        val profile = CreditCardProfile(
+            id = 3L,
+            accountId = 300L,
+            cardName = "Travel Card",
+            benefits = listOf(annualCal, monthlyCal)
+        )
+        val account = Account(id = 300L, name = "Travel Card", type = AccountType.CREDIT, creditCardProfile = profile)
+        repository.commitSnapshot(
+            repository.snapshot.value.copy(accounts = listOf(account), creditCardProfiles = listOf(profile))
+        )
+
+        val completed = repository.migrateAnnualPerksToCardmemberYearOnce()
+        assertTrue(completed)
+        assertTrue(repository.preferences.value.migratedAnnualPerksToCardmemberYear)
+
+        val migratedBenefits = repository.accounts.value.single { it.id == 300L }.creditCardProfile!!.benefits
+        assertEquals(BenefitAnchor.CARDMEMBER_YEAR, migratedBenefits.first { it.id == "b_annual" }.anchor)
+        assertEquals(BenefitAnchor.CALENDAR, migratedBenefits.first { it.id == "b_monthly" }.anchor)
+
+        // Manual edit back to CALENDAR must stay CALENDAR if migration is called again
+        val manualProfile = repository.accounts.value.single { it.id == 300L }.creditCardProfile!!.copy(
+            benefits = migratedBenefits.map { if (it.id == "b_annual") it.copy(anchor = BenefitAnchor.CALENDAR) else it }
+        )
+        repository.saveCreditCardProfile(300L, manualProfile, account.name, account.institution)
+        repository.migrateAnnualPerksToCardmemberYearOnce()
+        val afterSecondRun = repository.accounts.value.single { it.id == 300L }.creditCardProfile!!.benefits
+        assertEquals(BenefitAnchor.CALENDAR, afterSecondRun.first { it.id == "b_annual" }.anchor)
+    }
+
+    @Test
+    fun testMigrateAnnualPerksDoesNotSetFlagWhenRemoteSaveFails() = runTest(testDispatcher) {
+        val annualCal = CardBenefit(
+            id = "b_annual_remote",
+            title = "Annual Credit",
+            periodValueCents = 150_00L,
+            cadence = BenefitCadence.ANNUAL,
+            anchor = BenefitAnchor.CALENDAR
+        )
+        val profile = CreditCardProfile(id = 4L, accountId = 400L, cardName = "Remote Card", benefits = listOf(annualCal))
+        val account = Account(id = 400L, name = "Remote Card", type = AccountType.CREDIT, creditCardProfile = profile)
+
+        repository.setStorageMode(StorageMode.SELF_HOSTED, "http://127.0.0.1:59999")
+        repository.commitSnapshot(
+            repository.snapshot.value.copy(accounts = listOf(account), creditCardProfiles = listOf(profile))
+        )
+
+        val completed = repository.migrateAnnualPerksToCardmemberYearOnce()
+        assertFalse(completed)
+        assertFalse(repository.preferences.value.migratedAnnualPerksToCardmemberYear)
+    }
+
+    @Test
+    fun testDismissSubCelebrationAndDraftPreservationForSpendMetCard() = runTest(testDispatcher) {
+        val profile = CreditCardProfile(
+            id = 5L,
+            accountId = 500L,
+            cardName = "Sapphire Preferred",
+            strategy = CreditCardStrategy(
+                openedDate = "2026-08-01",
+                subRewardText = "60,000 pts",
+                subTargetSpendCents = 4000_00L,
+                subDeadlineDate = "2026-11-01",
+                subCompleted = false
+            )
+        )
+        val account = Account(id = 500L, name = "Sapphire Preferred", type = AccountType.CREDIT, creditCardProfile = profile)
+        repository.commitSnapshot(
+            repository.snapshot.value.copy(accounts = listOf(account), creditCardProfiles = listOf(profile))
+        )
+
+        val dismissRes = repository.dismissSubCelebration(500L)
+        assertTrue(dismissRes.isSuccess)
+        val dismissedProfile = repository.accounts.value.single { it.id == 500L }.creditCardProfile!!
+        assertTrue(dismissedProfile.strategy.subCelebrationDismissed)
+
+        // Editing an unrelated field (notes) on a WORKING (SPEND_MET) card must preserve dismissal
+        val draft = CardEditorDraft.fromAccountAndProfile(
+            account.copy(creditCardProfile = dismissedProfile),
+            dismissedProfile
+        )
+        assertEquals(WelcomeBonusMode.WORKING, draft.welcomeBonusMode)
+        assertTrue(draft.copy(notes = "Updated note").toProfile().strategy.subCelebrationDismissed)
+
+        // Changing target spend or switching to NONE must reset dismissal
+        assertFalse(draft.copy(targetSpendCents = 5000_00L).toProfile().strategy.subCelebrationDismissed)
+        assertFalse(draft.copy(welcomeBonusMode = WelcomeBonusMode.NONE).toProfile().strategy.subCelebrationDismissed)
     }
 }

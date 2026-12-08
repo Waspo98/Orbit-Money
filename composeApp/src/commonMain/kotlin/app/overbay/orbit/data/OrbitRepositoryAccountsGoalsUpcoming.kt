@@ -5,6 +5,7 @@ import app.overbay.orbit.data.network.*
 import app.overbay.orbit.domain.Cents
 import app.overbay.orbit.domain.CreditCardBenefitEngine
 import app.overbay.orbit.domain.LocalDateUtils
+import kotlinx.coroutines.sync.withLock
 import app.overbay.orbit.domain.MoneyUtils
 import app.overbay.orbit.domain.RuleMatcherEngine
 
@@ -67,8 +68,8 @@ suspend fun OrbitRepository.setCardBenefitUsage(
     val rawPreviousProfile = snapshot.value.creditCardProfiles.find { it.accountId == accountId }
         ?: previousAccount?.creditCardProfile
         ?: return Result.failure(IllegalStateException("No credit card profile found for account $accountId"))
-    val upgradedProfile = CreditCardBenefitEngine.upgradeProfile(rawPreviousProfile, LocalDateUtils.todayLocalDate())
     val today = LocalDateUtils.todayLocalDate()
+    val upgradedProfile = CreditCardBenefitEngine.upgradeProfile(rawPreviousProfile, today)
     val opened = upgradedProfile.strategy.openedDate?.let { LocalDateUtils.parseIsoDate(it) }
     val feePost = upgradedProfile.annualFeePostDate?.let { LocalDateUtils.parseIsoDate(it) }
     val updatedBenefits = upgradedProfile.benefits.map { b ->
@@ -92,52 +93,65 @@ suspend fun OrbitRepository.setCardBenefitUsage(
  * Gated by [OrbitPreferences.migratedAnnualPerksToCardmemberYear] so subsequent manual
  * user edits back to Calendar Year are preserved permanently.
  */
-suspend fun OrbitRepository.migrateAnnualPerksToCardmemberYearOnce() {
-    val prefs = preferences.value
-    if (prefs.migratedAnnualPerksToCardmemberYear) return
-    val currentAccounts = accounts.value
-    val creditAccounts = currentAccounts.filter { it.type == AccountType.CREDIT }
-    if (creditAccounts.isEmpty()) return
+suspend fun OrbitRepository.migrateAnnualPerksToCardmemberYearOnce(): Boolean =
+    annualPerkMigrationMutex.withLock {
+        val prefs = preferences.value
+        if (prefs.migratedAnnualPerksToCardmemberYear) return@withLock true
+        val currentAccounts = accounts.value
+        val creditAccounts = currentAccounts.filter { it.type == AccountType.CREDIT }
+        if (creditAccounts.isEmpty()) return@withLock false
 
-    val updatedProfileByAccountId = mutableMapOf<Long, CreditCardProfile>()
-    for (acct in creditAccounts) {
-        val profile = acct.creditCardProfile ?: continue
-        val hasCalendarAnnual = profile.benefits.any {
-            it.cadence == BenefitCadence.ANNUAL && it.anchor == BenefitAnchor.CALENDAR
-        }
-        if (hasCalendarAnnual) {
-            updatedProfileByAccountId[acct.id] = profile.copy(
-                benefits = profile.benefits.map { b ->
-                    if (b.cadence == BenefitCadence.ANNUAL && b.anchor == BenefitAnchor.CALENDAR) {
-                        b.copy(anchor = BenefitAnchor.CARDMEMBER_YEAR)
-                    } else b
-                }
-            )
-        }
-    }
-
-    if (updatedProfileByAccountId.isNotEmpty()) {
-        val updatedAccounts = currentAccounts.map { acct ->
-            updatedProfileByAccountId[acct.id]?.let { acct.copy(creditCardProfile = it) } ?: acct
-        }
-        val currentProfiles = snapshot.value.creditCardProfiles
-        val mergedProfiles = currentProfiles.map { p ->
-            updatedProfileByAccountId[p.accountId] ?: p
-        } + updatedProfileByAccountId.values.filter { up ->
-            currentProfiles.none { it.accountId == up.accountId }
-        }
-        commitSnapshot(snapshot.value.copy(accounts = updatedAccounts, creditCardProfiles = mergedProfiles))
-        if (storageMode.value == StorageMode.SELF_HOSTED) {
-            val client = createApiClient()
-            updatedProfileByAccountId.forEach { (acctId, migratedProfile) ->
-                val acct = updatedAccounts.find { it.id == acctId }
-                client.saveCreditCardProfileRemote(acctId, acct?.name, acct?.institution, migratedProfile)
+        val updatedProfileByAccountId = mutableMapOf<Long, CreditCardProfile>()
+        for (acct in creditAccounts) {
+            val profile = acct.creditCardProfile ?: continue
+            val hasCalendarAnnual = profile.benefits.any {
+                it.cadence == BenefitCadence.ANNUAL && it.anchor == BenefitAnchor.CALENDAR
+            }
+            if (hasCalendarAnnual) {
+                updatedProfileByAccountId[acct.id] = profile.copy(
+                    benefits = profile.benefits.map { b ->
+                        if (b.cadence == BenefitCadence.ANNUAL && b.anchor == BenefitAnchor.CALENDAR) {
+                            b.copy(anchor = BenefitAnchor.CARDMEMBER_YEAR)
+                        } else b
+                    }
+                )
             }
         }
-    }
 
-    updatePreferences(preferences.value.copy(migratedAnnualPerksToCardmemberYear = true))
-}
+        var allRemoteSaved = true
+        if (updatedProfileByAccountId.isNotEmpty()) {
+            val updatedAccounts = currentAccounts.map { acct ->
+                updatedProfileByAccountId[acct.id]?.let { acct.copy(creditCardProfile = it) } ?: acct
+            }
+            val currentProfiles = snapshot.value.creditCardProfiles
+            val mergedProfiles = currentProfiles.map { p ->
+                updatedProfileByAccountId[p.accountId] ?: p
+            } + updatedProfileByAccountId.values.filter { up ->
+                currentProfiles.none { it.accountId == up.accountId }
+            }
+            commitSnapshot(snapshot.value.copy(accounts = updatedAccounts, creditCardProfiles = mergedProfiles))
+            if (storageMode.value == StorageMode.SELF_HOSTED) {
+                val client = createApiClient()
+                updatedProfileByAccountId.forEach { (acctId, migratedProfile) ->
+                    val acct = updatedAccounts.find { it.id == acctId }
+                    val remoteResult = client.saveCreditCardProfileRemote(
+                        acctId,
+                        acct?.name,
+                        acct?.institution,
+                        migratedProfile
+                    )
+                    if (remoteResult.isFailure) {
+                        allRemoteSaved = false
+                    }
+                }
+            }
+        }
+
+        if (allRemoteSaved) {
+            updatePreferences(preferences.value.copy(migratedAnnualPerksToCardmemberYear = true))
+        }
+        allRemoteSaved
+    }
 
 /**
  * Permanently dismisses the celebratory/completed SUB banner & wallet badge for [accountId]

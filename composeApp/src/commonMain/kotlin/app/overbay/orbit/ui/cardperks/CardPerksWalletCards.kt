@@ -287,7 +287,7 @@ private fun WalletCardTile(
                         ActiveSubWalletBadge(progressRatio = activeSub.progressRatio, status = activeSub.status)
                     } else if (activeSubFallbackStatus != null) {
                         ActiveSubWalletBadge(
-                            progressRatio = if (activeSubFallbackStatus == SubTrackerStatus.SPEND_MET) 1f else 0f,
+                            progressRatio = 0f,
                             status = activeSubFallbackStatus
                         )
                     }

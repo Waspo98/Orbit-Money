@@ -526,7 +526,13 @@ test('convertWorkspaceSnapshotToOrbitBackup converts Kotlin workspace snapshot c
       { id: 3, accountId: 1, date: '2026-05-01', amountCents: -1500, originalMerchant: 'Cafe', categoryId: 2 }
     ],
     creditCardProfiles: [
-      { accountId: 1, cardName: 'Sapphire', issuerName: 'Chase', annualFeeCents: 9500 }
+      {
+        accountId: 1,
+        cardName: 'Sapphire',
+        issuerName: 'Chase',
+        annualFeeCents: 9500,
+        strategy: { subCompleted: true, subCelebrationDismissed: true }
+      }
     ]
   });
   assert.ok(converted);
@@ -534,6 +540,7 @@ test('convertWorkspaceSnapshotToOrbitBackup converts Kotlin workspace snapshot c
   assert.equal(converted.tables.accounts.length, 1);
   assert.equal(converted.tables.credit_card_profiles.length, 1);
   assert.equal(converted.tables.credit_card_profiles[0].annual_fee, 9500);
+  assert.equal(JSON.parse(converted.tables.credit_card_profiles[0].strategy_json).sub_celebration_dismissed, true);
 });
 
 test('restoreOrbitBackup and snapshot bridge remap linked_property_account_id with foreign_keys = ON', () => {

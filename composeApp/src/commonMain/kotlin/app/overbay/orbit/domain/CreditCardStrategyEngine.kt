@@ -44,7 +44,7 @@ data class SubEligibilityInfo(
     val daysUntilEligible: Int? = null, val isEstimated: Boolean = false
 )
 
-data class ResolvedCooldownRule(val months: Int, val isAuto: Boolean, val sourceLabel: String)
+data class ResolvedCooldownRule(val months: Int, val isAuto: Boolean)
 
 data class ActivePerkItem(
     val accountId: Long, val cardTitle: String, val cardholder: String?, val benefitId: String,
@@ -437,27 +437,25 @@ object CreditCardStrategyEngine {
         )
     }
 
-    fun resolveAutoCooldownMonths(cardName: String?, issuerName: String?): Pair<Int, String> {
+    fun resolveAutoCooldownMonths(cardName: String?, issuerName: String?): Int {
         CreditCardTemplates.resolveTemplate(cardName, issuerName)?.subCooldownMonths
-            ?.takeIf { it > 0 }?.let { return it to "Template" }
+            ?.takeIf { it > 0 }?.let { return it }
         val name = cardName.orEmpty().lowercase()
         val issuer = issuerName.orEmpty().lowercase()
         return when {
             "amex" in issuer || "american express" in issuer || "amex" in name || "american express" in name ->
-                LIFETIME_COOLDOWN_MONTHS to "Amex Rule"
-            "aadvantage" in name || "sapphire" in name -> 48 to "Issuer Rule"
-            listOf("citi", "barclays", "bank of america", "bofa", "capital one").any { it in issuer || it in name } ->
-                48 to "Issuer Rule"
-            else -> 24 to "Standard Rule"
+                LIFETIME_COOLDOWN_MONTHS
+            "aadvantage" in name || "sapphire" in name -> 48
+            listOf("citi", "barclays", "bank of america", "bofa", "capital one").any { it in issuer || it in name } -> 48
+            else -> 24
         }
     }
 
     fun resolveEffectiveCooldown(profile: CreditCardProfile): ResolvedCooldownRule? {
         val explicit = profile.strategy.subCooldownMonths
         if (explicit == NO_COOLDOWN_OVERRIDE) return null
-        if (explicit != null && explicit > 0) return ResolvedCooldownRule(explicit, isAuto = false, sourceLabel = "Manual")
-        val (months, source) = resolveAutoCooldownMonths(profile.cardName, profile.issuerName)
-        return ResolvedCooldownRule(months, isAuto = true, sourceLabel = source)
+        if (explicit != null && explicit > 0) return ResolvedCooldownRule(explicit, isAuto = false)
+        return ResolvedCooldownRule(resolveAutoCooldownMonths(profile.cardName, profile.issuerName), isAuto = true)
     }
 
     fun computeSubEligibility(profile: CreditCardProfile, today: LocalDate = LocalDateUtils.todayLocalDate()): SubEligibilityInfo? {

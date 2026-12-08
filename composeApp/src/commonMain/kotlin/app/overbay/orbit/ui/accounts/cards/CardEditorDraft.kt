@@ -195,7 +195,17 @@ data class CardEditorDraft(
                 subCompleted = welcomeBonusMode == WelcomeBonusMode.EARNED,
                 subReceivedDate = if (welcomeBonusMode == WelcomeBonusMode.EARNED) subReceivedDate?.trim()?.ifBlank { null } else null,
                 subCooldownMonths = subCooldownMonths,
-                subCelebrationDismissed = if (welcomeBonusMode == WelcomeBonusMode.EARNED) base.strategy.subCelebrationDismissed else false,
+                subCelebrationDismissed = when (welcomeBonusMode) {
+                    WelcomeBonusMode.NONE -> false
+                    WelcomeBonusMode.EARNED -> base.strategy.subCelebrationDismissed
+                    WelcomeBonusMode.WORKING -> {
+                        val switchedFromEarned = base.strategy.subCompleted || !base.strategy.subReceivedDate.isNullOrBlank()
+                        val normalizedDeadline = targetDeadlineDate?.trim()?.ifBlank { null }
+                        val targetChanged = targetSpendCents != base.strategy.subTargetSpendCents ||
+                            normalizedDeadline != base.strategy.subDeadlineDate
+                        if (switchedFromEarned || targetChanged) false else base.strategy.subCelebrationDismissed
+                    }
+                },
                 authorizedUserMemberIds = authorizedUserMemberIds
             )
         )

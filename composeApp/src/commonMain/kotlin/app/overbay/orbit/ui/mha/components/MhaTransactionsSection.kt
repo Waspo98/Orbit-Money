@@ -47,7 +47,6 @@ import app.overbay.orbit.ui.components.RollingTickerCents
 import app.overbay.orbit.ui.mha.MhaCategoryTotal
 import app.overbay.orbit.ui.mha.MhaMonthGroup
 import app.overbay.orbit.ui.mha.MhaTransactionItem
-import app.overbay.orbit.util.LocalOrbitHaptics
 import kotlin.math.abs
 
 @Composable
@@ -64,8 +63,6 @@ fun MhaTransactionsHeaderAndFilters(
     onSearchChange: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val haptics = LocalOrbitHaptics.current
-
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)

@@ -81,7 +81,8 @@ function mapSnapshotProfile(p, fallbackId) {
       sub_manual_spend_offset: centsToDollars(strat.subManualSpendOffsetCents || 0),
       sub_completed: Boolean(strat.subCompleted),
       sub_received_date: strat.subReceivedDate || null,
-      sub_cooldown_months: strat.subCooldownMonths ?? null
+      sub_cooldown_months: strat.subCooldownMonths ?? null,
+      sub_celebration_dismissed: Boolean(strat.subCelebrationDismissed)
     }),
     notes: p.notes || null
   };

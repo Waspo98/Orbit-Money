@@ -367,11 +367,9 @@ fun AccountGroupSection(
                                     onMerge = { onMergeClick(account) },
                                     onToggleArchive = { onToggleArchive(account) },
                                     onDelete = { onDeleteAccount(account) },
-                                    dragHandle = if (isReorderMode) {
-                                        { OrbitDragHandle(state = accountReorderState, key = account.id) }
-                                    } else null,
+                                    dragHandle = { OrbitDragHandle(state = accountReorderState, key = account.id) },
                                     modifier = Modifier.dragReorderItem(
-                                        state = if (isReorderMode) accountReorderState else null,
+                                        state = accountReorderState,
                                         key = account.id
                                     )
                                 )

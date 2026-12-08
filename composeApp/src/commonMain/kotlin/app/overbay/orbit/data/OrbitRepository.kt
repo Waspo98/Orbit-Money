@@ -87,6 +87,7 @@ class OrbitRepository(
 
     internal val json = Json { prettyPrint = true; ignoreUnknownKeys = true; isLenient = true }
     internal val snapshotMutex = Mutex()
+    internal val annualPerkMigrationMutex = Mutex()
     internal var defaultApiClient: OrbitApiClient? = null
     internal var defaultClientUrl: String? = null
 

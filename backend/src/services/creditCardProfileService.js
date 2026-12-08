@@ -261,7 +261,8 @@ function normalizeStrategy(value) {
     sub_manual_spend_offset: Number.isFinite(offsetSpend) ? offsetSpend : 0,
     sub_completed: Boolean(value.sub_completed ?? value.subCompleted ?? false),
     sub_received_date: normalizeOptionalDateOnly(value.sub_received_date ?? value.subReceivedDate, 'sub_received_date'),
-    sub_cooldown_months: cooldown !== null && cooldown >= 0 && cooldown <= 1200 ? cooldown : null
+    sub_cooldown_months: cooldown !== null && cooldown >= 0 && cooldown <= 1200 ? cooldown : null,
+    sub_celebration_dismissed: Boolean(value.sub_celebration_dismissed ?? value.subCelebrationDismissed ?? false)
   };
 }
 

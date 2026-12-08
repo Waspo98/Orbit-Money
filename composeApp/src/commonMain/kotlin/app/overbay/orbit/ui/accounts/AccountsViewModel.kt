@@ -6,9 +6,7 @@ import app.overbay.orbit.OrbitNavKey
 import app.overbay.orbit.data.OrbitRepository
 import app.overbay.orbit.data.accountTransactionCount
 import app.overbay.orbit.data.addBalanceRecord
-import app.overbay.orbit.data.dismissSubCelebration
 import app.overbay.orbit.data.engine.SyncResult
-import app.overbay.orbit.data.migrateAnnualPerksToCardmemberYearOnce
 import app.overbay.orbit.data.model.Account
 import app.overbay.orbit.data.model.AccountType
 import app.overbay.orbit.data.model.BalanceRecord
@@ -79,7 +77,7 @@ class AccountsViewModel(
     private val _syncErrorMessage = MutableStateFlow<String?>(null)
     private val _selectedCardPlayer = MutableStateFlow(CreditCardStrategyEngine.ALL_PLAYERS)
     private val _perkUsageTarget = MutableStateFlow<PerkUsageTarget?>(null)
-    val cardActions = CreditCardActionDelegate(repository, viewModelScope) { _syncErrorMessage.value = it }
+    val cardActions = CreditCardActionDelegate(repository, viewModelScope, computeDispatcher) { _syncErrorMessage.value = it }
 
     private val resolvedTodayFlow = (todayFlow ?: flow {
         while (true) {
@@ -476,21 +474,6 @@ class AccountsViewModel(
 
     fun undoLastPerkToggle(event: PerkToggleUndoEvent) =
         cardActions.undoLastPerkToggle(findCreditAccount(event.accountId), event, uiState.value.todayDate)
-
-    fun dismissSubCelebration(accountId: Long) {
-        viewModelScope.launch {
-            repository.dismissSubCelebration(accountId).onFailure { e ->
-                _syncErrorMessage.value = "Couldn't dismiss bonus banner: ${e.message ?: "unknown error"}"
-            }
-        }
-    }
-
-    fun ensureAnnualPerksMigrated() {
-        if (repository.preferences.value.migratedAnnualPerksToCardmemberYear) return
-        viewModelScope.launch(computeDispatcher) {
-            repository.migrateAnnualPerksToCardmemberYearOnce()
-        }
-    }
 
     fun openPerkUsage(accountId: Long, benefitId: String) =
         openPerkUsage(accountId, benefitId, PerkToggleOrigin.CARD_PERKS)

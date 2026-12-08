@@ -4,6 +4,7 @@ import Database from 'better-sqlite3';
 
 import { runMigrations } from '../src/db/migrations.js';
 import { applyBenefitUsage } from '../src/services/creditCardBenefitUsage.js';
+import { normalizeCreditCardProfileBody } from '../src/services/creditCardProfileService.js';
 
 function makeDb() {
   const db = new Database(':memory:');
@@ -228,4 +229,79 @@ test('applyBenefitUsage upgrades legacy benefit without id using deterministic h
     benefits[0].usage.map((u) => u.period_key).sort(),
     ['2025', '2026']
   );
+});
+
+test('applyBenefitUsage clears in-window legacy 4-digit year usage on migrated CM and 4Y keys without touching older years', () => {
+  const db = makeDb();
+  const accountId = insertAccount(db);
+  insertProfile(db, accountId, [
+    {
+      id: 'b_annual_hotel',
+      title: 'Annual Hotel Credit',
+      cadence: 'annual',
+      anchor: 'cardmember_year',
+      period_value: 200.0,
+      usage: [
+        { period_key: '2025', amount: 200.0, used_on: '2025-05-10' },
+        { period_key: '2026', amount: 200.0, used_on: '2026-06-15' }
+      ]
+    },
+    {
+      id: 'b_global_entry',
+      title: 'Global Entry',
+      cadence: 'every_4_years',
+      anchor: 'calendar',
+      period_value: 120.0,
+      usage: [
+        { period_key: '2023', amount: 100.0, used_on: '2023-01-10' },
+        { period_key: '2026', amount: 120.0, used_on: '2026-05-10' }
+      ]
+    }
+  ]);
+
+  // Unchecking migrated CM-2026-04-01 must drop in-window "2026" while keeping "2025"
+  const afterUncheck = applyBenefitUsage(db, {
+    householdId: 1,
+    accountId,
+    benefitId: 'b_annual_hotel',
+    periodKey: 'CM-2026-04-01',
+    amount: null,
+    usedOn: null
+  });
+  assert.ok(afterUncheck);
+  const hotelUsage = JSON.parse(afterUncheck.benefits_json).find((b) => b.id === 'b_annual_hotel').usage;
+  assert.deepEqual(hotelUsage.map((u) => u.period_key), ['2025']);
+
+  // Setting partial usage on 4Y-2024-10-15 must replace in-window "2026" without double-counting, keeping "2023"
+  const afterPartial = applyBenefitUsage(db, {
+    householdId: 1,
+    accountId,
+    benefitId: 'b_global_entry',
+    periodKey: '4Y-2024-10-15',
+    amount: 50.0,
+    usedOn: '2026-11-01'
+  });
+  assert.ok(afterPartial);
+  const geUsage = JSON.parse(afterPartial.benefits_json).find((b) => b.id === 'b_global_entry').usage;
+  assert.deepEqual(geUsage.map((u) => u.period_key), ['2023', '4Y-2024-10-15']);
+  assert.equal(geUsage.find((u) => u.period_key === '4Y-2024-10-15').amount, 50);
+});
+
+test('normalizeCreditCardProfileBody preserves sub_celebration_dismissed in strategy_json', () => {
+  const normalizedSnake = normalizeCreditCardProfileBody({
+    account_name: 'Sapphire Reserve',
+    strategy: {
+      sub_completed: true,
+      sub_celebration_dismissed: true
+    }
+  });
+  assert.equal(JSON.parse(normalizedSnake.strategy_json).sub_celebration_dismissed, true);
+
+  const normalizedCamel = normalizeCreditCardProfileBody({
+    account_name: 'Sapphire Reserve',
+    strategy: {
+      subCelebrationDismissed: true
+    }
+  });
+  assert.equal(JSON.parse(normalizedCamel.strategy_json).sub_celebration_dismissed, true);
 });

@@ -66,6 +66,33 @@ function upgradeLegacyBenefit(benefit, index, fallbackYear) {
   };
 }
 
+function daysInMonthUtc(year, month) {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+function formatIsoUtc(year, month, day) {
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function resolveAnchoredPeriodWindow(periodKey) {
+  const match = /^(CM|4Y)-(\d{4})-(\d{2})-(\d{2})$/.exec(String(periodKey || ''));
+  if (!match) return null;
+  const prefix = match[1];
+  const year = Number(match[2]);
+  const month = Number(match[3]);
+  const day = Number(match[4]);
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonthUtc(year, month)) return null;
+
+  const addYears = prefix === '4Y' ? 4 : 1;
+  const nextYear = year + addYears;
+  const clampedDay = Math.min(day, daysInMonthUtc(nextYear, month));
+  const endDate = new Date(Date.UTC(nextYear, month - 1, clampedDay - 1));
+  return {
+    start: formatIsoUtc(year, month, day),
+    end: formatIsoUtc(endDate.getUTCFullYear(), endDate.getUTCMonth() + 1, endDate.getUTCDate())
+  };
+}
+
 export function applyBenefitUsage(db, { householdId, accountId, benefitId, periodKey, amount, usedOn }) {
   return db.transaction(() => {
     const row = db
@@ -81,16 +108,27 @@ export function applyBenefitUsage(db, { householdId, accountId, benefitId, perio
     }
     if (!Array.isArray(benefits)) benefits = [];
 
-    const fallbackYear = /^\d{4}/.test(String(periodKey || ''))
-      ? String(periodKey).slice(0, 4)
-      : new Date().getUTCFullYear();
+    const yearMatch = /^(?:CM-|4Y-)?(\d{4})/.exec(String(periodKey || ''));
+    const fallbackYear = yearMatch ? yearMatch[1] : new Date().getUTCFullYear();
     benefits = benefits.map((b, idx) => upgradeLegacyBenefit(b, idx, fallbackYear));
 
     const benefit = benefits.find((b) => b && b.id === benefitId);
     if (!benefit) return null;
 
     const currentUsage = Array.isArray(benefit.usage) ? benefit.usage : [];
-    const filteredUsage = currentUsage.filter((u) => u && u.period_key !== periodKey);
+    const anchoredWindow = resolveAnchoredPeriodWindow(periodKey);
+    const filteredUsage = currentUsage.filter((u) => {
+      if (!u || u.period_key === periodKey) return false;
+      if (anchoredWindow && typeof u.period_key === 'string' && /^\d{4}$/.test(u.period_key)) {
+        const eff = typeof u.used_on === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(u.used_on)
+          ? u.used_on
+          : `${u.period_key}-01-01`;
+        if (eff >= anchoredWindow.start && eff <= anchoredWindow.end) {
+          return false;
+        }
+      }
+      return true;
+    });
 
     if (amount !== null && amount !== undefined && Number.isFinite(amount) && amount > 0) {
       filteredUsage.push({

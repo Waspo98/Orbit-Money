@@ -63,7 +63,7 @@ fun CardPerksScreen(
 
     LaunchedEffect(state.accounts.size) {
         if (state.accounts.any { it.type == AccountType.CREDIT }) {
-            viewModel.ensureAnnualPerksMigrated()
+            viewModel.cardActions.ensureAnnualPerksMigrated()
         }
     }
 

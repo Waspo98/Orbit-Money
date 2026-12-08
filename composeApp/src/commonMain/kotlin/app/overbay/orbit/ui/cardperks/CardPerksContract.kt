@@ -134,7 +134,7 @@ fun AccountsViewModel.toCardPerksActions(): CardPerksActions = CardPerksActions(
         onToggleShowClosedHistory = cardActions::toggleShowClosedHistory,
         onWhichCardQueryChange = cardActions::setWhichCardQuery,
         onSelectChase524Holder = ::selectChase524Holder,
-        onDismissSubCelebration = ::dismissSubCelebration
+        onDismissSubCelebration = cardActions::dismissSubCelebration
     ),
     cardEditor = cardEditor,
     onSelectPlayer = ::selectCardPlayer,

@@ -43,7 +43,6 @@ import kotlin.math.roundToInt
 @Immutable
 data class OrbitSplitLayoutState(
     val isInsideSplitLayout: Boolean = false,
-    val isDetailOpen: Boolean = false,
     val restingMasterWidthPx: Int = 0,
     val openMasterWidthPx: Int = 0,
     val splitProgressProvider: () -> Float = { 0f }
@@ -99,10 +98,9 @@ fun OrbitMorphingSplitLayout(
         val effectiveOpenPx = (containerWidthPx - spacingPx - gutterPx).coerceAtLeast(minPanePx)
         val openMasterPx = (effectiveOpenPx * masterWeightWhenOpen).toInt().coerceIn(1, containerWidthPx)
 
-        val splitLayoutState = remember(isDetailOpen, restingClosedMasterPx, openMasterPx) {
+        val splitLayoutState = remember(restingClosedMasterPx, openMasterPx) {
             OrbitSplitLayoutState(
                 isInsideSplitLayout = true,
-                isDetailOpen = isDetailOpen,
                 restingMasterWidthPx = restingClosedMasterPx,
                 openMasterWidthPx = openMasterPx,
                 splitProgressProvider = { splitProgressState.value }
