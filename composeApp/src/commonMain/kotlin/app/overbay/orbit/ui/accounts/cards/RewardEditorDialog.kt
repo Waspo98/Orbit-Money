@@ -2,16 +2,12 @@ package app.overbay.orbit.ui.accounts.cards
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.overbay.orbit.data.model.RewardCategory
@@ -32,13 +27,13 @@ import app.overbay.orbit.ui.components.CurrencyTextField
 import app.overbay.orbit.ui.components.OrbitAccordionVisibility
 import app.overbay.orbit.ui.components.OrbitFieldLabel
 import app.overbay.orbit.ui.components.OrbitModalFooter
+import app.overbay.orbit.ui.components.OrbitOptionGrid
 import app.overbay.orbit.ui.components.OrbitSectionCard
 import app.overbay.orbit.ui.components.OrbitSegmentedTabRow
 import app.overbay.orbit.ui.components.OrbitSheetHeader
 import app.overbay.orbit.ui.components.OrbitSwitchGroupCard
 import app.overbay.orbit.ui.components.OrbitSwitchRow
 import app.overbay.orbit.ui.components.OrbitTextField
-import app.overbay.orbit.util.LocalOrbitHaptics
 
 private val COMMON_CATEGORIES = listOf(
     "Dining & Restaurants",
@@ -50,7 +45,6 @@ private val COMMON_CATEGORIES = listOf(
     "Everything Else"
 )
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RewardEditorSubform(
     reward: RewardCategory,
@@ -60,7 +54,6 @@ fun RewardEditorSubform(
     modifier: Modifier = Modifier,
     showBackButton: Boolean = true
 ) {
-    val haptics = LocalOrbitHaptics.current
     var label by remember(reward) { mutableStateOf(reward.label.ifBlank { reward.category }) }
     var category by remember(reward) { mutableStateOf(reward.category) }
     var multiplierText by remember(reward) { mutableStateOf(reward.multiplier.toString()) }
@@ -99,29 +92,16 @@ fun RewardEditorSubform(
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column {
                         OrbitFieldLabel("Quick-Pick Category")
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            COMMON_CATEGORIES.forEach { cat ->
-                                val sel = category.equals(cat, ignoreCase = true)
-                                FilterChip(
-                                    selected = sel,
-                                    onClick = {
-                                        haptics.tick()
-                                        category = cat
-                                        if (label.isBlank() || COMMON_CATEGORIES.contains(label)) label = cat
-                                    },
-                                    label = {
-                                        Text(
-                                            text = cat,
-                                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
-                                        )
-                                    },
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                            }
-                        }
+                        OrbitOptionGrid(
+                            items = COMMON_CATEGORIES,
+                            selected = COMMON_CATEGORIES.firstOrNull { it.equals(category, ignoreCase = true) },
+                            onSelect = { cat ->
+                                category = cat
+                                if (label.isBlank() || COMMON_CATEGORIES.contains(label)) label = cat
+                            },
+                            label = { it },
+                            columns = 2
+                        )
                     }
 
                     OrbitTextField(

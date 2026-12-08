@@ -162,10 +162,9 @@ data class OrbitPreferences(
             DashboardWidgetConfig("card_history", "Account & SUB History", isVisible = true, sortOrder = 1, wideSpan = 2),
             DashboardWidgetConfig("perks_this_period", "Perks This Period", isVisible = true, sortOrder = 2, wideSpan = 2),
             DashboardWidgetConfig("which_card_where", "Which Card Where", isVisible = true, sortOrder = 3, wideSpan = 1),
-            DashboardWidgetConfig("welcome_bonuses", "Welcome Bonuses", isVisible = true, sortOrder = 4, wideSpan = 1),
-            DashboardWidgetConfig("chase_524", "Chase 5/24 Status", isVisible = true, sortOrder = 5, wideSpan = 1),
-            DashboardWidgetConfig("annual_fees_ahead", "Annual Fees Ahead", isVisible = true, sortOrder = 6, wideSpan = 1),
-            DashboardWidgetConfig("payments_due", "Billing & Payments Due", isVisible = true, sortOrder = 7, wideSpan = 1)
+            DashboardWidgetConfig("chase_524", "Chase 5/24 Status", isVisible = true, sortOrder = 4, wideSpan = 1),
+            DashboardWidgetConfig("annual_fees_ahead", "Annual Fees Ahead", isVisible = true, sortOrder = 5, wideSpan = 1),
+            DashboardWidgetConfig("payments_due", "Billing & Payments Due", isVisible = true, sortOrder = 6, wideSpan = 1)
         )
     }
 }

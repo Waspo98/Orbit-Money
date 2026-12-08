@@ -756,4 +756,62 @@ class CreditCardStrategyEngineTest {
         assertTrue(uiState.effectiveCardCycles.isEmpty())
         assertNull(uiState.playerScopedHub.firstMissingOpenDateAccountId)
     }
+
+    @Test
+    fun currentPeriodPerksCombineMonthlyAndFourYearCreditsAndResetIndependently() {
+        val monthlyBenefit = CardBenefit(
+            id = "b_monthly_uber",
+            title = "$10/mo Uber Cash",
+            cadence = BenefitCadence.MONTHLY,
+            periodValueCents = 10_00L,
+            usage = listOf(
+                app.overbay.orbit.data.model.BenefitUsage(
+                    periodKey = "2026-11",
+                    amountCents = 10_00L,
+                    usedOn = "2026-11-03"
+                )
+            )
+        )
+        val fourYearBenefit = CardBenefit(
+            id = "b_global_entry",
+            title = "Global Entry Credit",
+            cadence = BenefitCadence.EVERY_4_YEARS,
+            periodValueCents = 120_00L,
+            usage = listOf(
+                app.overbay.orbit.data.model.BenefitUsage(
+                    periodKey = "2026",
+                    amountCents = 120_00L,
+                    usedOn = "2026-04-12"
+                )
+            )
+        )
+        val acct = Account(
+            id = 99L,
+            name = "United Explorer",
+            type = AccountType.CREDIT,
+            creditCardProfile = CreditCardProfile(
+                accountId = 99L,
+                cardName = "United Explorer",
+                benefits = listOf(monthlyBenefit, fourYearBenefit)
+            )
+        )
+
+        // Month 1 (Nov 2026): both monthly ($10) and 4-year ($120) are used -> $130 of $130
+        val novSummary = CreditCardStrategyEngine.summarizePortfolio(
+            accounts = listOf(acct),
+            transactions = emptyList(),
+            today = LocalDate(2026, 11, 15)
+        )
+        assertEquals(130_00L, novSummary.currentPeriodPerks.sumOf { it.periodValueCents })
+        assertEquals(130_00L, novSummary.currentPeriodPerks.sumOf { it.usedCents })
+
+        // Month 2 (Dec 2026): monthly resets to $0/$10 while 4-year stays $120/$120 -> $120 of $130
+        val decSummary = CreditCardStrategyEngine.summarizePortfolio(
+            accounts = listOf(acct),
+            transactions = emptyList(),
+            today = LocalDate(2026, 12, 2)
+        )
+        assertEquals(130_00L, decSummary.currentPeriodPerks.sumOf { it.periodValueCents })
+        assertEquals(120_00L, decSummary.currentPeriodPerks.sumOf { it.usedCents })
+    }
 }

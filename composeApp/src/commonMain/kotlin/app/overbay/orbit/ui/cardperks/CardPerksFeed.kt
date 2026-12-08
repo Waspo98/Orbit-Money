@@ -14,12 +14,14 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.overbay.orbit.OrbitNavKey
 import app.overbay.orbit.data.model.OrbitPreferences
 import app.overbay.orbit.domain.CreditCardStrategyEngine
+import app.overbay.orbit.domain.SubProgressSummary
 import app.overbay.orbit.theme.OrbitSprings
 import app.overbay.orbit.ui.accounts.AccountsUiState
 import app.overbay.orbit.ui.components.EmptyStateCard
@@ -33,6 +35,7 @@ internal data class CardPerksFeedLayoutState(
     val hasCreditAccounts: Boolean,
     val hasMultiplePlayers: Boolean,
     val showRewardsDiscovery: Boolean,
+    val activeSubs: List<SubProgressSummary>,
     val visibleItems: List<OrbitBentoCustomizeItem<CardPerksCardType>>,
     val gridRows: List<CardPerksGridRow>
 )
@@ -100,6 +103,24 @@ internal fun CardPerksMasterContent(
 
                     item(key = "portfolio_roi_strip") {
                         PortfolioRoiSummaryStrip(uiState = uiState)
+                    }
+
+                    if (layoutState.activeSubs.isNotEmpty()) {
+                        item(key = "active_sub_spotlight") {
+                            val accountsById = remember(uiState.accounts) {
+                                uiState.accounts.associateBy { it.id }
+                            }
+                            ActiveSubSpotlightCard(
+                                activeSubs = layoutState.activeSubs,
+                                accountsById = accountsById,
+                                onInspectAccount = actions.bento.onInspectAccount,
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = OrbitSprings.FloatEffectsDefault,
+                                    placementSpec = OrbitSprings.IntOffsetSpatialDefault,
+                                    fadeOutSpec = OrbitSprings.FloatEffectsFast
+                                )
+                            )
+                        }
                     }
 
                     if (layoutState.useTwoColBento) {

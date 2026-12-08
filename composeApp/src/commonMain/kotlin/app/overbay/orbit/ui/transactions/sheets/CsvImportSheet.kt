@@ -24,6 +24,7 @@ import app.overbay.orbit.theme.OrbitTheme
 import app.overbay.orbit.ui.components.OrbitAccordionVisibility
 import app.overbay.orbit.ui.components.OrbitModalFooter
 import app.overbay.orbit.ui.components.OrbitModalSheet
+import app.overbay.orbit.ui.components.OrbitOptionGrid
 import app.overbay.orbit.ui.components.OrbitSheetHeader
 import app.overbay.orbit.ui.components.OrbitTextField
 import app.overbay.orbit.util.LocalFileImportExportHelper
@@ -170,21 +171,13 @@ fun CsvImportSheet(
                     color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    accounts.forEach { acct ->
-                        FilterChip(
-                            selected = selectedAccountId == acct.id,
-                            onClick = {
-                                haptics.tick()
-                                selectedAccountId = acct.id
-                            },
-                            label = { Text(acct.name) }
-                        )
-                    }
-                }
+                OrbitOptionGrid(
+                    items = accounts,
+                    selected = accounts.firstOrNull { it.id == selectedAccountId },
+                    onSelect = { selectedAccountId = it.id },
+                    label = { it.name },
+                    columns = 2
+                )
                 Spacer(modifier = Modifier.height(12.dp))
             }
 

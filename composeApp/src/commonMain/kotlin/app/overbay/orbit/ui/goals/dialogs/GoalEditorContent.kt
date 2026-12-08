@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
@@ -53,6 +52,7 @@ import app.overbay.orbit.ui.components.CurrencyTextField
 import app.overbay.orbit.ui.components.DateFieldButton
 import app.overbay.orbit.ui.components.OrbitAccordionVisibility
 import app.overbay.orbit.ui.components.OrbitActionChip
+import app.overbay.orbit.ui.components.OrbitChoicePill
 import app.overbay.orbit.ui.components.OrbitModalScaffold
 import app.overbay.orbit.ui.components.OrbitTextField
 import app.overbay.orbit.ui.goals.components.GoalAllocationRowEditor
@@ -187,25 +187,17 @@ fun GoalEditorContent(
         ) {
             GOAL_PRESETS.forEach { preset ->
                 val isSelected = selectedKind == preset.kind
-                FilterChip(
+                OrbitChoicePill(
+                    label = preset.label,
+                    leadingEmoji = preset.emoji,
                     selected = isSelected,
                     onClick = {
-                        haptics.tick()
                         selectedKind = preset.kind
                         selectedIcon = preset.emoji
                         if (preset.kind != "custom" && (name.isBlank() || GOAL_PRESETS.any { it.label == name })) {
                             name = preset.label
                         }
-                    },
-                    leadingIcon = { Text(text = preset.emoji, style = MaterialTheme.typography.bodyMedium) },
-                    label = {
-                        Text(
-                            text = preset.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                        )
-                    },
-                    shape = RoundedCornerShape(14.dp)
+                    }
                 )
             }
         }

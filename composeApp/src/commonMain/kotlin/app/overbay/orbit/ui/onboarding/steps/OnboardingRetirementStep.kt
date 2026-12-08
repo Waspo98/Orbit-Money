@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -28,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import app.overbay.orbit.data.model.RetirementScenarioPreset
 import app.overbay.orbit.domain.LocalDateUtils
 import app.overbay.orbit.theme.TabularNumStyle
+import app.overbay.orbit.ui.components.OrbitChoicePill
 import app.overbay.orbit.ui.components.OrbitIcons
 import app.overbay.orbit.ui.components.OrbitSegmentedTabRow
 import app.overbay.orbit.ui.onboarding.OnboardingIntent
@@ -135,14 +135,11 @@ fun OnboardingRetirementStep(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                listOf(55 to "55 · Early", 60 to "60", 62 to "62", 65 to "65", 67 to "67").forEach { (age, label) ->
-                    FilterChip(
+                listOf(55 to "55 \u00B7 Early", 60 to "60", 62 to "62", 65 to "65", 67 to "67").forEach { (age, label) ->
+                    OrbitChoicePill(
+                        label = label,
                         selected = state.retirementAge == age,
-                        onClick = {
-                            haptics.tick()
-                            onIntent(OnboardingIntent.UpdateRetirementAge(age))
-                        },
-                        label = { Text(label) }
+                        onClick = { onIntent(OnboardingIntent.UpdateRetirementAge(age)) }
                     )
                 }
             }

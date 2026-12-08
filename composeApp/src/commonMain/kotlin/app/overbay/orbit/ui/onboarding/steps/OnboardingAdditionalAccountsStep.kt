@@ -20,7 +20,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -36,6 +35,7 @@ import app.overbay.orbit.theme.OrbitTheme
 import app.overbay.orbit.ui.components.CurrencyTextField
 import app.overbay.orbit.ui.components.OrbitAccordionVisibility
 import app.overbay.orbit.ui.components.OrbitIcons
+import app.overbay.orbit.ui.components.OrbitOptionGrid
 import app.overbay.orbit.ui.components.OrbitTextField
 import app.overbay.orbit.ui.onboarding.OnboardingIntent
 import app.overbay.orbit.ui.onboarding.OnboardingUiState
@@ -122,21 +122,13 @@ fun OnboardingAdditionalAccountsStep(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    AccountType.entries.forEach { type ->
-                        FilterChip(
-                            selected = draft.type == type,
-                            onClick = {
-                                haptics.tick()
-                                onIntent(OnboardingIntent.UpdateManualAccountType(type))
-                            },
-                            label = { Text(type.displayName) }
-                        )
-                    }
-                }
+                OrbitOptionGrid(
+                    items = AccountType.entries,
+                    selected = draft.type,
+                    onSelect = { onIntent(OnboardingIntent.UpdateManualAccountType(it)) },
+                    label = { it.displayName },
+                    columns = 2
+                )
             }
 
             CurrencyTextField(

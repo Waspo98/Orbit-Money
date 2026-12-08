@@ -1,7 +1,13 @@
 package app.overbay.orbit.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,19 +19,28 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.overbay.orbit.theme.OrbitSprings
 import app.overbay.orbit.theme.OrbitTheme
 import app.overbay.orbit.ui.components.charts.rememberAnimatedFloatSeriesState
+import kotlin.math.PI
+import kotlin.math.sin
 
 /**
  * Slim pill-shaped progress bar for budget pulse, goal funding, and category limits.
@@ -163,4 +178,147 @@ private fun DrawScope.drawPaceMarker(
         strokeWidth = 2.dp.toPx(),
         cap = StrokeCap.Round
     )
+}
+
+/**
+ * Material 3 Expressive wavy-spring horizontal progress indicator for high-emphasis goals
+ * such as active credit card sign-up bonuses.
+ *
+ * Sweeps smoothly from `0f` to [percent] on initial mount via [OrbitSprings.spatialSlow],
+ * renders an animated M3E sinusoidal wave while in progress, and smoothly flattens into
+ * a crisp solid rounded track upon completion.
+ */
+@Composable
+fun OrbitExpressiveProgressBar(
+    percent: Float,
+    fillColor: Color,
+    modifier: Modifier = Modifier,
+    trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    isComplete: Boolean = false,
+    animateOnEnter: Boolean = true,
+    height: Dp = 12.dp
+) {
+    val clampedTarget = percent.coerceIn(0f, 1f)
+    var hasEntered by remember { mutableStateOf(!animateOnEnter) }
+    LaunchedEffect(Unit) {
+        hasEntered = true
+    }
+
+    val animatedPercent by animateFloatAsState(
+        targetValue = if (hasEntered) clampedTarget else 0f,
+        animationSpec = OrbitSprings.spatialSlow(),
+        label = "expressiveProgressFill"
+    )
+    val animatedFillColor by animateColorAsState(
+        targetValue = fillColor,
+        animationSpec = OrbitSprings.ColorEffectsDefault,
+        label = "expressiveProgressColor"
+    )
+
+    val showWave = !isComplete && clampedTarget in 0.02f..0.995f
+    val waveAmplitudeFactor by animateFloatAsState(
+        targetValue = if (showWave) 1f else 0f,
+        animationSpec = OrbitSprings.FloatEffectsDefault,
+        label = "expressiveWaveAmp"
+    )
+
+    val phase = if (waveAmplitudeFactor > 0.01f) {
+        val infinite = rememberInfiniteTransition(label = "expressiveWavePhase")
+        val animPhase by infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1900, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "expressivePhaseShift"
+        )
+        animPhase
+    } else {
+        0f
+    }
+
+    val wavePath = remember { Path() }
+
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+    ) {
+        val strokePx = 4.5.dp.toPx()
+        val halfStroke = strokePx / 2f
+        val centerY = size.height / 2f
+        val usableWidth = (size.width - strokePx).coerceAtLeast(1f)
+        val activeEndX = halfStroke + (usableWidth * animatedPercent.coerceIn(0f, 1f))
+        val gapPx = 7.dp.toPx()
+
+        // Remaining recessed track with M3E gap + rounded stop dot
+        val trackStartX = if (animatedPercent > 0.005f) {
+            (activeEndX + gapPx).coerceAtMost(size.width - halfStroke)
+        } else {
+            halfStroke
+        }
+        if (trackStartX < size.width - halfStroke) {
+            drawLine(
+                color = trackColor,
+                start = Offset(trackStartX, centerY),
+                end = Offset(size.width - halfStroke, centerY),
+                strokeWidth = strokePx,
+                cap = StrokeCap.Round
+            )
+            // M3E end-stop indicator dot
+            drawCircle(
+                color = animatedFillColor.copy(alpha = 0.65f),
+                radius = 2.dp.toPx(),
+                center = Offset(size.width - halfStroke, centerY)
+            )
+        }
+
+        // Active segment: wavy M3E stroke while in progress, flat crisp pill at 100%
+        if (animatedPercent > 0.005f) {
+            val maxAmpPx = ((size.height - strokePx) / 2f).coerceAtMost(2.5.dp.toPx())
+            val ampPx = maxAmpPx * waveAmplitudeFactor
+            val wavelengthPx = 22.dp.toPx()
+
+            if (ampPx > 0.25f && activeEndX - halfStroke > 4f) {
+                wavePath.reset()
+                val stepPx = 2.dp.toPx().coerceAtLeast(2f)
+                var x = halfStroke
+                var first = true
+                while (x <= activeEndX) {
+                    // Gently taper wave near start and active head for clean rounded caps
+                    val distFromStart = (x - halfStroke) / 10.dp.toPx()
+                    val distFromEnd = (activeEndX - x) / 10.dp.toPx()
+                    val edgeTaper = minOf(1f, distFromStart, distFromEnd).coerceIn(0f, 1f)
+                    val angle = ((x - halfStroke) / wavelengthPx) * (2.0 * PI).toFloat() - phase
+                    val y = centerY + sin(angle) * ampPx * edgeTaper
+                    if (first) {
+                        wavePath.moveTo(x, y)
+                        first = false
+                    } else {
+                        wavePath.lineTo(x, y)
+                    }
+                    if (x == activeEndX) break
+                    x = (x + stepPx).coerceAtMost(activeEndX)
+                }
+                drawPath(
+                    path = wavePath,
+                    color = animatedFillColor,
+                    style = Stroke(
+                        width = strokePx,
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round
+                    )
+                )
+            } else {
+                drawLine(
+                    color = animatedFillColor,
+                    start = Offset(halfStroke, centerY),
+                    end = Offset(activeEndX, centerY),
+                    strokeWidth = strokePx,
+                    cap = StrokeCap.Round
+                )
+            }
+        }
+    }
 }

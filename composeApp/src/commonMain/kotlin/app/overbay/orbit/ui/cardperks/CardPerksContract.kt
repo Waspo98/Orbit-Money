@@ -14,7 +14,7 @@ import app.overbay.orbit.ui.accounts.cards.CardEditorTab
 import app.overbay.orbit.ui.dashboard.dialogs.OrbitBentoCustomizeItem
 
 /**
- * Enumeration of the 8 customizable Bento cards on the Credit Card Tracker page.
+ * Enumeration of the 7 customizable Bento cards on the Credit Card Tracker page.
  * Persists via [OrbitPreferences.cardPerksWidgets].
  */
 enum class CardPerksCardType(
@@ -54,19 +54,11 @@ enum class CardPerksCardType(
         defaultWideSpan = 1,
         isStrategyTool = true
     ),
-    WELCOME_BONUSES(
-        widgetId = "welcome_bonuses",
-        defaultTitle = "Welcome Bonuses",
-        defaultDescription = "Active sign-up bonus minimum spend progress and daily pace.",
-        defaultSortOrder = 4,
-        defaultWideSpan = 1,
-        isStrategyTool = true
-    ),
     CHASE_524(
         widgetId = "chase_524",
         defaultTitle = "Chase 5/24 Status",
         defaultDescription = "Personal card slots opened in the last 24 months and drop-off dates.",
-        defaultSortOrder = 5,
+        defaultSortOrder = 4,
         defaultWideSpan = 1,
         isStrategyTool = true
     ),
@@ -74,14 +66,14 @@ enum class CardPerksCardType(
         widgetId = "annual_fees_ahead",
         defaultTitle = "Annual Fees Ahead",
         defaultDescription = "Upcoming annual fee renewals in the next 90 days.",
-        defaultSortOrder = 6,
+        defaultSortOrder = 5,
         defaultWideSpan = 1
     ),
     PAYMENTS_DUE(
         widgetId = "payments_due",
         defaultTitle = "Billing & Payments Due",
         defaultDescription = "Statement closing dates, payment due dates, and 0% promo APR alerts.",
-        defaultSortOrder = 7,
+        defaultSortOrder = 6,
         defaultWideSpan = 1
     );
 

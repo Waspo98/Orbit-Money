@@ -7,12 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,6 +25,7 @@ import app.overbay.orbit.data.model.labelWithEmoji
 import app.overbay.orbit.domain.MoneyUtils
 import app.overbay.orbit.ui.components.EmptyStateCard
 import app.overbay.orbit.ui.components.OrbitAccordionVisibility
+import app.overbay.orbit.ui.components.OrbitChoicePill
 import app.overbay.orbit.ui.components.OrbitExpandableChevron
 import app.overbay.orbit.ui.components.OrbitSectionCard
 import app.overbay.orbit.ui.components.OrbitSwitchGroupCard
@@ -136,16 +132,12 @@ private fun AutoIncludeAccountsCard(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    FilterChip(
+                    OrbitChoicePill(
+                        label = if (showSelectedOnly) "Selected Only" else "Show All",
                         selected = showSelectedOnly,
-                        onClick = {
-                            haptics.tick()
-                            showSelectedOnly = !showSelectedOnly
-                        },
-                        label = { Text(if (showSelectedOnly) "Selected Only" else "Show All") },
-                        leadingIcon = if (showSelectedOnly) {
-                            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                        } else null
+                        showCheckOnSelected = true,
+                        compact = true,
+                        onClick = { showSelectedOnly = !showSelectedOnly }
                     )
                 }
 
@@ -227,16 +219,12 @@ private fun CategoryDefaultsCard(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    FilterChip(
+                    OrbitChoicePill(
+                        label = if (showSelectedOnly) "Selected Only" else "Show All",
                         selected = showSelectedOnly,
-                        onClick = {
-                            haptics.tick()
-                            showSelectedOnly = !showSelectedOnly
-                        },
-                        label = { Text(if (showSelectedOnly) "Selected Only" else "Show All") },
-                        leadingIcon = if (showSelectedOnly) {
-                            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                        } else null
+                        showCheckOnSelected = true,
+                        compact = true,
+                        onClick = { showSelectedOnly = !showSelectedOnly }
                     )
                 }
 

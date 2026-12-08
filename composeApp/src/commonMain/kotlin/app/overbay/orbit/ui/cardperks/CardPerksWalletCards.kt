@@ -40,7 +40,7 @@ import app.overbay.orbit.domain.CardCycleStatus
 import app.overbay.orbit.domain.CardHistoryEntry
 import app.overbay.orbit.domain.CardSubHistoryStatus
 import app.overbay.orbit.domain.MoneyUtils
-import kotlin.math.roundToInt
+import app.overbay.orbit.domain.SubTrackerStatus
 import app.overbay.orbit.theme.OrbitSprings
 import app.overbay.orbit.theme.OrbitTheme
 import app.overbay.orbit.theme.TabularNumStyle
@@ -77,8 +77,8 @@ internal fun CardWalletRoiBentoCard(
     val historyByAccount = remember(uiState.cardHistorySummary.entries) {
         uiState.cardHistorySummary.entries.associateBy { it.accountId }
     }
-    val unusedPerksByAccount = remember(uiState.cardPortfolioSummary.currentPeriodPerks) {
-        uiState.cardPortfolioSummary.currentPeriodPerks.filter { !it.isFullyUsed }.groupBy { it.accountId }
+    val perksByAccount = remember(uiState.cardPortfolioSummary.currentPeriodPerks) {
+        uiState.cardPortfolioSummary.currentPeriodPerks.groupBy { it.accountId }
     }
     val unconfiguredCount = remember(creditAccounts) {
         creditAccounts.count { acct ->
@@ -115,7 +115,7 @@ internal fun CardWalletRoiBentoCard(
                                 account = pair[0],
                                 cycle = cycleByAccount[pair[0].id],
                                 history = historyByAccount[pair[0].id],
-                                unusedPerks = unusedPerksByAccount[pair[0].id].orEmpty(),
+                                accountPerks = perksByAccount[pair[0].id].orEmpty(),
                                 uiState = uiState,
                                 actions = actions,
                                 isCompactTile = true,
@@ -126,7 +126,7 @@ internal fun CardWalletRoiBentoCard(
                                     account = pair[1],
                                     cycle = cycleByAccount[pair[1].id],
                                     history = historyByAccount[pair[1].id],
-                                    unusedPerks = unusedPerksByAccount[pair[1].id].orEmpty(),
+                                    accountPerks = perksByAccount[pair[1].id].orEmpty(),
                                     uiState = uiState,
                                     actions = actions,
                                     isCompactTile = true,
@@ -145,7 +145,7 @@ internal fun CardWalletRoiBentoCard(
                             account = account,
                             cycle = cycleByAccount[account.id],
                             history = historyByAccount[account.id],
-                            unusedPerks = unusedPerksByAccount[account.id].orEmpty(),
+                            accountPerks = perksByAccount[account.id].orEmpty(),
                             uiState = uiState,
                             actions = actions,
                             isCompactTile = false,
@@ -164,7 +164,7 @@ private fun WalletCardTile(
     account: Account,
     cycle: CardCycleStatus?,
     history: CardHistoryEntry?,
-    unusedPerks: List<ActivePerkItem>,
+    accountPerks: List<ActivePerkItem>,
     uiState: AccountsUiState,
     actions: CardPerksBentoActions,
     isCompactTile: Boolean,
@@ -185,23 +185,26 @@ private fun WalletCardTile(
         network
     ).joinToString(" \u00B7 ")
 
-    val historySubtitle = remember(history) {
-        if (history == null) return@remember null
-        val openedStr = CardFormat.formatMonthYear(history.openedDate)?.let { "Opened $it" }
-        val subStr = when (history.subStatus) {
-            CardSubHistoryStatus.EARNED -> CardFormat.formatMonthYear(history.subReceivedDate)?.let { "SUB $it" } ?: "SUB Earned"
-            CardSubHistoryStatus.SPEND_MET -> "SUB Spend Met"
-            CardSubHistoryStatus.IN_PROGRESS -> history.subProgress?.let {
-                "SUB ${(it.progressRatio * 100f).roundToInt()}%"
-            } ?: "SUB Active"
+    val openedSubtitle = remember(history?.openedDate) {
+        CardFormat.formatMonthYear(history?.openedDate)?.let { "Opened $it" }
+    }
+    val activeSub = remember(history) {
+        history?.subProgress?.takeIf { isActiveSubForTracker(it.status) }
+    }
+    val activeSubFallbackStatus = remember(history, activeSub) {
+        if (activeSub != null) null
+        else when (history?.subStatus) {
+            CardSubHistoryStatus.SPEND_MET -> SubTrackerStatus.SPEND_MET
+            CardSubHistoryStatus.IN_PROGRESS -> SubTrackerStatus.ON_TRACK
             else -> null
         }
-        listOfNotNull(openedStr, subStr).joinToString(" \u00B7 ").takeIf { it.isNotBlank() }
     }
 
     val owedCents = cycle?.owedNowCents ?: abs(account.currentBalanceCents)
     val utilBps = cycle?.utilizationBps
-    val unusedCents = unusedPerks.sumOf { it.remainingCents }
+    val monetaryPerks = remember(accountPerks) { accountPerks.filter { it.periodValueCents > 0L } }
+    val totalPerksCents = remember(monetaryPerks) { monetaryPerks.sumOf { it.periodValueCents } }
+    val usedPerksCents = remember(monetaryPerks) { monetaryPerks.sumOf { it.usedCents } }
     val annualFee = profile?.annualFeeCents ?: 0L
     val needsTemplate = profile == null || (profile.benefits.isEmpty() && profile.rewardCategories.isEmpty() && profile.annualFeeCents == null)
     val needsBillingDates = !needsTemplate && (profile?.statementClosingDay == null || profile.paymentDueDay == null)
@@ -293,9 +296,9 @@ private fun WalletCardTile(
                             CardStatusPill(text = "${CardFormat.formatBps(utilBps)} util", tone = utilTone)
                         }
                     }
-                    if (!historySubtitle.isNullOrBlank()) {
+                    if (!openedSubtitle.isNullOrBlank()) {
                         Text(
-                            text = historySubtitle,
+                            text = openedSubtitle,
                             style = TabularNumStyle.copy(fontSize = 11.5.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -305,17 +308,42 @@ private fun WalletCardTile(
                 }
             }
 
-            val hasBottomChips = unusedPerks.isNotEmpty() || annualFee > 0L || auNames.isNotEmpty() || needsTemplate || needsBillingDates
+            val hasActiveSubBadge = activeSub != null || activeSubFallbackStatus != null
+            val hasBottomChips = hasActiveSubBadge || totalPerksCents > 0L || annualFee > 0L || auNames.isNotEmpty() || needsTemplate || needsBillingDates
             if (hasBottomChips) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (unusedPerks.isNotEmpty()) {
-                        CardStatusPill(
-                            text = "${unusedPerks.size} perk${if (unusedPerks.size == 1) "" else "s"} \u00B7 ${CardFormat.formatAdaptiveCents(unusedCents)}",
-                            tone = CardStatusTone.POSITIVE
+                    if (activeSub != null) {
+                        ActiveSubWalletBadge(
+                            progressRatio = activeSub.progressRatio,
+                            status = activeSub.status
                         )
+                    } else if (activeSubFallbackStatus != null) {
+                        ActiveSubWalletBadge(
+                            progressRatio = if (activeSubFallbackStatus == SubTrackerStatus.SPEND_MET) 1f else 0f,
+                            status = activeSubFallbackStatus
+                        )
+                    }
+                    if (totalPerksCents > 0L) {
+                        val perksLabel = "${CardFormat.formatAdaptiveCents(usedPerksCents)} of ${CardFormat.formatAdaptiveCents(totalPerksCents)} perks"
+                        when {
+                            usedPerksCents >= totalPerksCents -> CardStatusPill(
+                                text = perksLabel,
+                                tone = CardStatusTone.POSITIVE
+                            )
+                            usedPerksCents > 0L -> OrbitBadge(
+                                text = perksLabel,
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            else -> OrbitBadge(
+                                text = perksLabel,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     if (annualFee > 0L) {
                         OrbitBadge(

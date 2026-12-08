@@ -2,14 +2,10 @@ package app.overbay.orbit.ui.accounts.cards
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,7 +14,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.overbay.orbit.data.model.BenefitAnchor
 import app.overbay.orbit.data.model.BenefitCadence
@@ -29,13 +24,12 @@ import app.overbay.orbit.ui.components.CurrencyTextField
 import app.overbay.orbit.ui.components.OrbitAccordionVisibility
 import app.overbay.orbit.ui.components.OrbitFieldLabel
 import app.overbay.orbit.ui.components.OrbitModalFooter
+import app.overbay.orbit.ui.components.OrbitOptionGrid
 import app.overbay.orbit.ui.components.OrbitSectionCard
 import app.overbay.orbit.ui.components.OrbitSegmentedTabRow
 import app.overbay.orbit.ui.components.OrbitSheetHeader
 import app.overbay.orbit.ui.components.OrbitTextField
-import app.overbay.orbit.util.LocalOrbitHaptics
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PerkEditorSubform(
     benefit: CardBenefit,
@@ -45,7 +39,6 @@ fun PerkEditorSubform(
     modifier: Modifier = Modifier,
     showBackButton: Boolean = true
 ) {
-    val haptics = LocalOrbitHaptics.current
     var title by remember(benefit.id) { mutableStateOf(benefit.title) }
     var cadence by remember(benefit.id) { mutableStateOf(benefit.cadence) }
     var anchor by remember(benefit.id) { mutableStateOf(benefit.anchor) }
@@ -99,28 +92,13 @@ fun PerkEditorSubform(
 
                     Column {
                         OrbitFieldLabel("Reset Cadence")
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            BenefitCadence.entries.forEach { c ->
-                                val sel = cadence == c
-                                FilterChip(
-                                    selected = sel,
-                                    onClick = {
-                                        haptics.tick()
-                                        cadence = c
-                                    },
-                                    label = {
-                                        Text(
-                                            text = c.displayName,
-                                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
-                                        )
-                                    },
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                            }
-                        }
+                        OrbitOptionGrid(
+                            items = BenefitCadence.entries,
+                            selected = cadence,
+                            onSelect = { cadence = it },
+                            label = { it.displayName },
+                            columns = 2
+                        )
                     }
 
                     CurrencyTextField(

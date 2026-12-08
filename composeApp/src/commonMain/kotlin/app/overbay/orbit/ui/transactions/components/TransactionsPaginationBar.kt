@@ -1,6 +1,5 @@
 package app.overbay.orbit.ui.transactions.components
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,24 +8,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.overbay.orbit.theme.OrbitTheme
+import app.overbay.orbit.ui.components.OrbitSegmentedTabRow
 import app.overbay.orbit.util.LocalOrbitHaptics
 
 @Composable
@@ -112,36 +111,32 @@ fun TransactionsPaginationBar(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Page Size chips
+            // Page Size segmented selector
+            val pageSizeOptions = remember {
+                listOf(25 to "25", 50 to "50", 100 to "100", 0 to "All")
+            }
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Page Size:",
+                    text = "Page Size",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(end = 4.dp)
+                    color = MaterialTheme.colorScheme.primary
                 )
 
-                listOf(25 to "25", 50 to "50", 100 to "100", 0 to "All").forEach { (size, label) ->
-                    val selected = pageSize == size
-                    FilterChip(
-                        selected = selected,
-                        onClick = {
-                            if (pageSize != size) {
-                                haptics.tick()
-                                onPageSizeChange(size)
-                            }
-                        },
-                        label = { Text(label) },
-                        modifier = Modifier.height(32.dp)
-                    )
-                }
+                OrbitSegmentedTabRow(
+                    items = pageSizeOptions,
+                    selected = pageSizeOptions.firstOrNull { it.first == pageSize } ?: pageSizeOptions.first(),
+                    onSelect = { (size, _) ->
+                        if (pageSize != size) onPageSizeChange(size)
+                    },
+                    label = { it.second },
+                    compact = true,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }

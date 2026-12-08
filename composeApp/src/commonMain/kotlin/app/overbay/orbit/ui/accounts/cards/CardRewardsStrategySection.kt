@@ -33,107 +33,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.overbay.orbit.data.model.RewardCategory
 import app.overbay.orbit.domain.CategoryBestCardPick
-import app.overbay.orbit.domain.MoneyUtils
-import app.overbay.orbit.domain.SubProgressSummary
-import app.overbay.orbit.domain.SubTrackerStatus
 import app.overbay.orbit.theme.OrbitTheme
 import app.overbay.orbit.theme.TabularNumStyle
-import app.overbay.orbit.ui.components.OrbitPillProgressBar
 import app.overbay.orbit.ui.components.OrbitSectionCard
 import app.overbay.orbit.util.LocalOrbitHaptics
-import kotlin.math.roundToInt
-
-@Composable
-fun WelcomeBonusesCard(
-    subs: List<SubProgressSummary>,
-    onInspectAccount: (Long) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    OrbitSectionCard(
-        title = "Welcome Bonuses",
-        subtitle = if (subs.isNotEmpty()) "${subs.size} active minimum-spend tracker${if (subs.size == 1) "" else "s"}" else null,
-        modifier = modifier
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (subs.isEmpty()) {
-                Text(
-                    text = "No active welcome bonuses \u00B7 Set a spend target in any card's History tab to track progress.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.padding(vertical = 4.dp)
-                )
-            } else {
-                subs.forEach { sub -> WelcomeBonusRow(sub = sub, onClick = { onInspectAccount(sub.accountId) }) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun WelcomeBonusRow(sub: SubProgressSummary, onClick: () -> Unit) {
-    val haptics = LocalOrbitHaptics.current
-    val pct = (sub.progressRatio * 100f).roundToInt()
-    val (statusLabel, statusTone) = when (sub.status) {
-        SubTrackerStatus.RECEIVED -> "Bonus Received" to CardStatusTone.POSITIVE
-        SubTrackerStatus.SPEND_MET -> "Spend Met: Awaiting Bonus" to CardStatusTone.POSITIVE
-        SubTrackerStatus.EXPIRED -> "Expired" to CardStatusTone.NEUTRAL
-        SubTrackerStatus.AT_RISK -> "$pct% At Risk" to CardStatusTone.CRITICAL
-        SubTrackerStatus.ON_TRACK -> "$pct%" to CardStatusTone.POSITIVE
-    }
-
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, OrbitTheme.colors.cardBorder),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .clickable {
-                haptics.tick()
-                onClick()
-            }
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(text = sub.cardTitle, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-                    Text(text = "Bonus: ${sub.rewardText}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                }
-                CardStatusPill(text = statusLabel, tone = statusTone)
-            }
-            OrbitPillProgressBar(percent = sub.progressRatio, height = 6.dp)
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "Est. ${MoneyUtils.formatCents(sub.currentSpendCents)} of ${MoneyUtils.formatCents(sub.targetSpendCents)}",
-                    style = TabularNumStyle.copy(fontSize = 11.5.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                val pace = sub.dailyPaceNeededCents?.let { "${MoneyUtils.formatCents(it)}/d \u00B7 " }.orEmpty()
-                val deadlineText = if (sub.daysRemaining != null && sub.daysRemaining >= 0) {
-                    "${pace}${sub.daysRemaining}d left"
-                } else if (!sub.deadlineDate.isNullOrBlank()) {
-                    "Due ${CardFormat.formatCardDate(sub.deadlineDate)}"
-                } else "${MoneyUtils.formatCents(sub.remainingSpendCents)} left"
-                val displayText = if (sub.deadlineIsEstimated) "$deadlineText (Est.)" else deadlineText
-                Text(
-                    text = displayText,
-                    style = TabularNumStyle.copy(fontSize = 11.5.sp),
-                    color = if (sub.status == SubTrackerStatus.AT_RISK) OrbitTheme.colors.danger else MaterialTheme.colorScheme.outline
-                )
-            }
-            Text(
-                text = if (sub.windowStartIsEstimated) {
-                    "Estimated from earliest synced activity \u00B7 Excludes transfers, fees & credits; confirm with issuer."
-                } else {
-                    "Estimated from synced purchases \u00B7 Excludes transfers, fees & credits; confirm with issuer."
-                },
-                style = MaterialTheme.typography.labelSmall,
-                fontSize = 10.5.sp,
-                color = MaterialTheme.colorScheme.outline
-            )
-        }
-    }
-}
 
 @Composable
 fun WhichCardWhereCard(

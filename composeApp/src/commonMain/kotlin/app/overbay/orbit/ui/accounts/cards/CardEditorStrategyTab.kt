@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -30,6 +29,7 @@ import app.overbay.orbit.ui.components.CurrencyTextField
 import app.overbay.orbit.ui.components.DateFieldButton
 import app.overbay.orbit.ui.components.OrbitAccordionVisibility
 import app.overbay.orbit.ui.components.OrbitFieldLabel
+import app.overbay.orbit.ui.components.OrbitOptionGrid
 import app.overbay.orbit.ui.components.OrbitSectionCard
 import app.overbay.orbit.ui.components.OrbitSegmentedTabRow
 import app.overbay.orbit.ui.components.OrbitSwitchRow
@@ -317,23 +317,15 @@ fun CardEditorStrategyTab(
 
                     Column {
                         OrbitFieldLabel("Issuer Cooldown Rule")
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            COOLDOWN_OPTIONS.forEach { (months, lbl) ->
-                                val selected = draft.subCooldownMonths == months
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = {
-                                        haptics.tick()
-                                        controller.updateDraft { it.copy(subCooldownMonths = months) }
-                                    },
-                                    label = { Text(lbl, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                            }
-                        }
+                        OrbitOptionGrid(
+                            items = COOLDOWN_OPTIONS,
+                            selected = COOLDOWN_OPTIONS.firstOrNull { it.first == draft.subCooldownMonths },
+                            onSelect = { (months, _) ->
+                                controller.updateDraft { it.copy(subCooldownMonths = months) }
+                            },
+                            label = { it.second },
+                            columns = 2
+                        )
                     }
                 }
             }

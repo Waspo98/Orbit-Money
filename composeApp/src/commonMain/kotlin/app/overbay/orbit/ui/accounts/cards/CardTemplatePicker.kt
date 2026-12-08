@@ -17,7 +17,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
@@ -33,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import app.overbay.orbit.domain.CreditCardTemplate
 import app.overbay.orbit.domain.LocalDateUtils
 import app.overbay.orbit.domain.MoneyUtils
+import app.overbay.orbit.ui.components.OrbitChoicePill
 import app.overbay.orbit.ui.components.OrbitTextField
 
 val TEMPLATE_FILTER_CHIPS = listOf(
@@ -143,10 +143,11 @@ private fun CardTemplatePickerHeader(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             TEMPLATE_FILTER_CHIPS.forEach { chip ->
-                FilterChip(
+                OrbitChoicePill(
+                    label = chip,
                     selected = selectedFilter == chip,
-                    onClick = { onFilterChange(if (selectedFilter == chip && chip != "All") "All" else chip) },
-                    label = { Text(chip, fontSize = 11.5.sp) }
+                    compact = true,
+                    onClick = { onFilterChange(if (selectedFilter == chip && chip != "All") "All" else chip) }
                 )
             }
         }

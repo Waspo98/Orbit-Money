@@ -29,7 +29,6 @@ import app.overbay.orbit.ui.accounts.cards.CardEditorTab
 import app.overbay.orbit.ui.accounts.cards.CardFormat
 import app.overbay.orbit.ui.accounts.cards.CardPerkRow
 import app.overbay.orbit.ui.accounts.cards.Chase524SectionCard
-import app.overbay.orbit.ui.accounts.cards.WelcomeBonusesCard
 import app.overbay.orbit.ui.accounts.cards.WhichCardWhereCard
 import app.overbay.orbit.ui.components.OrbitAccordionVisibility
 import app.overbay.orbit.ui.components.OrbitSectionCard
@@ -54,11 +53,6 @@ fun CardPerksBentoItem(
             searchQuery = uiState.whichCardQuery,
             onSearchQueryChange = actions.onWhichCardQueryChange,
             alwaysExpanded = true,
-            modifier = modifier
-        )
-        CardPerksCardType.WELCOME_BONUSES -> WelcomeBonusesCard(
-            subs = uiState.cardPortfolioSummary.activeSubs,
-            onInspectAccount = actions.onInspectAccount,
             modifier = modifier
         )
         CardPerksCardType.CHASE_524 -> Chase524BentoSection(uiState, actions, modifier)

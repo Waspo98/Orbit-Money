@@ -142,6 +142,9 @@ fun CardPerksScreen(
     }
 
     val hasMultiplePlayers = uiState.cardPortfolioSummary.availablePlayers.size > 1
+    val activeSubs = remember(uiState.cardPortfolioSummary.activeSubs) {
+        uiState.cardPortfolioSummary.activeSubs.filter { isActiveSubForTracker(it.status) }
+    }
     val showRewardsDiscovery = !uiState.rewardsToolsEnabled &&
         uiState.cardRewardsToolsPref == null &&
         creditAccounts.isNotEmpty() &&
@@ -183,7 +186,7 @@ fun CardPerksScreen(
                             isCompact = isCompact,
                             leadingIcon = OrbitIcons.CardPerks,
                             onClick = {
-                                val headerCount = (if (hasMultiplePlayers) 1 else 0) + 1
+                                val headerCount = (if (hasMultiplePlayers) 1 else 0) + 1 + (if (activeSubs.isNotEmpty()) 1 else 0)
                                 val perksIdx = if (useTwoColBento) {
                                     gridRows.indexOfFirst {
                                         it.leftCard == CardPerksCardType.PERKS_THIS_PERIOD ||
@@ -223,6 +226,7 @@ fun CardPerksScreen(
                     hasCreditAccounts = creditAccounts.isNotEmpty(),
                     hasMultiplePlayers = hasMultiplePlayers,
                     showRewardsDiscovery = showRewardsDiscovery,
+                    activeSubs = activeSubs,
                     visibleItems = visibleItems,
                     gridRows = gridRows
                 )

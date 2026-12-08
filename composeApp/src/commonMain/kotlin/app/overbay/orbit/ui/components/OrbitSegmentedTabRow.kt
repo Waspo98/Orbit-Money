@@ -52,7 +52,8 @@ fun <T> OrbitSegmentedTabRow(
     label: (T) -> String,
     modifier: Modifier = Modifier,
     badgeCount: ((T) -> Int)? = null,
-    hasError: ((T) -> Boolean)? = null
+    hasError: ((T) -> Boolean)? = null,
+    compact: Boolean = false
 ) {
     val haptics = LocalOrbitHaptics.current
     val density = LocalDensity.current
@@ -128,14 +129,17 @@ fun <T> OrbitSegmentedTabRow(
                             }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(
+                                horizontal = if (compact) 5.dp else 6.dp,
+                                vertical = if (compact) 5.dp else 8.dp
+                            ),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = label(item),
                                 style = MaterialTheme.typography.labelMedium,
-                                fontSize = 12.5.sp,
+                                fontSize = if (compact) 11.5.sp else 12.5.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 color = textColor,
                                 maxLines = 1,

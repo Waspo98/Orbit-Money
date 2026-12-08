@@ -15,10 +15,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +40,7 @@ import app.overbay.orbit.theme.TabularNumStyle
 import app.overbay.orbit.theme.toComposeColor
 import app.overbay.orbit.ui.components.EmptyStateCard
 import app.overbay.orbit.ui.components.OrbitBadge
+import app.overbay.orbit.ui.components.OrbitChoicePill
 import app.overbay.orbit.ui.components.OrbitCompactListRow
 import app.overbay.orbit.ui.components.OrbitTextField
 import app.overbay.orbit.ui.components.RollingTickerCents
@@ -131,57 +130,32 @@ fun MhaTransactionsHeaderAndFilters(
         ) {
             item(key = "cat_all") {
                 val selected = selectedCategoryId == null
-                FilterChip(
+                OrbitChoicePill(
+                    label = "All \u00B7 ${MoneyUtils.formatCompactCents(actualEligibleTotalCents)}",
                     selected = selected,
-                    onClick = {
-                        haptics.tick()
-                        onSelectCategory(null)
-                    },
-                    label = {
-                        Text(
-                            text = "All · ${MoneyUtils.formatCompactCents(actualEligibleTotalCents)}",
-                            style = TabularNumStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                        )
-                    },
-                    leadingIcon = if (selected) {
-                        { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                    } else null
+                    showCheckOnSelected = true,
+                    textStyle = TabularNumStyle.copy(fontSize = 12.5.sp),
+                    onClick = { onSelectCategory(null) }
                 )
             }
 
             items(items = categoryBreakdown, key = { "cat_${it.categoryId}" }) { cat ->
                 val selected = selectedCategoryId == cat.categoryId
-                FilterChip(
+                OrbitChoicePill(
+                    label = "${cat.name} \u00B7 ${MoneyUtils.formatCompactCents(cat.totalCents)}",
+                    leadingEmoji = cat.emoji,
                     selected = selected,
-                    onClick = {
-                        haptics.tick()
-                        onSelectCategory(if (selected) null else cat.categoryId)
-                    },
-                    label = {
-                        Text(
-                            text = "${cat.emoji} ${cat.name} · ${MoneyUtils.formatCompactCents(cat.totalCents)}",
-                            style = TabularNumStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
-                        )
-                    }
+                    textStyle = TabularNumStyle.copy(fontSize = 12.5.sp),
+                    onClick = { onSelectCategory(if (selected) null else cat.categoryId) }
                 )
             }
 
             item(key = "toggle_excluded") {
-                FilterChip(
+                OrbitChoicePill(
+                    label = if (showExcludedInList) "Showing Excluded" else "Include Excluded",
                     selected = showExcludedInList,
-                    onClick = {
-                        haptics.tick()
-                        onToggleShowExcluded(!showExcludedInList)
-                    },
-                    label = {
-                        Text(
-                            text = if (showExcludedInList) "Showing Excluded" else "Include Excluded",
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    },
-                    leadingIcon = if (showExcludedInList) {
-                        { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                    } else null
+                    showCheckOnSelected = true,
+                    onClick = { onToggleShowExcluded(!showExcludedInList) }
                 )
             }
         }

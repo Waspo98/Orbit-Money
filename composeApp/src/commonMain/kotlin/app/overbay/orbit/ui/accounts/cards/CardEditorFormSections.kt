@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -42,8 +41,12 @@ import app.overbay.orbit.theme.CardArtPalette
 import app.overbay.orbit.theme.CardArtPreset
 import app.overbay.orbit.theme.OrbitTheme
 import app.overbay.orbit.ui.components.OrbitActionChip
+import app.overbay.orbit.ui.components.OrbitChoicePill
 import app.overbay.orbit.ui.components.OrbitFieldLabel
+import app.overbay.orbit.ui.components.OrbitOptionGrid
+import app.overbay.orbit.ui.components.OrbitOptionTile
 import app.overbay.orbit.ui.components.OrbitSectionCard
+import app.overbay.orbit.ui.components.OrbitSegmentedTabRow
 import app.overbay.orbit.ui.components.OrbitTextField
 import app.overbay.orbit.ui.components.OrbitTextInputDialog
 import app.overbay.orbit.util.LocalOrbitHaptics
@@ -105,30 +108,14 @@ fun CardEditorIdentityTab(
 
                 Column {
                     OrbitFieldLabel("Payment Network")
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        NETWORKS.forEach { net ->
-                            val sel = draft.network.equals(net, ignoreCase = true)
-                            FilterChip(
-                                selected = sel,
-                                onClick = {
-                                    haptics.tick()
-                                    controller.updateDraft { it.copy(network = net) }
-                                },
-                                label = {
-                                    Text(
-                                        text = net,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
-                                    )
-                                },
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                        }
-                    }
+                    OrbitSegmentedTabRow(
+                        items = NETWORKS,
+                        selected = NETWORKS.firstOrNull { it.equals(draft.network, ignoreCase = true) } ?: NETWORKS.first(),
+                        onSelect = { net ->
+                            controller.updateDraft { it.copy(network = net) }
+                        },
+                        label = { it }
+                    )
                 }
             }
         }
@@ -141,74 +128,65 @@ fun CardEditorIdentityTab(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column {
                     OrbitFieldLabel("Primary Cardholder")
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        householdMembers.forEach { m ->
-                            val sel = draft.cardholderMemberId == m.id || draft.cardholder.equals(m.name, ignoreCase = true)
-                            FilterChip(
-                                selected = sel,
-                                onClick = {
-                                    haptics.tick()
-                                    if (sel) controller.selectPrimaryCardholder(null, null)
-                                    else controller.selectPrimaryCardholder(m.id, m.name)
-                                },
-                                label = { Text(m.name, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium) },
-                                shape = RoundedCornerShape(12.dp)
+                    val selectedMember = householdMembers.firstOrNull { m ->
+                        draft.cardholderMemberId == m.id || draft.cardholder.equals(m.name, ignoreCase = true)
+                    }
+                    val isCustomSelected = draft.cardholderMemberId == null &&
+                        !draft.cardholder.isNullOrBlank() &&
+                        householdMembers.none { it.name.equals(draft.cardholder, ignoreCase = true) }
+                    val customLabel = draft.cardholder?.takeIf { h ->
+                        householdMembers.none { it.name.equals(h, ignoreCase = true) }
+                    } ?: "Other\u2026"
+
+                    OrbitOptionGrid(
+                        items = householdMembers,
+                        selected = selectedMember,
+                        onSelect = { m ->
+                            if (selectedMember?.id == m.id) controller.selectPrimaryCardholder(null, null)
+                            else controller.selectPrimaryCardholder(m.id, m.name)
+                        },
+                        label = { it.name },
+                        columns = 2,
+                        trailingTile = { tileModifier ->
+                            OrbitOptionTile(
+                                label = customLabel,
+                                selected = isCustomSelected,
+                                onClick = { showCustomHolderDialog = true },
+                                modifier = tileModifier
                             )
                         }
-                        val isCustomSelected = draft.cardholderMemberId == null &&
-                            !draft.cardholder.isNullOrBlank() &&
-                            householdMembers.none { it.name.equals(draft.cardholder, ignoreCase = true) }
-                        FilterChip(
-                            selected = isCustomSelected,
-                            onClick = { haptics.tick(); showCustomHolderDialog = true },
-                            label = {
-                                Text(
-                                    text = draft.cardholder?.takeIf { h ->
-                                        householdMembers.none { it.name.equals(h, ignoreCase = true) }
-                                    } ?: "Other…",
-                                    fontWeight = if (isCustomSelected) FontWeight.Bold else FontWeight.Medium
-                                )
-                            },
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                    }
+                    )
                 }
 
                 Column {
                     OrbitFieldLabel("Authorized Users")
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         householdMembers
                             .filter { m -> m.id != draft.cardholderMemberId && !m.name.equals(draft.cardholder, ignoreCase = true) }
                             .forEach { m ->
                                 val isAu = draft.authorizedUserMemberIds.contains(m.id) ||
                                     draft.authorizedUsers.any { it.equals(m.name, ignoreCase = true) }
-                                FilterChip(
+                                OrbitChoicePill(
+                                    label = m.name,
                                     selected = isAu,
+                                    showCheckOnSelected = true,
                                     onClick = {
-                                        haptics.tick()
                                         controller.toggleAuthorizedMember(m.id, m.name)
-                                    },
-                                    label = { Text(m.name, fontWeight = if (isAu) FontWeight.Bold else FontWeight.Medium) },
-                                    shape = RoundedCornerShape(12.dp)
+                                    }
                                 )
                             }
                         draft.authorizedUsers
                             .filter { custom -> householdMembers.none { it.name.equals(custom, ignoreCase = true) } }
                             .forEach { customName ->
-                                FilterChip(
+                                OrbitChoicePill(
+                                    label = "$customName \u00D7",
                                     selected = true,
                                     onClick = {
-                                        haptics.tick()
                                         controller.removeCustomAuthorizedUser(customName)
-                                    },
-                                    label = { Text("$customName ×", fontWeight = FontWeight.Bold) },
-                                    shape = RoundedCornerShape(12.dp)
+                                    }
                                 )
                             }
                         OrbitActionChip(

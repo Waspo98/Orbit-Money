@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,7 +17,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.overbay.orbit.domain.LocalDateUtils
 import app.overbay.orbit.ui.transactions.TransactionSortOption
-import app.overbay.orbit.util.LocalOrbitHaptics
 import kotlinx.datetime.LocalDate
 
 @Composable
@@ -37,26 +35,14 @@ fun FilterSortSection(
     sortDraft: TransactionSortOption,
     onSortChange: (TransactionSortOption) -> Unit
 ) {
-    val haptics = LocalOrbitHaptics.current
     FilterSectionTitle("SORT BY")
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        TransactionSortOption.entries.forEach { option ->
-            val selected = sortDraft == option
-            FilterChip(
-                selected = selected,
-                onClick = {
-                    haptics.tick()
-                    onSortChange(option)
-                },
-                label = { Text(option.label) }
-            )
-        }
-    }
+    OrbitOptionGrid(
+        items = TransactionSortOption.entries,
+        selected = sortDraft,
+        onSelect = onSortChange,
+        label = { it.label },
+        columns = 2
+    )
 }
 
 @Composable
@@ -64,31 +50,21 @@ fun FilterTypeSection(
     currentType: String,
     onTypeChange: (String) -> Unit
 ) {
-    val haptics = LocalOrbitHaptics.current
-    FilterSectionTitle("TRANSACTION TYPE")
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
+    val options = remember {
         listOf(
-            "all" to "All Types",
+            "all" to "All",
             "expense" to "Expenses",
             "income" to "Income",
             "transfer" to "Transfers"
-        ).forEach { (value, label) ->
-            val selected = currentType == value
-            FilterChip(
-                selected = selected,
-                onClick = {
-                    haptics.tick()
-                    onTypeChange(value)
-                },
-                label = { Text(label) }
-            )
-        }
+        )
     }
+    FilterSectionTitle("TRANSACTION TYPE")
+    OrbitSegmentedTabRow(
+        items = options,
+        selected = options.firstOrNull { it.first == currentType } ?: options.first(),
+        onSelect = { onTypeChange(it.first) },
+        label = { it.second }
+    )
 }
 
 @Composable
@@ -96,30 +72,20 @@ fun FilterEditsSection(
     currentHasEdits: String,
     onHasEditsChange: (String) -> Unit
 ) {
-    val haptics = LocalOrbitHaptics.current
-    FilterSectionTitle("HAS EDITS")
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
+    val options = remember {
         listOf(
             "any" to "Any",
             "edited" to "Edited",
             "original" to "Original"
-        ).forEach { (value, label) ->
-            val selected = currentHasEdits == value
-            FilterChip(
-                selected = selected,
-                onClick = {
-                    haptics.tick()
-                    onHasEditsChange(value)
-                },
-                label = { Text(label) }
-            )
-        }
+        )
     }
+    FilterSectionTitle("HAS EDITS")
+    OrbitSegmentedTabRow(
+        items = options,
+        selected = options.firstOrNull { it.first == currentHasEdits } ?: options.first(),
+        onSelect = { onHasEditsChange(it.first) },
+        label = { it.second }
+    )
 }
 
 @Composable
@@ -131,33 +97,24 @@ fun FilterDateRangeSection(
     onStartDateChange: (String?) -> Unit,
     onEndDateChange: (String?) -> Unit
 ) {
-    val haptics = LocalOrbitHaptics.current
-    FilterSectionTitle("DATE RANGE")
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
+    val presets = remember {
         listOf(
             "all" to "All Time",
             "this_month" to "This Month",
-            "last_30_days" to "Last 30 Days",
-            "last_90_days" to "Last 90 Days",
+            "last_30_days" to "Last 30d",
+            "last_90_days" to "Last 90d",
             "this_year" to "This Year",
             "custom" to "Custom"
-        ).forEach { (value, label) ->
-            val selected = datePreset == value
-            FilterChip(
-                selected = selected,
-                onClick = {
-                    haptics.tick()
-                    onPresetChange(value)
-                },
-                label = { Text(label) }
-            )
-        }
+        )
     }
+    FilterSectionTitle("DATE RANGE")
+    OrbitOptionGrid(
+        items = presets,
+        selected = presets.firstOrNull { it.first == datePreset },
+        onSelect = { onPresetChange(it.first) },
+        label = { it.second },
+        columns = 3
+    )
 
     OrbitAccordionVisibility(visible = datePreset == "custom") {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -224,7 +181,6 @@ fun FilterAccountsSection(
     onToggleAccount: (Long) -> Unit,
     onClearAccounts: () -> Unit
 ) {
-    val haptics = LocalOrbitHaptics.current
     FilterSectionTitle("ACCOUNTS")
     Row(
         modifier = Modifier
@@ -232,23 +188,19 @@ fun FilterAccountsSection(
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        FilterChip(
+        OrbitChoicePill(
+            label = "All Accounts",
             selected = selectedAccountIds.isEmpty(),
-            onClick = {
-                haptics.tick()
-                onClearAccounts()
-            },
-            label = { Text("All Accounts") }
+            showCheckOnSelected = true,
+            onClick = onClearAccounts
         )
         accountNames.forEach { (id, name) ->
             val selected = selectedAccountIds.contains(id)
-            FilterChip(
+            OrbitChoicePill(
+                label = name,
                 selected = selected,
-                onClick = {
-                    haptics.tick()
-                    onToggleAccount(id)
-                },
-                label = { Text(name) }
+                showCheckOnSelected = true,
+                onClick = { onToggleAccount(id) }
             )
         }
     }
@@ -263,7 +215,6 @@ fun FilterCategoriesSection(
     onToggleUncategorized: () -> Unit,
     onClearCategories: () -> Unit
 ) {
-    val haptics = LocalOrbitHaptics.current
     FilterSectionTitle("CATEGORIES")
     Row(
         modifier = Modifier
@@ -271,31 +222,26 @@ fun FilterCategoriesSection(
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        FilterChip(
+        OrbitChoicePill(
+            label = "All Categories",
             selected = selectedCategoryIds.isEmpty() && !uncategorizedOnly,
-            onClick = {
-                haptics.tick()
-                onClearCategories()
-            },
-            label = { Text("All Categories") }
+            showCheckOnSelected = true,
+            onClick = onClearCategories
         )
-        FilterChip(
+        OrbitChoicePill(
+            label = "Uncategorized",
+            leadingEmoji = "\u2753",
             selected = uncategorizedOnly,
-            onClick = {
-                haptics.tick()
-                onToggleUncategorized()
-            },
-            label = { Text("❓ Uncategorized") }
+            showCheckOnSelected = true,
+            onClick = onToggleUncategorized
         )
         categoryNames.forEach { (id, name) ->
             val selected = selectedCategoryIds.contains(id)
-            FilterChip(
+            OrbitChoicePill(
+                label = name,
                 selected = selected,
-                onClick = {
-                    haptics.tick()
-                    onToggleCategory(id)
-                },
-                label = { Text(name) }
+                showCheckOnSelected = true,
+                onClick = { onToggleCategory(id) }
             )
         }
     }
