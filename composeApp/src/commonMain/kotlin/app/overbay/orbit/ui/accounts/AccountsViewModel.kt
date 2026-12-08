@@ -6,7 +6,9 @@ import app.overbay.orbit.OrbitNavKey
 import app.overbay.orbit.data.OrbitRepository
 import app.overbay.orbit.data.accountTransactionCount
 import app.overbay.orbit.data.addBalanceRecord
+import app.overbay.orbit.data.dismissSubCelebration
 import app.overbay.orbit.data.engine.SyncResult
+import app.overbay.orbit.data.migrateAnnualPerksToCardmemberYearOnce
 import app.overbay.orbit.data.model.Account
 import app.overbay.orbit.data.model.AccountType
 import app.overbay.orbit.data.model.BalanceRecord
@@ -475,6 +477,21 @@ class AccountsViewModel(
     fun undoLastPerkToggle(event: PerkToggleUndoEvent) =
         cardActions.undoLastPerkToggle(findCreditAccount(event.accountId), event, uiState.value.todayDate)
 
+    fun dismissSubCelebration(accountId: Long) {
+        viewModelScope.launch {
+            repository.dismissSubCelebration(accountId).onFailure { e ->
+                _syncErrorMessage.value = "Couldn't dismiss bonus banner: ${e.message ?: "unknown error"}"
+            }
+        }
+    }
+
+    fun ensureAnnualPerksMigrated() {
+        if (repository.preferences.value.migratedAnnualPerksToCardmemberYear) return
+        viewModelScope.launch(computeDispatcher) {
+            repository.migrateAnnualPerksToCardmemberYearOnce()
+        }
+    }
+
     fun openPerkUsage(accountId: Long, benefitId: String) =
         openPerkUsage(accountId, benefitId, PerkToggleOrigin.CARD_PERKS)
 
@@ -484,7 +501,8 @@ class AccountsViewModel(
         val profile = CreditCardBenefitEngine.upgradeProfile(rawProfile, today)
         val benefit = profile.benefits.find { it.id == benefitId } ?: return
         val opened = profile.strategy.openedDate?.let { LocalDateUtils.parseIsoDate(it) }
-        val period = CreditCardBenefitEngine.currentPeriod(benefit, opened, today)
+        val feePost = profile.annualFeePostDate?.let { LocalDateUtils.parseIsoDate(it) }
+        val period = CreditCardBenefitEngine.currentPeriod(benefit, opened, today, feePost)
         val periodValue = CreditCardBenefitEngine.periodValueCents(benefit)
         if (periodValue <= 0L) {
             toggleCardBenefit(accountId, benefitId, origin)

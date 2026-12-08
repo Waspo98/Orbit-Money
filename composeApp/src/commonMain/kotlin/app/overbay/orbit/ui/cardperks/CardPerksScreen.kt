@@ -61,6 +61,12 @@ fun CardPerksScreen(
         }
     }
 
+    LaunchedEffect(state.accounts.size) {
+        if (state.accounts.any { it.type == AccountType.CREDIT }) {
+            viewModel.ensureAnnualPerksMigrated()
+        }
+    }
+
     val actions = remember(viewModel) { viewModel.toCardPerksActions() }
     CardPerksScreen(
         uiState = state,
@@ -143,7 +149,7 @@ fun CardPerksScreen(
 
     val hasMultiplePlayers = uiState.cardPortfolioSummary.availablePlayers.size > 1
     val activeSubs = remember(uiState.cardPortfolioSummary.activeSubs) {
-        uiState.cardPortfolioSummary.activeSubs.filter { isActiveSubForTracker(it.status) }
+        uiState.cardPortfolioSummary.activeSubs.filter { isActiveSubForTracker(it) }
     }
     val showRewardsDiscovery = !uiState.rewardsToolsEnabled &&
         uiState.cardRewardsToolsPref == null &&

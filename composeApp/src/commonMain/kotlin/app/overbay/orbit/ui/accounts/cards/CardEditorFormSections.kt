@@ -6,8 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,8 +38,6 @@ import app.overbay.orbit.data.model.HouseholdMember
 import app.overbay.orbit.theme.CardArtPalette
 import app.overbay.orbit.theme.CardArtPreset
 import app.overbay.orbit.theme.OrbitTheme
-import app.overbay.orbit.ui.components.OrbitActionChip
-import app.overbay.orbit.ui.components.OrbitChoicePill
 import app.overbay.orbit.ui.components.OrbitFieldLabel
 import app.overbay.orbit.ui.components.OrbitOptionGrid
 import app.overbay.orbit.ui.components.OrbitOptionTile
@@ -53,7 +49,18 @@ import app.overbay.orbit.util.LocalOrbitHaptics
 
 private val NETWORKS = listOf("Visa", "Mastercard", "Amex", "Discover")
 
-@OptIn(ExperimentalLayoutApi::class)
+private sealed interface AuthorizedUserOption {
+    val label: String
+    val isSelected: Boolean
+    data class Member(val member: HouseholdMember, override val isSelected: Boolean) : AuthorizedUserOption {
+        override val label: String get() = member.name
+    }
+    data class Custom(val name: String) : AuthorizedUserOption {
+        override val label: String get() = "$name \u00D7"
+        override val isSelected: Boolean get() = true
+    }
+}
+
 @Composable
 fun CardEditorIdentityTab(
     draft: CardEditorDraft,
@@ -160,41 +167,45 @@ fun CardEditorIdentityTab(
 
                 Column {
                     OrbitFieldLabel("Authorized Users")
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                    val auOptions = buildList<AuthorizedUserOption> {
                         householdMembers
                             .filter { m -> m.id != draft.cardholderMemberId && !m.name.equals(draft.cardholder, ignoreCase = true) }
                             .forEach { m ->
                                 val isAu = draft.authorizedUserMemberIds.contains(m.id) ||
                                     draft.authorizedUsers.any { it.equals(m.name, ignoreCase = true) }
-                                OrbitChoicePill(
-                                    label = m.name,
-                                    selected = isAu,
-                                    showCheckOnSelected = true,
-                                    onClick = {
-                                        controller.toggleAuthorizedMember(m.id, m.name)
-                                    }
-                                )
+                                add(AuthorizedUserOption.Member(m, isAu))
                             }
                         draft.authorizedUsers
                             .filter { custom -> householdMembers.none { it.name.equals(custom, ignoreCase = true) } }
                             .forEach { customName ->
-                                OrbitChoicePill(
-                                    label = "$customName \u00D7",
-                                    selected = true,
-                                    onClick = {
-                                        controller.removeCustomAuthorizedUser(customName)
-                                    }
-                                )
+                                add(AuthorizedUserOption.Custom(customName))
                             }
-                        OrbitActionChip(
-                            label = "Add Person",
-                            leadingIcon = Icons.Default.Add,
-                            onClick = { showCustomAuDialog = true }
-                        )
                     }
+
+                    OrbitOptionGrid(
+                        items = auOptions,
+                        isSelected = { it.isSelected },
+                        onSelect = { option ->
+                            when (option) {
+                                is AuthorizedUserOption.Member ->
+                                    controller.toggleAuthorizedMember(option.member.id, option.member.name)
+                                is AuthorizedUserOption.Custom ->
+                                    controller.removeCustomAuthorizedUser(option.name)
+                            }
+                        },
+                        label = { it.label },
+                        columns = 2,
+                        trailingTile = { tileModifier ->
+                            OrbitOptionTile(
+                                label = "Add Person",
+                                selected = false,
+                                leadingIcon = Icons.Default.Add,
+                                showCheck = false,
+                                onClick = { showCustomAuDialog = true },
+                                modifier = tileModifier
+                            )
+                        }
+                    )
                 }
             }
         }

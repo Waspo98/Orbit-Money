@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,6 +49,35 @@ import app.overbay.orbit.util.LocalOrbitHaptics
 fun <T> OrbitOptionGrid(
     items: List<T>,
     selected: T?,
+    onSelect: (T) -> Unit,
+    label: (T) -> String,
+    modifier: Modifier = Modifier,
+    columns: Int = 2,
+    enabled: Boolean = true,
+    showCheck: Boolean = true,
+    trailingTile: (@Composable (Modifier) -> Unit)? = null
+) {
+    OrbitOptionGrid(
+        items = items,
+        isSelected = { it == selected },
+        onSelect = onSelect,
+        label = label,
+        modifier = modifier,
+        columns = columns,
+        enabled = enabled,
+        showCheck = showCheck,
+        trailingTile = trailingTile
+    )
+}
+
+/**
+ * Multi-select / predicate-based overload of [OrbitOptionGrid] so single-select and
+ * multi-select grids share identical 2-column / 3-column M3E tile geometry.
+ */
+@Composable
+fun <T> OrbitOptionGrid(
+    items: List<T>,
+    isSelected: (T) -> Boolean,
     onSelect: (T) -> Unit,
     label: (T) -> String,
     modifier: Modifier = Modifier,
@@ -77,7 +107,7 @@ fun <T> OrbitOptionGrid(
                             val item = items[slotIdx]
                             OrbitOptionTile(
                                 label = label(item),
-                                selected = item == selected,
+                                selected = isSelected(item),
                                 onClick = { onSelect(item) },
                                 enabled = enabled,
                                 showCheck = showCheck,
@@ -107,7 +137,8 @@ fun OrbitOptionTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    showCheck: Boolean = true
+    showCheck: Boolean = true,
+    leadingIcon: ImageVector? = null
 ) {
     val haptics = LocalOrbitHaptics.current
     val containerColor by animateColorAsState(
@@ -161,6 +192,15 @@ fun OrbitOptionTile(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (leadingIcon != null && !selected) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+            }
             if (showCheck) {
                 OrbitHorizontalReveal(visible = selected) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

@@ -114,6 +114,7 @@ internal fun CardPerksMasterContent(
                                 activeSubs = layoutState.activeSubs,
                                 accountsById = accountsById,
                                 onInspectAccount = actions.bento.onInspectAccount,
+                                onDismissSubCelebration = actions.bento.onDismissSubCelebration,
                                 modifier = Modifier.animateItem(
                                     fadeInSpec = OrbitSprings.FloatEffectsDefault,
                                     placementSpec = OrbitSprings.IntOffsetSpatialDefault,

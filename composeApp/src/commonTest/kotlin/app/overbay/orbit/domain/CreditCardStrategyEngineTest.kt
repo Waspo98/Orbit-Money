@@ -814,4 +814,37 @@ class CreditCardStrategyEngineTest {
         assertEquals(130_00L, decSummary.currentPeriodPerks.sumOf { it.periodValueCents })
         assertEquals(120_00L, decSummary.currentPeriodPerks.sumOf { it.usedCents })
     }
+
+    @Test
+    fun subSpendMetExpiresAfterThirtyDayGraceWindowAndRespectsDismissal() {
+        val strategy = CreditCardStrategy(
+            openedDate = "2026-07-01",
+            subTargetSpendCents = 1000_00L,
+            subDeadlineDate = "2026-10-01",
+            subCompleted = true
+        )
+        val acct = creditAccount(77L, "Old Bonus Card", strategy = strategy)
+
+        // 20 days past deadline (within 30-day grace): still SPEND_MET & active in tracker
+        val withinGrace = CreditCardStrategyEngine.computeSubProgress(acct, emptyList(), LocalDate(2026, 10, 21))
+        assertNotNull(withinGrace)
+        assertEquals(SubTrackerStatus.SPEND_MET, withinGrace.status)
+        assertTrue(app.overbay.orbit.ui.cardperks.isActiveSubForTracker(withinGrace))
+
+        // 35 days past deadline (outside 30-day grace): promoted to RECEIVED & hidden from active tracker
+        val pastGrace = CreditCardStrategyEngine.computeSubProgress(acct, emptyList(), LocalDate(2026, 11, 5))
+        assertNotNull(pastGrace)
+        assertEquals(SubTrackerStatus.RECEIVED, pastGrace.status)
+        assertFalse(app.overbay.orbit.ui.cardperks.isActiveSubForTracker(pastGrace))
+
+        // Dismissed inside grace window -> immediately hidden from active tracker
+        val dismissedAcct = creditAccount(
+            78L,
+            "Dismissed Card",
+            strategy = strategy.copy(subCelebrationDismissed = true)
+        )
+        val dismissed = CreditCardStrategyEngine.computeSubProgress(dismissedAcct, emptyList(), LocalDate(2026, 10, 21))
+        assertNotNull(dismissed)
+        assertFalse(app.overbay.orbit.ui.cardperks.isActiveSubForTracker(dismissed))
+    }
 }

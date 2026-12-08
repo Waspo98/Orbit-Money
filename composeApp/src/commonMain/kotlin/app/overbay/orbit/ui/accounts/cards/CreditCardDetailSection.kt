@@ -184,10 +184,14 @@ fun CreditCardDetailSection(
         if (upgradedProfile.benefits.isNotEmpty()) {
             val defaultExpanded = upgradedProfile.benefits.size <= 2
             val effectiveExpanded = isPerksExpanded ?: defaultExpanded
+            val feePostDate = remember(profile.annualFeePostDate) {
+                profile.annualFeePostDate?.let { LocalDateUtils.parseIsoDate(it) }
+            }
             CardDetailPerksList(
                 benefits = upgradedProfile.benefits,
                 ledger = ledger,
                 openedDate = openedDate,
+                annualFeePostDate = feePostDate,
                 today = today,
                 isExpanded = effectiveExpanded,
                 onToggleExpand = onTogglePerksExpanded?.let { toggle -> { toggle(defaultExpanded) } },
@@ -247,6 +251,7 @@ private fun CardDetailPerksList(
     benefits: List<CardBenefit>,
     ledger: CardValueLedger,
     openedDate: LocalDate?,
+    annualFeePostDate: LocalDate?,
     today: LocalDate,
     isExpanded: Boolean,
     onToggleExpand: (() -> Unit)?,
@@ -281,7 +286,9 @@ private fun CardDetailPerksList(
         OrbitAccordionVisibility(visible = isExpanded) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 benefits.forEach { b ->
-                    val period = remember(b, openedDate, today) { CreditCardBenefitEngine.currentPeriod(b, openedDate, today) }
+                    val period = remember(b, openedDate, annualFeePostDate, today) {
+                        CreditCardBenefitEngine.currentPeriod(b, openedDate, today, annualFeePostDate)
+                    }
                     val used = remember(b, period) { CreditCardBenefitEngine.usedCents(b, period) }
                     val value = remember(b) { CreditCardBenefitEngine.periodValueCents(b) }
                     val days = remember(period, today) { CreditCardBenefitEngine.daysUntilReset(period, today) }

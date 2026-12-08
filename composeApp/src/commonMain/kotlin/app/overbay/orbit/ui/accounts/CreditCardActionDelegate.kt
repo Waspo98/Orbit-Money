@@ -175,7 +175,8 @@ class CreditCardActionDelegate(
         val profile = CreditCardBenefitEngine.upgradeProfile(rawProfile, today)
         val benefit = profile.benefits.find { it.id == benefitId } ?: return
         val opened = profile.strategy.openedDate?.let { LocalDateUtils.parseIsoDate(it) }
-        val period = CreditCardBenefitEngine.currentPeriod(benefit, opened, today)
+        val feePost = profile.annualFeePostDate?.let { LocalDateUtils.parseIsoDate(it) }
+        val period = CreditCardBenefitEngine.currentPeriod(benefit, opened, today, feePost)
         scope.launch {
             repository.setCardBenefitUsage(
                 accountId = account.id,
@@ -199,7 +200,8 @@ class CreditCardActionDelegate(
         val profile = CreditCardBenefitEngine.upgradeProfile(rawProfile, today)
         val benefit = profile.benefits.find { it.id == benefitId } ?: return
         val opened = profile.strategy.openedDate?.let { LocalDateUtils.parseIsoDate(it) }
-        val period = CreditCardBenefitEngine.currentPeriod(benefit, opened, today)
+        val feePost = profile.annualFeePostDate?.let { LocalDateUtils.parseIsoDate(it) }
+        val period = CreditCardBenefitEngine.currentPeriod(benefit, opened, today, feePost)
         val used = CreditCardBenefitEngine.usedCents(benefit, period)
         val periodValue = CreditCardBenefitEngine.periodValueCents(benefit)
         val targetAmount = computeNextToggleUsage(used, periodValue)

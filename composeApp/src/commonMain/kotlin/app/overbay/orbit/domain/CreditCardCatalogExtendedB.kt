@@ -15,7 +15,7 @@ internal object CreditCardCatalogExtendedB {
             defaultSubTargetSpendCents = 100L, subSpendWindowDays = 90,
             isElevatedSubOffer = false,
             rewardCategories = listOf(r("Travel & Flights", "American Airlines Purchases", 2.0), r("Everything Else", "Everything Else", 1.0)),
-            benefits = listOf(b("aviator-red-wifi", "\$25 Annual Inflight Wi-Fi Credit", 2500L, BenefitCadence.ANNUAL, BenefitAnchor.CARDMEMBER_YEAR, "Up to \$25/yr statement credits on American Airlines inflight Wi-Fi"), b("aviator-red-bag", "First Checked Bag Free on Domestic AA", null, BenefitCadence.ANNUAL, BenefitAnchor.CALENDAR, "First checked bag free for cardmember and up to 4 companions"))
+            benefits = listOf(b("aviator-red-wifi", "\$25 Annual Inflight Wi-Fi Credit", 2500L, BenefitCadence.ANNUAL, BenefitAnchor.CARDMEMBER_YEAR, "Up to \$25/yr statement credits on American Airlines inflight Wi-Fi"), b("aviator-red-bag", "First Checked Bag Free on Domestic AA", null, BenefitCadence.ANNUAL, BenefitAnchor.CARDMEMBER_YEAR, "First checked bag free for cardmember and up to 4 companions"))
         ),
         card(
             id = "barclays_aadvantage_aviator_world_elite_business", shortLabel = "AAdvantage Aviator World Elite Busin", cardName = "AAdvantage Aviator World Elite Business",
@@ -27,7 +27,7 @@ internal object CreditCardCatalogExtendedB {
             defaultSubTargetSpendCents = 200000L, subSpendWindowDays = 90,
             isElevatedSubOffer = false,
             rewardCategories = listOf(r("Travel & Flights", "American Airlines & Eligible Car Rentals", 2.0), r("Office & Internet", "Office Supply & Telecom Purchases", 2.0), r("Everything Else", "Everything Else", 1.0)),
-            benefits = listOf(b("aviator-biz-bag", "First Checked Bag Free on Domestic AA", null, BenefitCadence.ANNUAL, BenefitAnchor.CALENDAR, "First checked bag free on domestic AA itineraries"))
+            benefits = listOf(b("aviator-biz-bag", "First Checked Bag Free on Domestic AA", null, BenefitCadence.ANNUAL, BenefitAnchor.CARDMEMBER_YEAR, "First checked bag free on domestic AA itineraries"))
         ),
         card(
             id = "barclays_aarp_essential_rewards", shortLabel = "AARP Essential Rewards", cardName = "AARP Essential Rewards",
@@ -75,7 +75,7 @@ internal object CreditCardCatalogExtendedB {
             defaultSubTargetSpendCents = 300000L, subSpendWindowDays = 90,
             isElevatedSubOffer = false,
             rewardCategories = listOf(r("Travel & Flights", "Emirates Purchases", 3.0), r("Travel & Flights", "Airlines, Hotels & Car Rentals", 2.0), r("Everything Else", "Everything Else", 1.0)),
-            benefits = listOf(b("emirates-prem-ge", "Global Entry / TSA PreCheck Credit", 10000L, BenefitCadence.EVERY_4_YEARS, BenefitAnchor.CALENDAR, "Up to \$100 statement credit every 4 years"), b("emirates-prem-pp", "Priority Pass Select & Emirates Gold Year 1", null, BenefitCadence.ANNUAL, BenefitAnchor.CALENDAR, "Complimentary Priority Pass Select lounge access"))
+            benefits = listOf(b("emirates-prem-ge", "Global Entry / TSA PreCheck Credit", 10000L, BenefitCadence.EVERY_4_YEARS, BenefitAnchor.CALENDAR, "Up to \$100 statement credit every 4 years"), b("emirates-prem-pp", "Priority Pass Select & Emirates Gold Year 1", null, BenefitCadence.ANNUAL, BenefitAnchor.CARDMEMBER_YEAR, "Complimentary Priority Pass Select lounge access"))
         ),
         card(
             id = "barclays_emirates_skywards_rewards_world_elite", shortLabel = "Emirates Skywards Rewards World Elit", cardName = "Emirates Skywards Rewards World Elite",
@@ -135,7 +135,7 @@ internal object CreditCardCatalogExtendedB {
             defaultSubTargetSpendCents = 600000L, subSpendWindowDays = 365,
             isElevatedSubOffer = false,
             rewardCategories = listOf(r("Travel & Flights", "JetBlue Purchases", 6.0), r("Dining & Restaurants", "Restaurants", 2.0), r("Office & Internet", "Office Supply Stores", 2.0), r("Everything Else", "Everything Else", 1.0)),
-            benefits = listOf(b("jetblue-biz-anniv", "5,000 Anniversary TrueBlue Pts", 6000L, BenefitCadence.ANNUAL, BenefitAnchor.CARDMEMBER_YEAR, "5,000 bonus TrueBlue points each account anniversary"), b("jetblue-biz-bag", "First Checked Bag Free on JetBlue", null, BenefitCadence.ANNUAL, BenefitAnchor.CALENDAR, "First checked bag free + 10% award redemption rebate"))
+            benefits = listOf(b("jetblue-biz-anniv", "5,000 Anniversary TrueBlue Pts", 6000L, BenefitCadence.ANNUAL, BenefitAnchor.CARDMEMBER_YEAR, "5,000 bonus TrueBlue points each account anniversary"), b("jetblue-biz-bag", "First Checked Bag Free on JetBlue", null, BenefitCadence.ANNUAL, BenefitAnchor.CARDMEMBER_YEAR, "First checked bag free + 10% award redemption rebate"))
         ),
         card(
             id = "barclays_jetblue_plus", shortLabel = "JetBlue Plus", cardName = "JetBlue Plus",
@@ -147,7 +147,7 @@ internal object CreditCardCatalogExtendedB {
             defaultSubTargetSpendCents = 100000L, subSpendWindowDays = 90,
             isElevatedSubOffer = false,
             rewardCategories = listOf(r("Travel & Flights", "JetBlue Purchases", 6.0), r("Dining & Restaurants", "Restaurants", 2.0), r("Groceries", "Eligible Grocery Stores", 2.0), r("Everything Else", "Everything Else", 1.0)),
-            benefits = listOf(b("jetblue-plus-anniv", "5,000 Anniversary TrueBlue Pts", 6000L, BenefitCadence.ANNUAL, BenefitAnchor.CARDMEMBER_YEAR, "5,000 bonus TrueBlue points each account anniversary"), b("jetblue-plus-bag", "First Checked Bag Free on JetBlue", null, BenefitCadence.ANNUAL, BenefitAnchor.CALENDAR, "First checked bag free + 10% award redemption rebate"))
+            benefits = listOf(b("jetblue-plus-anniv", "5,000 Anniversary TrueBlue Pts", 6000L, BenefitCadence.ANNUAL, BenefitAnchor.CARDMEMBER_YEAR, "5,000 bonus TrueBlue points each account anniversary"), b("jetblue-plus-bag", "First Checked Bag Free on JetBlue", null, BenefitCadence.ANNUAL, BenefitAnchor.CARDMEMBER_YEAR, "First checked bag free + 10% award redemption rebate"))
         ),
         card(
             id = "barclays_jetblue_premier", shortLabel = "JetBlue Premier", cardName = "JetBlue Premier",
@@ -159,7 +159,7 @@ internal object CreditCardCatalogExtendedB {
             defaultSubTargetSpendCents = 500000L, subSpendWindowDays = 90,
             isElevatedSubOffer = false,
             rewardCategories = listOf(r("Travel & Flights", "JetBlue & Paisly Purchases", 6.0), r("Dining & Restaurants", "Restaurants", 2.0), r("Groceries", "Eligible Grocery Stores", 2.0), r("Everything Else", "Everything Else", 1.0)),
-            benefits = listOf(b("jetblue-prem-paisly", "\$300 Annual Paisly Credit (\$50 x 6 bookings)", 30000L, BenefitCadence.ANNUAL, BenefitAnchor.CALENDAR, "Up to \$300/yr (\$50 statement credit per \$250+ Paisly booking, up to 6x/yr)"), b("jetblue-prem-anniv", "5,000 Anniversary TrueBlue Pts", 6000L, BenefitCadence.ANNUAL, BenefitAnchor.CARDMEMBER_YEAR, "5,000 bonus TrueBlue points each account anniversary"), b("jetblue-prem-ge", "Global Entry / TSA PreCheck Credit", 12000L, BenefitCadence.EVERY_4_YEARS, BenefitAnchor.CALENDAR, "Up to \$120 statement credit every 4 years"), b("jetblue-prem-lounge", "JetBlue Lounge & Priority Pass Select Access", null, BenefitCadence.ANNUAL, BenefitAnchor.CALENDAR, "Complimentary JetBlue lounge and Priority Pass Select access"))
+            benefits = listOf(b("jetblue-prem-paisly", "\$300 Annual Paisly Credit (\$50 x 6 bookings)", 30000L, BenefitCadence.ANNUAL, BenefitAnchor.CARDMEMBER_YEAR, "Up to \$300/yr (\$50 statement credit per \$250+ Paisly booking, up to 6x/yr)"), b("jetblue-prem-anniv", "5,000 Anniversary TrueBlue Pts", 6000L, BenefitCadence.ANNUAL, BenefitAnchor.CARDMEMBER_YEAR, "5,000 bonus TrueBlue points each account anniversary"), b("jetblue-prem-ge", "Global Entry / TSA PreCheck Credit", 12000L, BenefitCadence.EVERY_4_YEARS, BenefitAnchor.CALENDAR, "Up to \$120 statement credit every 4 years"), b("jetblue-prem-lounge", "JetBlue Lounge & Priority Pass Select Access", null, BenefitCadence.ANNUAL, BenefitAnchor.CARDMEMBER_YEAR, "Complimentary JetBlue lounge and Priority Pass Select access"))
         ),
         card(
             id = "barclays_lufthansa_miles_more", shortLabel = "Lufthansa Miles & More", cardName = "Lufthansa Miles & More",
@@ -279,7 +279,7 @@ internal object CreditCardCatalogExtendedB {
             defaultSubTargetSpendCents = 400000L, subSpendWindowDays = 90,
             isElevatedSubOffer = false,
             rewardCategories = listOf(r("Travel & Flights", "Marriott Bonvoy Hotels", 6.0), r("Dining & Restaurants", "Restaurants (\$15k combined cap)", 4.0, capCents = 1500000L), r("Groceries", "Grocery Stores (\$15k combined cap)", 4.0, capCents = 1500000L), r("Everything Else", "Everything Else", 2.0)),
-            benefits = listOf(b("bountiful-gold", "Marriott Gold Elite & 1,000 Bonus Pts/Stay", null, BenefitCadence.ANNUAL, BenefitAnchor.CALENDAR, "Complimentary Gold Elite status + 50k Free Night after \$15k calendar-year spend"))
+            benefits = listOf(b("bountiful-gold", "Marriott Gold Elite & 1,000 Bonus Pts/Stay", null, BenefitCadence.ANNUAL, BenefitAnchor.CARDMEMBER_YEAR, "Complimentary Gold Elite status + 50k Free Night after \$15k calendar-year spend"))
         ),
         card(
             id = "chase_marriott_bonvoy_bold", shortLabel = "Marriott Bonvoy Bold", cardName = "Marriott Bonvoy Bold",

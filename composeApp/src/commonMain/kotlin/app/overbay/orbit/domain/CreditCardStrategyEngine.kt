@@ -41,7 +41,8 @@ data class SubProgressSummary(
     val remainingSpendCents: Cents, val progressRatio: Float, val deadlineDate: String?,
     val daysRemaining: Int?, val dailyPaceNeededCents: Cents?, val status: SubTrackerStatus,
     val deadlineIsEstimated: Boolean = false,
-    val windowStartIsEstimated: Boolean = false
+    val windowStartIsEstimated: Boolean = false,
+    val celebrationDismissed: Boolean = false
 )
 
 data class SubEligibilityInfo(
@@ -105,6 +106,7 @@ internal fun holderKey(s: CreditCardStrategy): String =
 object CreditCardStrategyEngine {
 
     const val ALL_PLAYERS = "ALL"
+    const val SUB_PAYOUT_GRACE_DAYS = 30
 
     /**
      * Returns whether [account] belongs to [selectedPlayer], matching primary cardholders,
@@ -246,9 +248,10 @@ object CreditCardStrategyEngine {
             capturedCardYear += ledger.creditsCapturedCents
 
             val opened = profile.strategy.openedDate?.let { LocalDateUtils.parseIsoDate(it) }
+            val feePost = profile.annualFeePostDate?.let { LocalDateUtils.parseIsoDate(it) }
 
             profile.benefits.forEachIndexed { idx, benefit ->
-                val period = CreditCardBenefitEngine.currentPeriod(benefit, opened, today)
+                val period = CreditCardBenefitEngine.currentPeriod(benefit, opened, today, feePost)
                 val periodVal = CreditCardBenefitEngine.periodValueCents(benefit)
                 val used = CreditCardBenefitEngine.usedCents(benefit, period)
                 val remaining = CreditCardBenefitEngine.remainingCents(benefit, period)
@@ -426,6 +429,7 @@ object CreditCardStrategyEngine {
         val daysSinceOpened = LocalDateUtils.daysBetween(opened, today)
         val status = when {
             !strategy.subReceivedDate.isNullOrBlank() -> SubTrackerStatus.RECEIVED
+            (strategy.subCompleted || remaining == 0L) && daysLeft < -SUB_PAYOUT_GRACE_DAYS -> SubTrackerStatus.RECEIVED
             strategy.subCompleted || remaining == 0L -> SubTrackerStatus.SPEND_MET
             daysLeft < 0 -> SubTrackerStatus.EXPIRED
             daysSinceOpened >= 14 && projected < targetCents -> SubTrackerStatus.AT_RISK
@@ -449,7 +453,8 @@ object CreditCardStrategyEngine {
             dailyPaceNeededCents = dailyPace,
             status = status,
             deadlineIsEstimated = deadlineIsEstimated,
-            windowStartIsEstimated = windowStartIsEstimated
+            windowStartIsEstimated = windowStartIsEstimated,
+            celebrationDismissed = strategy.subCelebrationDismissed
         )
     }
 

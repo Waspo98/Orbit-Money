@@ -195,6 +195,7 @@ data class CardEditorDraft(
                 subCompleted = welcomeBonusMode == WelcomeBonusMode.EARNED,
                 subReceivedDate = if (welcomeBonusMode == WelcomeBonusMode.EARNED) subReceivedDate?.trim()?.ifBlank { null } else null,
                 subCooldownMonths = subCooldownMonths,
+                subCelebrationDismissed = if (welcomeBonusMode == WelcomeBonusMode.EARNED) base.strategy.subCelebrationDismissed else false,
                 authorizedUserMemberIds = authorizedUserMemberIds
             )
         )

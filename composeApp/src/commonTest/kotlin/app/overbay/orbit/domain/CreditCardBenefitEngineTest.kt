@@ -333,4 +333,48 @@ class CreditCardBenefitEngineTest {
         assertEquals(12, id1.length)
         assertNotEquals(id1, id2)
     }
+
+    @Test
+    fun annualPerkDefaultsToCardmemberYearAndAnchorsOnAnnualFeePostDate() {
+        val annualPerk = CardBenefit(id = "annual-hotel", title = "Annual Hotel Credit", periodValueCents = 100_00L)
+        assertEquals(BenefitAnchor.CARDMEMBER_YEAR, annualPerk.anchor)
+
+        // Future next annual fee post date (Apr 1, 2027) evaluated on Nov 9, 2026 -> active cycle Apr 1, 2026..Mar 31, 2027
+        val period = CreditCardBenefitEngine.currentPeriod(
+            b = annualPerk,
+            opened = LocalDate(2024, 1, 15),
+            today = refToday,
+            annualFeePostDate = LocalDate(2027, 4, 1)
+        )
+        assertEquals("CM-2026-04-01", period.key)
+        assertEquals(LocalDate(2026, 4, 1), period.start)
+        assertEquals(LocalDate(2027, 3, 31), period.endInclusive)
+    }
+
+    @Test
+    fun fourYearCreditAnchorsOnCardOpenedDateAndPreservesLegacyUsage() {
+        val globalEntry = CardBenefit(
+            id = "ge-opened",
+            title = "Global Entry",
+            periodValueCents = 120_00L,
+            cadence = BenefitCadence.EVERY_4_YEARS,
+            usage = listOf(BenefitUsage(periodKey = "2026", amountCents = 120_00L, usedOn = "2026-05-10"))
+        )
+        val opened = LocalDate(2024, 10, 15)
+
+        // Cycle 0: Oct 15, 2024 .. Oct 14, 2028
+        val cycle0 = CreditCardBenefitEngine.currentPeriod(globalEntry, opened, refToday)
+        assertEquals("4Y-2024-10-15", cycle0.key)
+        assertEquals(LocalDate(2024, 10, 15), cycle0.start)
+        assertEquals(LocalDate(2028, 10, 14), cycle0.endInclusive)
+        // Legacy "2026" usage inside cycle0 window is preserved
+        assertEquals(120_00L, CreditCardBenefitEngine.usedCents(globalEntry, cycle0))
+
+        // Cycle 1: Oct 15, 2028 .. Oct 14, 2032 -> resets to $0
+        val cycle1 = CreditCardBenefitEngine.currentPeriod(globalEntry, opened, LocalDate(2028, 10, 20))
+        assertEquals("4Y-2028-10-15", cycle1.key)
+        assertEquals(LocalDate(2028, 10, 15), cycle1.start)
+        assertEquals(LocalDate(2032, 10, 14), cycle1.endInclusive)
+        assertEquals(0L, CreditCardBenefitEngine.usedCents(globalEntry, cycle1))
+    }
 }

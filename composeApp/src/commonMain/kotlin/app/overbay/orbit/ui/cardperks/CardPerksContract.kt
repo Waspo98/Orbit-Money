@@ -99,7 +99,8 @@ data class CardPerksBentoActions(
     val onSelectHistoryFilter: (CardHistoryFilter) -> Unit = {},
     val onToggleShowClosedHistory: () -> Unit = {},
     val onWhichCardQueryChange: (String) -> Unit,
-    val onSelectChase524Holder: (String) -> Unit = {}
+    val onSelectChase524Holder: (String) -> Unit = {},
+    val onDismissSubCelebration: (Long) -> Unit = {}
 )
 
 data class CardPerksActions(
@@ -132,7 +133,8 @@ fun AccountsViewModel.toCardPerksActions(): CardPerksActions = CardPerksActions(
         onSelectHistoryFilter = cardActions::selectHistoryFilter,
         onToggleShowClosedHistory = cardActions::toggleShowClosedHistory,
         onWhichCardQueryChange = cardActions::setWhichCardQuery,
-        onSelectChase524Holder = ::selectChase524Holder
+        onSelectChase524Holder = ::selectChase524Holder,
+        onDismissSubCelebration = ::dismissSubCelebration
     ),
     cardEditor = cardEditor,
     onSelectPlayer = ::selectCardPlayer,

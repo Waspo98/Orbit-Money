@@ -86,27 +86,65 @@ object CreditCardBenefitEngine {
 
     /**
      * Computes the cardmember year window (start through next anniversary minus 1 day)
-     * for the given opened date evaluated on today.
+     * for [anchorDate] evaluated on [today].
+     *
+     * When [allowPastOffset] is true (e.g. anchoring on a future next annual-fee post date),
+     * rolls back into the active 12-month cycle containing [today].
      */
-    fun cardmemberYear(opened: LocalDate, today: LocalDate): Pair<LocalDate, LocalDate> {
-        var years = today.year - opened.year
-        val candidate = LocalDateUtils.addMonthsClamped(opened, years * 12)
+    fun cardmemberYear(
+        anchorDate: LocalDate,
+        today: LocalDate,
+        allowPastOffset: Boolean = false
+    ): Pair<LocalDate, LocalDate> {
+        var years = today.year - anchorDate.year
+        val candidate = LocalDateUtils.addMonthsClamped(anchorDate, years * 12)
         if (candidate > today) {
             years -= 1
         }
-        if (years < 0) {
+        if (!allowPastOffset && years < 0) {
             years = 0
         }
-        val start = LocalDateUtils.addMonthsClamped(opened, years * 12)
-        val nextAnniversary = LocalDateUtils.addMonthsClamped(opened, (years + 1) * 12)
+        val start = LocalDateUtils.addMonthsClamped(anchorDate, years * 12)
+        val nextAnniversary = LocalDateUtils.addMonthsClamped(anchorDate, (years + 1) * 12)
         val endInclusive = LocalDateUtils.addDays(nextAnniversary, -1)
         return Pair(start, endInclusive)
     }
 
     /**
-     * Resolves the current active period for a benefit based on its cadence and anchor.
+     * Computes the active 4-year cycle window anchored on [anchorDate] (card opened date).
+     * First period begins on [anchorDate] and resets every 48 months thereafter.
      */
-    fun currentPeriod(b: CardBenefit, opened: LocalDate?, today: LocalDate): BenefitPeriod {
+    fun fourYearCycle(anchorDate: LocalDate, today: LocalDate): Pair<LocalDate, LocalDate> {
+        if (today < anchorDate) {
+            val end = LocalDateUtils.addDays(LocalDateUtils.addMonthsClamped(anchorDate, 48), -1)
+            return Pair(anchorDate, end)
+        }
+        var cycles = ((today.year - anchorDate.year) / 4).coerceAtLeast(0)
+        while (LocalDateUtils.addMonthsClamped(anchorDate, (cycles + 1) * 48) <= today) {
+            cycles += 1
+        }
+        while (cycles > 0 && LocalDateUtils.addMonthsClamped(anchorDate, cycles * 48) > today) {
+            cycles -= 1
+        }
+        val start = LocalDateUtils.addMonthsClamped(anchorDate, cycles * 48)
+        val nextCycle = LocalDateUtils.addMonthsClamped(anchorDate, (cycles + 1) * 48)
+        return Pair(start, LocalDateUtils.addDays(nextCycle, -1))
+    }
+
+    /**
+     * Resolves the current active period for a benefit based on its cadence and anchor.
+     *
+     * - [BenefitCadence.ANNUAL] with [BenefitAnchor.CARDMEMBER_YEAR] anchors on
+     *   [annualFeePostDate] first, falling back to [opened], then Calendar Year.
+     * - [BenefitCadence.EVERY_4_YEARS] anchors on [opened] (falling back to [annualFeePostDate],
+     *   then calendar-year fallback when neither date is set).
+     */
+    fun currentPeriod(
+        b: CardBenefit,
+        opened: LocalDate?,
+        today: LocalDate,
+        annualFeePostDate: LocalDate? = null
+    ): BenefitPeriod {
         return when (b.cadence) {
             BenefitCadence.MONTHLY -> {
                 val key = LocalDateUtils.formatYearMonth(today)
@@ -136,8 +174,13 @@ object CreditCardBenefitEngine {
                 BenefitPeriod(key, label, start, end)
             }
             BenefitCadence.ANNUAL -> {
-                if (b.anchor == BenefitAnchor.CARDMEMBER_YEAR && opened != null) {
-                    val (wStart, wEnd) = cardmemberYear(opened, today)
+                val anchorDate = annualFeePostDate ?: opened
+                if (b.anchor == BenefitAnchor.CARDMEMBER_YEAR && anchorDate != null) {
+                    val (wStart, wEnd) = cardmemberYear(
+                        anchorDate = anchorDate,
+                        today = today,
+                        allowPastOffset = annualFeePostDate != null
+                    )
                     val key = "CM-${LocalDateUtils.formatIsoDate(wStart)}"
                     val label = "Card-year to ${LocalDateUtils.formatDisplayDate(wEnd)}"
                     BenefitPeriod(key, label, wStart, wEnd)
@@ -150,20 +193,47 @@ object CreditCardBenefitEngine {
                 }
             }
             BenefitCadence.EVERY_4_YEARS -> {
-                val pastYears = b.usage.mapNotNull { it.periodKey.toIntOrNull() }
-                    .filter { it + 4 > today.year }
-                val activeYear = pastYears.maxOrNull() ?: today.year
-                val key = "$activeYear"
-                val label = "$activeYear–${activeYear + 3} (4-Year)"
-                val start = LocalDate(activeYear, 1, 1)
-                val end = LocalDate(activeYear + 3, 12, 31)
-                BenefitPeriod(key, label, start, end)
+                val anchorDate = opened ?: annualFeePostDate
+                if (anchorDate != null) {
+                    val (wStart, wEnd) = fourYearCycle(anchorDate, today)
+                    val key = "4Y-${LocalDateUtils.formatIsoDate(wStart)}"
+                    val label = "4-Year to ${LocalDateUtils.formatDisplayDate(wEnd)}"
+                    BenefitPeriod(key, label, wStart, wEnd)
+                } else {
+                    val pastYears = b.usage.mapNotNull { it.periodKey.toIntOrNull() }
+                        .filter { it + 4 > today.year }
+                    val activeYear = pastYears.maxOrNull() ?: today.year
+                    val key = "$activeYear"
+                    val label = "$activeYear–${activeYear + 3} (4-Year)"
+                    val start = LocalDate(activeYear, 1, 1)
+                    val end = LocalDate(activeYear + 3, 12, 31)
+                    BenefitPeriod(key, label, start, end)
+                }
             }
         }
     }
 
     fun usedCents(b: CardBenefit, period: BenefitPeriod): Cents {
-        return b.usage.filter { it.periodKey == period.key }.sumOf { it.amountCents }
+        val exact = b.usage.filter { it.periodKey == period.key }
+        if (exact.isNotEmpty()) {
+            return exact.sumOf { it.amountCents }
+        }
+        // Preserve previously logged calendar-year usage when an annual or 4-year benefit
+        // migrates to a cardmember-year ("CM-...") or opened-anchored ("4Y-...") period key.
+        if (period.key.startsWith("CM-") || period.key.startsWith("4Y-")) {
+            val legacyInWindow = b.usage.filter { u ->
+                u.periodKey.length == 4 && u.periodKey.toIntOrNull() != null && run {
+                    val eff = u.usedOn?.let { LocalDateUtils.parseIsoDate(it) }
+                        ?: parsePeriodStart(u.periodKey)
+                    eff != null && eff in period.start..period.endInclusive
+                }
+            }.sumOf { it.amountCents }
+            if (legacyInWindow > 0L) {
+                val cap = periodValueCents(b)
+                return if (cap > 0L) legacyInWindow.coerceAtMost(cap) else legacyInWindow
+            }
+        }
+        return 0L
     }
 
     fun remainingCents(b: CardBenefit, period: BenefitPeriod): Cents {
@@ -174,9 +244,27 @@ object CreditCardBenefitEngine {
         return LocalDateUtils.daysBetween(today, period.endInclusive).coerceAtLeast(0)
     }
 
-    fun setUsage(b: CardBenefit, periodKey: String, amountCents: Cents?, usedOn: String?): CardBenefit {
+    fun setUsage(
+        b: CardBenefit,
+        periodKey: String,
+        amountCents: Cents?,
+        usedOn: String?,
+        periodWindow: ClosedRange<LocalDate>? = null
+    ): CardBenefit {
         val periodVal = periodValueCents(b)
-        val filtered = b.usage.filter { it.periodKey != periodKey }
+        val filtered = b.usage.filterNot { u ->
+            u.periodKey == periodKey || (
+                periodWindow != null &&
+                    (periodKey.startsWith("CM-") || periodKey.startsWith("4Y-")) &&
+                    u.periodKey.length == 4 &&
+                    u.periodKey.toIntOrNull() != null &&
+                    run {
+                        val eff = u.usedOn?.let { LocalDateUtils.parseIsoDate(it) }
+                            ?: parsePeriodStart(u.periodKey)
+                        eff != null && eff in periodWindow
+                    }
+                )
+        }
         val newUsage = if (amountCents != null && amountCents > 0L) {
             val cappedAmount = if (periodVal > 0L) amountCents.coerceAtMost(periodVal) else amountCents
             filtered + BenefitUsage(periodKey = periodKey, amountCents = cappedAmount, usedOn = usedOn)
@@ -189,6 +277,9 @@ object CreditCardBenefitEngine {
     fun parsePeriodStart(key: String): LocalDate? {
         if (key.startsWith("CM-")) {
             return LocalDateUtils.parseIsoDate(key.removePrefix("CM-"))
+        }
+        if (key.startsWith("4Y-")) {
+            return LocalDateUtils.parseIsoDate(key.removePrefix("4Y-"))
         }
         if (key.length == 7 && key.contains("-")) {
             val parts = key.split("-")
@@ -211,9 +302,11 @@ object CreditCardBenefitEngine {
     }
 
     fun ledger(p: CreditCardProfile, today: LocalDate): CardValueLedger {
+        val feePost = p.annualFeePostDate?.let { LocalDateUtils.parseIsoDate(it) }
         val opened = p.strategy.openedDate?.let { LocalDateUtils.parseIsoDate(it) }
-        val (windowStart, windowEnd, isCardmemberYear) = if (opened != null) {
-            val (s, e) = cardmemberYear(opened, today)
+        val anchorDate = feePost ?: opened
+        val (windowStart, windowEnd, isCardmemberYear) = if (anchorDate != null) {
+            val (s, e) = cardmemberYear(anchorDate, today, allowPastOffset = feePost != null)
             Triple(s, e, true)
         } else {
             Triple(LocalDate(today.year, 1, 1), LocalDate(today.year, 12, 31), false)

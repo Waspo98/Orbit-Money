@@ -99,7 +99,7 @@ internal object CreditCardCatalogExtendedD {
             defaultSubTargetSpendCents = 300000L, subSpendWindowDays = 90,
             isElevatedSubOffer = false,
             rewardCategories = listOf(r("Travel & Flights", "All Travel Categories (4x Honors / 3x Standard)", 4.0), r("Everything Else", "Everything Else", 1.5)),
-            benefits = listOf(b("pathfinder-air", "\$100 Annual Domestic Air Ancillary Credit", 10000L, BenefitCadence.ANNUAL, BenefitAnchor.CALENDAR, "Up to \$100/yr statement credit for U.S. domestic airline incidental fees"), b("pathfinder-ge", "Global Entry / TSA PreCheck Credit", 10000L, BenefitCadence.EVERY_4_YEARS, BenefitAnchor.CALENDAR, "Up to \$100 statement credit every 4 years"))
+            benefits = listOf(b("pathfinder-air", "\$100 Annual Domestic Air Ancillary Credit", 10000L, BenefitCadence.ANNUAL, BenefitAnchor.CARDMEMBER_YEAR, "Up to \$100/yr statement credit for U.S. domestic airline incidental fees"), b("pathfinder-ge", "Global Entry / TSA PreCheck Credit", 10000L, BenefitCadence.EVERY_4_YEARS, BenefitAnchor.CALENDAR, "Up to \$100 statement credit every 4 years"))
         ),
         card(
             id = "pnc_cash_rewards_visa_signature_business", shortLabel = "Cash Rewards Visa Signature Business", cardName = "Cash Rewards Visa Signature Business",

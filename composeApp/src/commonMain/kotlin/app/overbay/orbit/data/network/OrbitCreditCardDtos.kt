@@ -90,7 +90,7 @@ data class CardBenefitWireDto(
     val description: String? = null,
     val category: String? = null,
     val cadence: String? = "annual",
-    val anchor: String? = "calendar",
+    val anchor: String? = "cardmember_year",
     val usage: List<BenefitUsageWireDto> = emptyList(),
     @SerialName("used_this_year") @Serializable(with = FlexibleBooleanSerializer::class) val usedThisYear: Boolean = false,
     @SerialName("used_periods") val usedPeriods: List<String> = emptyList()
@@ -169,7 +169,8 @@ data class CreditCardStrategyWireDto(
     @SerialName("sub_manual_spend_offset") val subManualSpendOffset: Double = 0.0,
     @SerialName("sub_completed") @Serializable(with = FlexibleBooleanSerializer::class) val subCompleted: Boolean = false,
     @SerialName("sub_received_date") val subReceivedDate: String? = null,
-    @SerialName("sub_cooldown_months") val subCooldownMonths: Int? = null
+    @SerialName("sub_cooldown_months") val subCooldownMonths: Int? = null,
+    @SerialName("sub_celebration_dismissed") @Serializable(with = FlexibleBooleanSerializer::class) val subCelebrationDismissed: Boolean = false
 ) {
     fun toDomain(): CreditCardStrategy = CreditCardStrategy(
         cardholderMemberId = cardholderMemberId,
@@ -187,7 +188,8 @@ data class CreditCardStrategyWireDto(
         subManualSpendOffsetCents = MoneyUtils.dollarsToCents(subManualSpendOffset),
         subCompleted = subCompleted,
         subReceivedDate = subReceivedDate,
-        subCooldownMonths = subCooldownMonths
+        subCooldownMonths = subCooldownMonths,
+        subCelebrationDismissed = subCelebrationDismissed
     )
 
     companion object {
@@ -207,7 +209,8 @@ data class CreditCardStrategyWireDto(
             subManualSpendOffset = MoneyUtils.centsToDollars(d.subManualSpendOffsetCents),
             subCompleted = d.subCompleted,
             subReceivedDate = d.subReceivedDate,
-            subCooldownMonths = d.subCooldownMonths
+            subCooldownMonths = d.subCooldownMonths,
+            subCelebrationDismissed = d.subCelebrationDismissed
         )
     }
 }

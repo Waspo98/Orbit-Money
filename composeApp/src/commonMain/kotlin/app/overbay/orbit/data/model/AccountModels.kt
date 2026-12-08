@@ -134,7 +134,7 @@ enum class BenefitAnchor(val storageKey: String) {
     companion object {
         fun fromStorage(raw: String?): BenefitAnchor =
             entries.firstOrNull { it.storageKey.equals(raw, ignoreCase = true) || it.name.equals(raw, ignoreCase = true) }
-                ?: CALENDAR
+                ?: CARDMEMBER_YEAR
     }
 }
 
@@ -164,7 +164,7 @@ data class CardBenefit(
     val description: String? = null,
     val periodValueCents: Cents? = null,
     val cadence: BenefitCadence = BenefitCadence.ANNUAL,
-    val anchor: BenefitAnchor = BenefitAnchor.CALENDAR,
+    val anchor: BenefitAnchor = BenefitAnchor.CARDMEMBER_YEAR,
     val usage: List<BenefitUsage> = emptyList(),
     val category: String? = null,
     val valueText: String? = null,
@@ -193,7 +193,8 @@ data class CreditCardStrategy(
     val subManualSpendOffsetCents: Cents = 0L,
     val subCompleted: Boolean = false,
     val subReceivedDate: String? = null, // YYYY-MM-DD
-    val subCooldownMonths: Int? = null // 24, 48, 999 (Lifetime)
+    val subCooldownMonths: Int? = null, // 24, 48, 999 (Lifetime)
+    val subCelebrationDismissed: Boolean = false
 ) {
     val countsToward524: Boolean
         get() = countsToward524Override ?: !isBusinessCard

@@ -68,8 +68,15 @@ suspend fun OrbitRepository.setCardBenefitUsage(
         ?: previousAccount?.creditCardProfile
         ?: return Result.failure(IllegalStateException("No credit card profile found for account $accountId"))
     val upgradedProfile = CreditCardBenefitEngine.upgradeProfile(rawPreviousProfile, LocalDateUtils.todayLocalDate())
+    val today = LocalDateUtils.todayLocalDate()
+    val opened = upgradedProfile.strategy.openedDate?.let { LocalDateUtils.parseIsoDate(it) }
+    val feePost = upgradedProfile.annualFeePostDate?.let { LocalDateUtils.parseIsoDate(it) }
     val updatedBenefits = upgradedProfile.benefits.map { b ->
-        if (b.id == benefitId) CreditCardBenefitEngine.setUsage(b, periodKey, amountCents, usedOn) else b
+        if (b.id == benefitId) {
+            val p = CreditCardBenefitEngine.currentPeriod(b, opened, today, feePost)
+            val window = if (p.key == periodKey) p.start..p.endInclusive else null
+            CreditCardBenefitEngine.setUsage(b, periodKey, amountCents, usedOn, periodWindow = window)
+        } else b
     }
     val localProfile = upgradedProfile.copy(benefits = updatedBenefits)
     applyLocalCardProfile(accountId, localProfile, null, null)
@@ -77,6 +84,75 @@ suspend fun OrbitRepository.setCardBenefitUsage(
     return createApiClient().saveBenefitUsageRemote(accountId, benefitId, periodKey, amountCents, usedOn)
         .onSuccess { saved -> applyLocalCardProfile(accountId, saved, null, null) }
         .onFailure { revertLocalCardProfile(accountId, previousAccount, rawPreviousProfile) }
+}
+
+/**
+ * One-time idempotent migration that switches any existing ANNUAL credit card perks
+ * from CALENDAR to CARDMEMBER_YEAR so renewals follow the cardmember year by default.
+ * Gated by [OrbitPreferences.migratedAnnualPerksToCardmemberYear] so subsequent manual
+ * user edits back to Calendar Year are preserved permanently.
+ */
+suspend fun OrbitRepository.migrateAnnualPerksToCardmemberYearOnce() {
+    val prefs = preferences.value
+    if (prefs.migratedAnnualPerksToCardmemberYear) return
+    val currentAccounts = accounts.value
+    val creditAccounts = currentAccounts.filter { it.type == AccountType.CREDIT }
+    if (creditAccounts.isEmpty()) return
+
+    val updatedProfileByAccountId = mutableMapOf<Long, CreditCardProfile>()
+    for (acct in creditAccounts) {
+        val profile = acct.creditCardProfile ?: continue
+        val hasCalendarAnnual = profile.benefits.any {
+            it.cadence == BenefitCadence.ANNUAL && it.anchor == BenefitAnchor.CALENDAR
+        }
+        if (hasCalendarAnnual) {
+            updatedProfileByAccountId[acct.id] = profile.copy(
+                benefits = profile.benefits.map { b ->
+                    if (b.cadence == BenefitCadence.ANNUAL && b.anchor == BenefitAnchor.CALENDAR) {
+                        b.copy(anchor = BenefitAnchor.CARDMEMBER_YEAR)
+                    } else b
+                }
+            )
+        }
+    }
+
+    if (updatedProfileByAccountId.isNotEmpty()) {
+        val updatedAccounts = currentAccounts.map { acct ->
+            updatedProfileByAccountId[acct.id]?.let { acct.copy(creditCardProfile = it) } ?: acct
+        }
+        val currentProfiles = snapshot.value.creditCardProfiles
+        val mergedProfiles = currentProfiles.map { p ->
+            updatedProfileByAccountId[p.accountId] ?: p
+        } + updatedProfileByAccountId.values.filter { up ->
+            currentProfiles.none { it.accountId == up.accountId }
+        }
+        commitSnapshot(snapshot.value.copy(accounts = updatedAccounts, creditCardProfiles = mergedProfiles))
+        if (storageMode.value == StorageMode.SELF_HOSTED) {
+            val client = createApiClient()
+            updatedProfileByAccountId.forEach { (acctId, migratedProfile) ->
+                val acct = updatedAccounts.find { it.id == acctId }
+                client.saveCreditCardProfileRemote(acctId, acct?.name, acct?.institution, migratedProfile)
+            }
+        }
+    }
+
+    updatePreferences(preferences.value.copy(migratedAnnualPerksToCardmemberYear = true))
+}
+
+/**
+ * Permanently dismisses the celebratory/completed SUB banner & wallet badge for [accountId]
+ * without erasing its historical SUB Earned record.
+ */
+suspend fun OrbitRepository.dismissSubCelebration(accountId: Long): Result<CreditCardProfile> {
+    val acct = accounts.value.find { it.id == accountId }
+        ?: return Result.failure(IllegalStateException("Account $accountId not found"))
+    val profile = acct.creditCardProfile
+        ?: snapshot.value.creditCardProfiles.find { it.accountId == accountId }
+        ?: return Result.failure(IllegalStateException("No credit card profile found for account $accountId"))
+    val updated = profile.copy(
+        strategy = profile.strategy.copy(subCelebrationDismissed = true)
+    )
+    return saveCreditCardProfile(accountId, updated, acct.name, acct.institution)
 }
 
 private suspend fun OrbitRepository.applyLocalCardProfile(

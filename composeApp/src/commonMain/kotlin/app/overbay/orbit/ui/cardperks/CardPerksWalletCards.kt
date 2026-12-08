@@ -189,12 +189,11 @@ private fun WalletCardTile(
         CardFormat.formatMonthYear(history?.openedDate)?.let { "Opened $it" }
     }
     val activeSub = remember(history) {
-        history?.subProgress?.takeIf { isActiveSubForTracker(it.status) }
+        history?.subProgress?.takeIf { isActiveSubForTracker(it) }
     }
-    val activeSubFallbackStatus = remember(history, activeSub) {
-        if (activeSub != null) null
+    val activeSubFallbackStatus = remember(history, activeSub, profile?.strategy?.subCelebrationDismissed) {
+        if (activeSub != null || profile?.strategy?.subCelebrationDismissed == true) null
         else when (history?.subStatus) {
-            CardSubHistoryStatus.SPEND_MET -> SubTrackerStatus.SPEND_MET
             CardSubHistoryStatus.IN_PROGRESS -> SubTrackerStatus.ON_TRACK
             else -> null
         }
