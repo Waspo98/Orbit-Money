@@ -165,7 +165,7 @@ fun CardPerksScreen(
         val liveCardDraft = actions.cardEditor?.currentDraft ?: uiState.cardEditorDraft
         val isInspectorActive = (uiState.selectedAccount?.type == AccountType.CREDIT) || liveCardDraft != null
         val isDetailOpen = isTwoPane && isInspectorActive
-        val useTwoColBento = isTwoPane && !isDetailOpen
+        val useTwoColBento = isTwoPane
         val gridRows = remember(visibleItems, useTwoColBento) {
             if (useTwoColBento) buildCardPerksGridRows(visibleItems) else emptyList()
         }

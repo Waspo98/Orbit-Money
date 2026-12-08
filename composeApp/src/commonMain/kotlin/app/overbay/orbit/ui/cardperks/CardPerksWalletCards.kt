@@ -1,23 +1,16 @@
 package app.overbay.orbit.ui.cardperks
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,8 +51,10 @@ import app.overbay.orbit.ui.accounts.cards.CardFormat
 import app.overbay.orbit.ui.accounts.cards.CardStatusPill
 import app.overbay.orbit.ui.accounts.cards.CardStatusTone
 import app.overbay.orbit.ui.accounts.cards.CardVisualPlate
+import app.overbay.orbit.ui.components.LocalOrbitSplitLayoutState
 import app.overbay.orbit.ui.components.OrbitActionChip
 import app.overbay.orbit.ui.components.OrbitBadge
+import app.overbay.orbit.ui.components.OrbitMorphingTwoColumnGrid
 import app.overbay.orbit.ui.components.OrbitSectionCard
 import app.overbay.orbit.ui.components.orbitTactilePress
 import app.overbay.orbit.util.LocalOrbitHaptics
@@ -103,60 +99,35 @@ internal fun CardWalletRoiBentoCard(
         },
         modifier = modifier
     ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .animateContentSize(animationSpec = OrbitSprings.IntSizeAccordionFast)
-        ) {
-            val useTwoColumnGrid = maxWidth >= 600.dp && creditAccounts.size > 1
-            if (useTwoColumnGrid) {
-                val rows = creditAccounts.chunked(2)
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    rows.forEach { pair ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            val tileModifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 132.dp)
-                            WalletCardTile(
-                                account = pair[0], cycle = cycleByAccount[pair[0].id],
-                                history = historyByAccount[pair[0].id], accountPerks = perksByAccount[pair[0].id].orEmpty(),
-                                uiState = uiState, actions = actions, isCompactTile = true, modifier = tileModifier
-                            )
-                            if (pair.size > 1) {
-                                WalletCardTile(
-                                    account = pair[1], cycle = cycleByAccount[pair[1].id],
-                                    history = historyByAccount[pair[1].id], accountPerks = perksByAccount[pair[1].id].orEmpty(),
-                                    uiState = uiState, actions = actions, isCompactTile = true, modifier = tileModifier
-                                )
-                            } else {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
-                        }
-                    }
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    creditAccounts.forEach { account ->
-                        WalletCardTile(
-                            account = account,
-                            cycle = cycleByAccount[account.id],
-                            history = historyByAccount[account.id],
-                            accountPerks = perksByAccount[account.id].orEmpty(),
-                            uiState = uiState,
-                            actions = actions,
-                            isCompactTile = false,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
+        val splitState = LocalOrbitSplitLayoutState.current
+        val minTwoColPx = with(LocalDensity.current) { 600.dp.roundToPx() }
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val canUseTwoCols = (
+                if (splitState.isInsideSplitLayout) splitState.restingMasterWidthPx >= minTwoColPx
+                else maxWidth >= 600.dp
+            ) && creditAccounts.size > 1
+
+            OrbitMorphingTwoColumnGrid(
+                items = creditAccounts,
+                itemKey = { it.id },
+                isTwoColumnWhenClosed = canUseTwoCols,
+                horizontalSpacing = 10.dp,
+                verticalSpacing = 10.dp
+            ) { account ->
+                WalletCardTile(
+                    account = account,
+                    cycle = cycleByAccount[account.id],
+                    history = historyByAccount[account.id],
+                    accountPerks = perksByAccount[account.id].orEmpty(),
+                    uiState = uiState,
+                    actions = actions,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WalletCardTile(
     account: Account,
@@ -165,7 +136,6 @@ private fun WalletCardTile(
     accountPerks: List<ActivePerkItem>,
     uiState: AccountsUiState,
     actions: CardPerksBentoActions,
-    isCompactTile: Boolean,
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalOrbitHaptics.current
@@ -183,9 +153,6 @@ private fun WalletCardTile(
         network
     ).joinToString(" \u00B7 ")
 
-    val openedSubtitle = remember(history?.openedDate) {
-        CardFormat.formatMonthYear(history?.openedDate)?.let { "Opened $it" }
-    }
     val activeSub = remember(history) {
         history?.subProgress?.takeIf { isActiveSubForTracker(it) }
     }
@@ -231,12 +198,10 @@ private fun WalletCardTile(
             }
     ) {
         Column(
-            modifier = Modifier
-                .then(if (isCompactTile) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
-                .padding(11.dp),
-            verticalArrangement = if (isCompactTile) Arrangement.SpaceBetween else Arrangement.spacedBy(8.dp)
+            modifier = Modifier.fillMaxWidth().padding(11.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 CardVisualPlate(
                     name = displayName,
                     issuer = institution,
@@ -244,11 +209,16 @@ private fun WalletCardTile(
                     artworkUrl = profile?.artworkUrl,
                     last4 = account.accountNumberLast4,
                     modifier = Modifier
-                        .width(if (isCompactTile) 82.dp else 94.dp)
+                        .width(92.dp)
                         .aspectRatio(1.586f)
                 )
                 Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 58.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -298,15 +268,6 @@ private fun WalletCardTile(
                             CardStatusPill(text = "${CardFormat.formatBps(utilBps)} util", tone = utilTone)
                         }
                     }
-                    if (!openedSubtitle.isNullOrBlank()) {
-                        Text(
-                            text = openedSubtitle,
-                            style = TabularNumStyle.copy(fontSize = 11.5.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                 }
             }
 
@@ -314,7 +275,14 @@ private fun WalletCardTile(
             val showFeeBadge = annualFee > 0L || !needsTemplate
             val hasBottomChips = hasActiveSubBadge || totalPerksCents > 0L || showFeeBadge || auNames.isNotEmpty() || needsTemplate || needsBillingDates
             if (hasBottomChips) {
-                val chipContent: @Composable () -> Unit = {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 24.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     if (activeSub != null) {
                         ActiveSubWalletBadge(progressRatio = activeSub.progressRatio, status = activeSub.status)
                     } else if (activeSubFallbackStatus != null) {
@@ -364,21 +332,6 @@ private fun WalletCardTile(
                             onClick = { haptics.tick(); actions.onOpenCardSetup(account.id, CardEditorTab.BILLING, false) }
                         )
                     }
-                }
-                if (isCompactTile) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp)
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) { chipContent() }
-                } else {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) { chipContent() }
                 }
             }
         }

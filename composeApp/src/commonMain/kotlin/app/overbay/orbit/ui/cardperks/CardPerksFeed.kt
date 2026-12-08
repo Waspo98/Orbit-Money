@@ -3,10 +3,7 @@ package app.overbay.orbit.ui.cardperks
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,6 +22,7 @@ import app.overbay.orbit.domain.SubProgressSummary
 import app.overbay.orbit.theme.OrbitSprings
 import app.overbay.orbit.ui.accounts.AccountsUiState
 import app.overbay.orbit.ui.components.EmptyStateCard
+import app.overbay.orbit.ui.components.OrbitMorphingTwoColumnGrid
 import app.overbay.orbit.ui.dashboard.dialogs.OrbitBentoCustomizeItem
 import app.overbay.orbit.ui.dashboard.dialogs.OrbitBentoCustomizeSheet
 
@@ -142,29 +140,23 @@ internal fun CardPerksMasterContent(
                                     modifier = rowAnimModifier
                                 )
                             } else {
-                                Row(
-                                    modifier = rowAnimModifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        CardPerksBentoItem(
-                                            cardType = row.leftCard,
-                                            uiState = uiState,
-                                            actions = actions.bento
-                                        )
-                                    }
-                                    if (row.rightCard != null) {
-                                        Box(modifier = Modifier.weight(1f)) {
-                                            CardPerksBentoItem(
-                                                cardType = row.rightCard,
-                                                uiState = uiState,
-                                                actions = actions.bento
-                                            )
-                                        }
-                                    } else {
-                                        Spacer(modifier = Modifier.weight(1f))
-                                    }
+                                val rowCards = remember(row.leftCard, row.rightCard) {
+                                    listOfNotNull(row.leftCard, row.rightCard)
+                                }
+                                OrbitMorphingTwoColumnGrid(
+                                    items = rowCards,
+                                    itemKey = { it.name },
+                                    isTwoColumnWhenClosed = true,
+                                    horizontalSpacing = 14.dp,
+                                    verticalSpacing = 14.dp,
+                                    expandSingleItemInTwoColumn = false,
+                                    modifier = rowAnimModifier
+                                ) { cardType ->
+                                    CardPerksBentoItem(
+                                        cardType = cardType,
+                                        uiState = uiState,
+                                        actions = actions.bento
+                                    )
                                 }
                             }
                         }

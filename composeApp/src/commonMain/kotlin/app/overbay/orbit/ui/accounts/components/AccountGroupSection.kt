@@ -53,6 +53,7 @@ import app.overbay.orbit.domain.CardCycleStatus
 import app.overbay.orbit.domain.MoneyUtils
 import app.overbay.orbit.theme.OrbitSprings
 import app.overbay.orbit.theme.OrbitTheme
+import app.overbay.orbit.ui.components.OrbitMorphingTwoColumnGrid
 import app.overbay.orbit.theme.TabularNumStyle
 import app.overbay.orbit.ui.accounts.AccountGroupDisplay
 import app.overbay.orbit.ui.accounts.AccountTypeCategory
@@ -303,41 +304,38 @@ fun AccountGroupSection(
                             }
                         }
                     }
-                } else if (wideSpan == 2 && group.accounts.size >= 2 && !isReorderMode) {
-                    val pairs = group.accounts.chunked(2)
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        pairs.forEach { pairAccounts ->
+                } else if (!isReorderMode) {
+                    OrbitMorphingTwoColumnGrid(
+                        items = group.accounts,
+                        itemKey = { it.id },
+                        isTwoColumnWhenClosed = wideSpan == 2 && group.accounts.size >= 2,
+                        horizontalSpacing = 0.dp,
+                        verticalSpacing = 0.dp
+                    ) { account ->
+                        Column(modifier = Modifier.fillMaxWidth()) {
                             HorizontalDivider(thickness = 1.dp, color = OrbitTheme.colors.cardBorder)
-                            Row(modifier = Modifier.fillMaxWidth()) {
-                                pairAccounts.forEach { account ->
-                                    AccountRowCard(
-                                        account = account,
-                                        groupCategory = group.category,
-                                        cycleStatus = cardCycles[account.id],
-                                        isInspected = selectedAccountId == account.id,
-                                        hasClosureAlert = account.id in closureCandidateIds,
-                                        onReviewClosure = { onReviewClosure(account) },
-                                        onInspect = { onInspectAccount(account) },
-                                        onSeeTransactions = { onSeeTransactions(account) },
-                                        onEdit = { onEditAccount(account) },
-                                        onPerks = if (account.type == AccountType.CREDIT) {
-                                            { onPerksClick(account) }
-                                        } else null,
-                                        onFindLogo = if (account.type != AccountType.CREDIT) {
-                                            { onFindLogo(account) }
-                                        } else null,
-                                        onReportLogoStatus = onReportLogoStatus,
-                                        onHistory = { onHistoryClick(account) },
-                                        onMerge = { onMergeClick(account) },
-                                        onToggleArchive = { onToggleArchive(account) },
-                                        onDelete = { onDeleteAccount(account) },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                if (pairAccounts.size == 1) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
-                            }
+                            AccountRowCard(
+                                account = account,
+                                groupCategory = group.category,
+                                cycleStatus = cardCycles[account.id],
+                                isInspected = selectedAccountId == account.id,
+                                hasClosureAlert = account.id in closureCandidateIds,
+                                onReviewClosure = { onReviewClosure(account) },
+                                onInspect = { onInspectAccount(account) },
+                                onSeeTransactions = { onSeeTransactions(account) },
+                                onEdit = { onEditAccount(account) },
+                                onPerks = if (account.type == AccountType.CREDIT) {
+                                    { onPerksClick(account) }
+                                } else null,
+                                onFindLogo = if (account.type != AccountType.CREDIT) {
+                                    { onFindLogo(account) }
+                                } else null,
+                                onReportLogoStatus = onReportLogoStatus,
+                                onHistory = { onHistoryClick(account) },
+                                onMerge = { onMergeClick(account) },
+                                onToggleArchive = { onToggleArchive(account) },
+                                onDelete = { onDeleteAccount(account) }
+                            )
                         }
                     }
                 } else {
