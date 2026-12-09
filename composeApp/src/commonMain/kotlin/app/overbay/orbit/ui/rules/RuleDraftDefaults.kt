@@ -1,6 +1,7 @@
 package app.overbay.orbit.ui.rules
 
 import app.overbay.orbit.data.model.Account
+import app.overbay.orbit.data.model.AccountType
 import app.overbay.orbit.data.model.Category
 import app.overbay.orbit.data.model.RuleAction
 import app.overbay.orbit.data.model.RuleActionType
@@ -288,18 +289,8 @@ object RuleDraftDefaults {
                 booleanValue = true
             )
             RuleActionType.LINK_LOAN_PAYMENT -> {
-                val loanAcct = accounts.firstOrNull {
-                    !it.isArchived && (it.loanProfile != null || it.type in setOf(
-                        app.overbay.orbit.data.model.AccountType.MORTGAGE,
-                        app.overbay.orbit.data.model.AccountType.LOAN
-                    ))
-                }
-                RuleAction(
-                    type = RuleActionType.LINK_LOAN_PAYMENT,
-                    value = loanAcct?.id?.toString().orEmpty(),
-                    targetAccountId = loanAcct?.id,
-                    paymentKind = "regular"
-                )
+                val loanAcct = accounts.firstOrNull { !it.isArchived && (it.loanProfile != null || it.type in setOf(AccountType.MORTGAGE, AccountType.LOAN)) }
+                RuleAction(RuleActionType.LINK_LOAN_PAYMENT, loanAcct?.id?.toString().orEmpty(), targetAccountId = loanAcct?.id, paymentKind = "regular")
             }
             else -> RuleAction(type = resolvedType, value = "")
         }
@@ -367,25 +358,14 @@ object RuleDraftDefaults {
         actions: List<RuleAction>,
         sourceTransaction: Transaction? = null
     ): String {
-        val renameValue = actions
-            .firstOrNull { canonicalActionType(it.type) == RuleActionType.RENAME }
-            ?.let { (it.textValue ?: it.value).trim() }
-            .orEmpty()
+        val renameValue = actions.firstOrNull { canonicalActionType(it.type) == RuleActionType.RENAME }
+            ?.let { (it.textValue ?: it.value).trim() }.orEmpty()
         if (renameValue.isNotEmpty()) return renameValue.take(80)
-
-        val originalMerchant = sourceTransaction
-            ?.let { it.originalMerchant.trim().ifEmpty { it.effectiveMerchant.trim() } }
-            .orEmpty()
+        val originalMerchant = sourceTransaction?.let { it.originalMerchant.trim().ifEmpty { it.effectiveMerchant.trim() } }.orEmpty()
         if (originalMerchant.isNotEmpty()) return originalMerchant.take(80)
-
-        val conditionMerchant = conditions
-            .firstOrNull { canonicalField(it.field) == RuleConditionField.MERCHANT }
-            ?.value
-            ?.trim()
-            .orEmpty()
-        if (conditionMerchant.isNotEmpty()) return conditionMerchant.take(80)
-
-        return ""
+        val conditionMerchant = conditions.firstOrNull { canonicalField(it.field) == RuleConditionField.MERCHANT }
+            ?.value?.trim().orEmpty()
+        return if (conditionMerchant.isNotEmpty()) conditionMerchant.take(80) else ""
     }
 
     fun resolveRuleName(

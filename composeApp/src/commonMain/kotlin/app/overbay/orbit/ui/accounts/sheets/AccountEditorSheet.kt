@@ -106,18 +106,10 @@ fun AccountEditorContent(
     var linkedPropertyId by remember(account) { mutableStateOf(account.linkedPropertyAccountId) }
     var mhaEligible by remember(account) { mutableStateOf(account.mhaDefaultEligible) }
     val billingState = remember(account) { AccountBillingFieldsState(account.creditCardProfile, account.id) }
-    val loanState = remember(account, rules) {
-        AccountLoanFieldsState(account.loanProfile, account.id, account.currentBalanceCents, rules)
-    }
-    val eligibleFundingAccounts = remember(fundingAccounts, account.id) {
-        fundingAccounts.filter { !it.isArchived && !it.isProperty && it.id != account.id }
-    }
-    val eligibleHousingUpcoming = remember(upcomingItems) {
-        upcomingItems.filter { it.direction.equals("expense", ignoreCase = true) }
-    }
-    val eligibleProperties = remember(availablePropertyAnchors, account.id) {
-        availablePropertyAnchors.filter { it.id != 0L && it.id != account.id }
-    }
+    val loanState = remember(account.id, account.loanProfile) { AccountLoanFieldsState(account.loanProfile, account.id, account.currentBalanceCents, rules) }
+    val eligibleFundingAccounts = remember(fundingAccounts, account.id) { fundingAccounts.filter { !it.isArchived && !it.isProperty && it.id != account.id } }
+    val eligibleHousingUpcoming = remember(upcomingItems) { upcomingItems.filter { it.direction.equals("expense", ignoreCase = true) } }
+    val eligibleProperties = remember(availablePropertyAnchors, account.id) { availablePropertyAnchors.filter { it.id != 0L && it.id != account.id } }
 
     val isInsideSheet = LocalOrbitSheetDismiss.current != null
 
@@ -342,10 +334,7 @@ fun AccountEditorContent(
         val isLoanKind = !selectedKind.isProperty && selectedType in setOf(AccountType.MORTGAGE, AccountType.LOAN)
         OrbitModalFooter(
             confirmText = if (account.id == 0L) "Add Account" else "Save Account",
-            confirmEnabled = name.isNotBlank() &&
-                (!selectedKind.isProperty || estimatedValueCents > 0L) &&
-                (selectedType != AccountType.CREDIT || billingState.isValid) &&
-                (!isLoanKind || loanState.isValid),
+            confirmEnabled = name.isNotBlank() && (!selectedKind.isProperty || estimatedValueCents > 0L) && (selectedType != AccountType.CREDIT || billingState.isValid) && (!isLoanKind || loanState.isValid),
             errorBannerText = when {
                 selectedType == AccountType.CREDIT -> billingState.firstErrorMessage
                 isLoanKind -> loanState.firstErrorMessage
@@ -353,21 +342,13 @@ fun AccountEditorContent(
             },
             onDismiss = onDismiss,
             onConfirm = {
-                val resolvedLinkId = if (selectedType in setOf(AccountType.MORTGAGE, AccountType.LOAN) && !selectedKind.isProperty) {
-                    linkedPropertyId
-                } else null
+                val resolvedLinkId = if (isLoanKind) linkedPropertyId else null
                 val estCents = if (resolvedLinkId == null && estimatedValueCents > 0L) estimatedValueCents else null
                 val updatedProfile = if (selectedType == AccountType.CREDIT) {
-                    billingState.toUpdatedProfile(
-                        existing = account.creditCardProfile,
-                        accountName = name,
-                        institution = institution
-                    )
+                    billingState.toUpdatedProfile(existing = account.creditCardProfile, accountName = name, institution = institution)
                 } else account.creditCardProfile
-                val nextLoanProfile = if (isLoanKind && loanState.enabled) {
-                    loanState.toLoanProfile(account.loanProfile, account.id)
-                } else null
-                val removeLoan = isLoanKind && !loanState.enabled && account.loanProfile != null
+                val nextLoanProfile = if (isLoanKind && loanState.enabled) loanState.toLoanProfile(account.loanProfile, account.id) else null
+                val removeLoan = (!isLoanKind || !loanState.enabled) && account.loanProfile != null
 
                 val updated = account.copy(
                     name = name.trim(),
@@ -384,15 +365,8 @@ fun AccountEditorContent(
                     loanProfile = nextLoanProfile
                 )
                 if (onSaveWithLoan != null) {
-                    onSaveWithLoan(
-                        updated,
-                        nextLoanProfile,
-                        if (isLoanKind && loanState.enabled) loanState.toAutoMatchConfig() else null,
-                        removeLoan
-                    )
-                } else {
-                    onSave(updated)
-                }
+                    onSaveWithLoan(updated, nextLoanProfile, if (isLoanKind && loanState.enabled) loanState.toAutoMatchConfig() else null, removeLoan)
+                } else onSave(updated)
             }
         )
     }

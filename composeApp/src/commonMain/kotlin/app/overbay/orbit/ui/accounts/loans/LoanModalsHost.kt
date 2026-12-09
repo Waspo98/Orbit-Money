@@ -40,6 +40,8 @@ fun LoanModalsHost(controller: LoanController) {
                 loanAccount = acct,
                 profile = profile,
                 allTransactions = transactions,
+                isSaving = state.isSaving,
+                errorMessage = state.errorMessage,
                 onLink = { txn, kind -> controller.linkTransaction(acct.id, txn, kind) },
                 onDismiss = controller::closeLinkTransaction
             )
@@ -54,6 +56,8 @@ fun LoanModalsHost(controller: LoanController) {
                 loanAccount = acct,
                 defaultExtraPrincipal = state.logManualDefaultExtra,
                 defaultAmountCents = profile.scheduledPaymentCents,
+                isSaving = state.isSaving,
+                errorMessage = state.errorMessage,
                 onSave = { date, total, kind, override, principal, interest, escrow, notes ->
                     controller.logManualPayment(
                         loanAccountId = acct.id,
@@ -77,6 +81,8 @@ fun LoanModalsHost(controller: LoanController) {
     if (editAcctId != null && editEntry != null) {
         EditLoanPaymentDialog(
             entry = editEntry,
+            isSaving = state.isSaving,
+            errorMessage = state.errorMessage,
             onSave = { kind, date, total, principal, interest, escrow, override, notes ->
                 controller.updatePaymentEntry(
                     loanAccountId = editAcctId,
@@ -105,6 +111,8 @@ fun LoanModalsHost(controller: LoanController) {
                 year = resetYear,
                 existingOverride = profile.annualResetOverrides[resetYear.toString()],
                 defaultAprBps = profile.aprBps,
+                isSaving = state.isSaving,
+                errorMessage = state.errorMessage,
                 onSave = { override -> controller.saveAnnualResetOverride(resetAcctId, resetYear, override) },
                 onDismiss = controller::closeAnnualResetOverride
             )

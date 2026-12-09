@@ -239,11 +239,27 @@ suspend fun OrbitRepository.deleteLoanProfile(accountId: Long): Result<Boolean> 
         }
     }
     val snap = snapshot.value
+    val removedProfile = snap.loanProfiles.firstOrNull { it.accountId == accountId }
+        ?: snap.accounts.firstOrNull { it.id == accountId }?.loanProfile
+    val managedRuleId = removedProfile?.managedRuleId
+    val nextRules = if (managedRuleId != null) {
+        snap.rules.map { rule ->
+            if (rule.id != managedRuleId) rule
+            else {
+                val otherActions = rule.actions.filterNot {
+                    it.type == RuleActionType.LINK_LOAN_PAYMENT &&
+                        (it.targetAccountId ?: it.value.toLongOrNull()) == accountId
+                }
+                if (otherActions.isEmpty()) rule.copy(enabled = false) else rule.copy(actions = otherActions)
+            }
+        }
+    } else snap.rules
     commitSnapshot(
         snap.copy(
             accounts = snap.accounts.map { if (it.id == accountId) it.copy(loanProfile = null) else it },
             loanProfiles = snap.loanProfiles.filterNot { it.accountId == accountId },
-            loanPaymentEntries = snap.loanPaymentEntries.filterNot { it.loanAccountId == accountId }
+            loanPaymentEntries = snap.loanPaymentEntries.filterNot { it.loanAccountId == accountId },
+            rules = nextRules
         )
     )
     return Result.success(true)
@@ -304,7 +320,9 @@ suspend fun OrbitRepository.createOrLinkLoanPayment(
     val nextEntries = snap.loanPaymentEntries.filterNot { it.id == entryId } + entry
     val reconciled = LoanEngine.reconcileSnapshot(snap.copy(loanPaymentEntries = nextEntries), LocalDateUtils.todayIsoDate())
     commitSnapshot(reconciled)
-    return Result.success(reconciled.loanProfiles.first { it.accountId == loanAccountId })
+    return reconciled.loanProfiles.firstOrNull { it.accountId == loanAccountId }
+        ?.let { Result.success(it) }
+        ?: Result.failure(IllegalStateException("Loan profile not found"))
 }
 
 suspend fun OrbitRepository.updateLoanPaymentEntry(
@@ -341,6 +359,7 @@ suspend fun OrbitRepository.updateLoanPaymentEntry(
             e.copy(
                 status = LoanEntryStatus.APPLIED,
                 paymentKind = paymentKind,
+                matchSource = if (e.sourceTransactionId != null) "user_edited" else "user",
                 paymentDate = paymentDate,
                 totalPaidCents = totalPaidCents,
                 principalCents = principalCents,
@@ -353,7 +372,9 @@ suspend fun OrbitRepository.updateLoanPaymentEntry(
     }
     val reconciled = LoanEngine.reconcileSnapshot(snap.copy(loanPaymentEntries = nextEntries), LocalDateUtils.todayIsoDate())
     commitSnapshot(reconciled)
-    return Result.success(reconciled.loanProfiles.first { it.accountId == loanAccountId })
+    return reconciled.loanProfiles.firstOrNull { it.accountId == loanAccountId }
+        ?.let { Result.success(it) }
+        ?: Result.failure(IllegalStateException("Loan profile not found"))
 }
 
 suspend fun OrbitRepository.deleteOrUnlinkLoanPayment(
@@ -370,7 +391,8 @@ suspend fun OrbitRepository.deleteOrUnlinkLoanPayment(
     val target = snap.loanPaymentEntries.firstOrNull { it.id == entryId && it.loanAccountId == loanAccountId }
         ?: return Result.failure(IllegalArgumentException("Loan payment entry not found"))
 
-    val nextEntries = if (target.sourceTransactionId != null && target.isRuleMatched) {
+    // Always tombstone transaction-backed entries so active loan rules never re-link them
+    val nextEntries = if (target.sourceTransactionId != null) {
         snap.loanPaymentEntries.map { e ->
             if (e.id == entryId) {
                 e.copy(
@@ -388,7 +410,9 @@ suspend fun OrbitRepository.deleteOrUnlinkLoanPayment(
     }
     val reconciled = LoanEngine.reconcileSnapshot(snap.copy(loanPaymentEntries = nextEntries), LocalDateUtils.todayIsoDate())
     commitSnapshot(reconciled)
-    return Result.success(reconciled.loanProfiles.first { it.accountId == loanAccountId })
+    return reconciled.loanProfiles.firstOrNull { it.accountId == loanAccountId }
+        ?.let { Result.success(it) }
+        ?: Result.failure(IllegalStateException("Loan profile not found"))
 }
 
 internal fun OrbitRepository.reconcileLocalLoansIfNeeded(

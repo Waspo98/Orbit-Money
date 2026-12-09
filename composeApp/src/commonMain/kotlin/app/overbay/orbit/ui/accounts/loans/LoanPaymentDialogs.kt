@@ -9,12 +9,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,13 +20,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.overbay.orbit.data.model.Account
-import app.overbay.orbit.data.model.LoanAnnualResetOverride
 import app.overbay.orbit.data.model.LoanEntryStatus
-import app.overbay.orbit.data.model.LoanPaymentEntry
 import app.overbay.orbit.data.model.LoanPaymentKind
 import app.overbay.orbit.data.model.LoanProfile
 import app.overbay.orbit.data.model.Transaction
@@ -38,7 +32,6 @@ import app.overbay.orbit.domain.LocalDateUtils
 import app.overbay.orbit.domain.MoneyUtils
 import app.overbay.orbit.theme.OrbitTheme
 import app.overbay.orbit.theme.TabularNumStyle
-import app.overbay.orbit.ui.accounts.cards.CardEditorDraft
 import app.overbay.orbit.ui.components.CurrencyTextField
 import app.overbay.orbit.ui.components.DateFieldButton
 import app.overbay.orbit.ui.components.OrbitAccordionVisibility
@@ -53,6 +46,8 @@ fun LinkLoanTransactionDialog(
     loanAccount: Account,
     profile: LoanProfile,
     allTransactions: List<Transaction>,
+    isSaving: Boolean = false,
+    errorMessage: String? = null,
     onLink: (Transaction, LoanPaymentKind) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -89,7 +84,9 @@ fun LinkLoanTransactionDialog(
         onDismissRequest = onDismiss,
         title = "Link Transaction to ${loanAccount.name}",
         confirmText = "Link Payment",
-        confirmEnabled = selectedTxn != null,
+        confirmEnabled = selectedTxn != null && !isSaving,
+        isSaving = isSaving,
+        errorBannerText = errorMessage,
         onConfirm = { selectedTxn?.let { onLink(it, paymentKind) } },
         bodySpacing = 12.dp
     ) {
@@ -168,6 +165,8 @@ fun LogManualLoanPaymentDialog(
     loanAccount: Account,
     defaultExtraPrincipal: Boolean,
     defaultAmountCents: Cents,
+    isSaving: Boolean = false,
+    errorMessage: String? = null,
     onSave: (
         paymentDate: String,
         totalPaidCents: Cents,
@@ -197,7 +196,9 @@ fun LogManualLoanPaymentDialog(
         onDismissRequest = onDismiss,
         title = if (paymentKind == LoanPaymentKind.EXTRA_PRINCIPAL) "Log Extra Principal" else "Log Loan Payment",
         confirmText = "Save Payment",
-        confirmEnabled = totalPaidCents > 0L,
+        confirmEnabled = totalPaidCents > 0L && !isSaving,
+        isSaving = isSaving,
+        errorBannerText = errorMessage,
         onConfirm = {
             onSave(
                 LocalDateUtils.formatIsoDate(date),

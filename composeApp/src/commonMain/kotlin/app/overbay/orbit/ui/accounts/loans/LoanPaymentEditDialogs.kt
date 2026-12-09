@@ -36,6 +36,8 @@ import kotlin.math.abs
 @Composable
 fun EditLoanPaymentDialog(
     entry: LoanPaymentEntry,
+    isSaving: Boolean = false,
+    errorMessage: String? = null,
     onSave: (
         paymentKind: LoanPaymentKind,
         paymentDate: String,
@@ -62,7 +64,9 @@ fun EditLoanPaymentDialog(
         onDismissRequest = onDismiss,
         title = "Edit Loan Payment",
         confirmText = "Save Changes",
-        confirmEnabled = totalPaidCents > 0L,
+        confirmEnabled = totalPaidCents > 0L && !isSaving,
+        isSaving = isSaving,
+        errorBannerText = errorMessage,
         onConfirm = {
             onSave(
                 paymentKind,
@@ -140,6 +144,7 @@ fun EditLoanPaymentDialog(
         )
         TextButton(
             onClick = onUnlinkOrDelete,
+            enabled = !isSaving,
             colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
         ) {
             Text(if (entry.sourceTransactionId != null) "Unlink Transaction From Loan" else "Delete Manual Payment")
@@ -152,6 +157,8 @@ fun EditAnnualResetOverrideDialog(
     year: Int,
     existingOverride: LoanAnnualResetOverride?,
     defaultAprBps: Int,
+    isSaving: Boolean = false,
+    errorMessage: String? = null,
     onSave: (LoanAnnualResetOverride?) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -162,14 +169,19 @@ fun EditAnnualResetOverrideDialog(
         mutableStateOf(existingOverride?.resetBalanceCents ?: 0L)
     }
     var aprText by remember(year, existingOverride) {
-        mutableStateOf(CardEditorDraft.formatBpsForInput(existingOverride?.aprBps ?: defaultAprBps))
+        mutableStateOf(existingOverride?.aprBps?.let { CardEditorDraft.formatBpsForInput(it) }.orEmpty())
     }
     var notes by remember(year, existingOverride) { mutableStateOf(existingOverride?.notes.orEmpty()) }
+    val aprError = aprText.isNotBlank() && CardEditorDraft.parseBps(aprText) == null
+    val resolvedError = if (aprError) "APR must be between 0% and 100%" else errorMessage
 
     OrbitModalSheet(
         onDismissRequest = onDismiss,
         title = "$year Annual Rate Lock",
         confirmText = "Save Override",
+        confirmEnabled = !aprError && !isSaving,
+        isSaving = isSaving,
+        errorBannerText = resolvedError,
         onConfirm = {
             val parsedApr = aprText.takeIf { it.isNotBlank() }?.let { CardEditorDraft.parseBps(it) }
             onSave(
@@ -204,6 +216,8 @@ fun EditAnnualResetOverrideDialog(
             value = aprText,
             onValueChange = { aprText = it },
             label = { Text("Override APR % (Optional)") },
+            placeholder = { Text("Default (${CardEditorDraft.formatBpsForInput(defaultAprBps)}%)") },
+            isError = aprError,
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             modifier = Modifier.fillMaxWidth()
@@ -218,6 +232,7 @@ fun EditAnnualResetOverrideDialog(
         if (existingOverride != null) {
             TextButton(
                 onClick = { onSave(null) },
+                enabled = !isSaving,
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
             ) {
                 Text("Reset $year Back to Automatic")

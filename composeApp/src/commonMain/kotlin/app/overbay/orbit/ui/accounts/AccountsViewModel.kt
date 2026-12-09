@@ -344,12 +344,7 @@ class AccountsViewModel(
         viewModelScope.launch {
             val saved = repository.saveAccount(account)
             if (account.type == AccountType.CREDIT && account.creditCardProfile != null && saved.id != 0L) {
-                repository.saveCreditCardProfile(
-                    accountId = saved.id,
-                    profile = account.creditCardProfile.copy(accountId = saved.id),
-                    accountName = account.name,
-                    accountInstitution = account.institution
-                )
+                repository.saveCreditCardProfile(saved.id, account.creditCardProfile.copy(accountId = saved.id), account.name, account.institution)
             }
             loans.syncSavedAccountLoan(saved.id, account.type, account.isProperty, loanProfile, loanAutoMatch, removeLoanProfile)
             closeEditorSheet()
@@ -548,37 +543,17 @@ class AccountsViewModel(
         _showEditorSheet.value = false
         cardEditor.clearDraft()
         if (account.type == AccountType.CREDIT) {
-            _historyAccount.value = account
-            _showHistorySheet.value = true
+            _historyAccount.value = account; _showHistorySheet.value = true
         } else {
-            _activeDetailTab.value = if (account.isProperty) {
-                AccountDetailTab.TRANSACTIONS
-            } else {
-                AccountDetailTab.BALANCE_HISTORY
-            }
-            _showHistorySheet.value = false
-            _historyAccount.value = null
+            _activeDetailTab.value = if (account.isProperty) AccountDetailTab.TRANSACTIONS else AccountDetailTab.BALANCE_HISTORY
+            _showHistorySheet.value = false; _historyAccount.value = null
         }
     }
 
-    fun toggleShowAllBalanceSnapshots() {
-        _showAllBalanceSnapshots.value = !_showAllBalanceSnapshots.value
-    }
-
-    fun closeBalanceHistory() {
-        _showHistorySheet.value = false
-        _historyAccount.value = null
-    }
-
-    fun openAddBalanceRecord(account: Account) {
-        _addRecordAccount.value = account
-        _showAddRecordDialog.value = true
-    }
-
-    fun closeAddBalanceRecord() {
-        _showAddRecordDialog.value = false
-        _addRecordAccount.value = null
-    }
+    fun toggleShowAllBalanceSnapshots() { _showAllBalanceSnapshots.value = !_showAllBalanceSnapshots.value }
+    fun closeBalanceHistory() { _showHistorySheet.value = false; _historyAccount.value = null }
+    fun openAddBalanceRecord(account: Account) { _addRecordAccount.value = account; _showAddRecordDialog.value = true }
+    fun closeAddBalanceRecord() { _showAddRecordDialog.value = false; _addRecordAccount.value = null }
 
     fun addBalanceRecord(accountId: Long, date: String, balanceCents: Cents) {
         viewModelScope.launch {

@@ -24,6 +24,7 @@ import {
   revertEditsForRule,
   previewRuleImpact
 } from '../services/ruleMatcher.js';
+import { VALID_PAYMENT_KINDS } from '../services/loanEngine.js';
 import { reconcileLoanPaymentsForHousehold } from '../services/loanProfileService.js';
 import {
   sendBadRequest,
@@ -62,6 +63,14 @@ function validateActions(householdId, actions) {
       const loanAccountId = parseCategoryActionValue(action.value);
       if (loanAccountId === null) {
         return 'Link to Loan actions must choose a valid loan or mortgage account.';
+      }
+      if (
+        action.payment_kind !== undefined &&
+        action.payment_kind !== null &&
+        action.payment_kind !== '' &&
+        !VALID_PAYMENT_KINDS.includes(action.payment_kind)
+      ) {
+        return `Link to Loan payment_kind must be one of: ${VALID_PAYMENT_KINDS.join(', ')}.`;
       }
       loanAccountIds.push(loanAccountId);
     }

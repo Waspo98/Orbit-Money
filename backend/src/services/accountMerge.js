@@ -1,3 +1,5 @@
+import { mergeLoanProfilesForAccountMerge } from './loanRuleSync.js';
+
 function cents(value) {
   return Number.isFinite(Number(value)) ? Number(value) : 0;
 }
@@ -478,6 +480,10 @@ export function mergeAccounts(db, { householdId, sourceId, targetId }) {
     );
     Object.assign(summary, mergeRetirementLinks(db, { householdId, sourceId, targetId }));
     Object.assign(summary, mergeCreditCardProfiles(db, { householdId, sourceId, targetId }));
+    Object.assign(
+      summary,
+      mergeLoanProfilesForAccountMerge(db, { householdId, sourceId, targetId, targetAccount: target })
+    );
 
     db.prepare('DELETE FROM accounts WHERE id = ? AND household_id = ?').run(sourceId, householdId);
 

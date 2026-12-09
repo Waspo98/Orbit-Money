@@ -241,12 +241,25 @@ fun LoanScheduleAndWhatIfSheet(
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold
                                     )
-                                    if (profile.interestMode == LoanInterestMode.ANNUAL_RESET && yr.lockedMonthlyInterestCents != null) {
-                                        Text(
-                                            text = "Locked ${MoneyUtils.formatCents(yr.lockedMonthlyInterestCents)}/mo interest",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
+                                    if (profile.interestMode == LoanInterestMode.ANNUAL_RESET) {
+                                        val locksInYear = remember(schedule.months, yr.year) {
+                                            schedule.months
+                                                .filter { it.paymentDate.startsWith("${yr.year}-") }
+                                                .mapNotNull { it.lockedMonthlyInterestCents }
+                                                .distinct()
+                                        }
+                                        val lockLabel = when {
+                                            locksInYear.size > 1 -> "Locked ${MoneyUtils.formatCents(locksInYear.first())} → ${MoneyUtils.formatCents(locksInYear.last())}/mo interest"
+                                            locksInYear.size == 1 -> "Locked ${MoneyUtils.formatCents(locksInYear.first())}/mo interest"
+                                            else -> null
+                                        }
+                                        if (lockLabel != null) {
+                                            Text(
+                                                text = lockLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
                                     }
                                 }
                                 Column(horizontalAlignment = Alignment.End) {

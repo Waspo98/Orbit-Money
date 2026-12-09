@@ -197,5 +197,25 @@ class LoanEngineTest {
         val afterSecondReconcile = LoanEngine.reconcileSnapshot(withUnlink, todayIso = "2027-03-06")
         assertEquals(-25_445_000L, afterSecondReconcile.accounts.first { it.id == 2L }.currentBalanceCents)
         assertEquals(1, afterSecondReconcile.loanPaymentEntries.count { it.isApplied })
+
+        // Explicit user_edited entry keeps paymentKind without requiring isUserOverride = true
+        val editedSnap = afterSecondReconcile.copy(
+            loanPaymentEntries = afterSecondReconcile.loanPaymentEntries.map { e ->
+                if (e.sourceTransactionId == 100L) {
+                    e.copy(matchSource = "user_edited", paymentKind = LoanPaymentKind.EXTRA_PRINCIPAL, isUserOverride = false)
+                } else e
+            }
+        )
+        val afterEditReconcile = LoanEngine.reconcileSnapshot(editedSnap, todayIso = "2027-03-06")
+        val editedEntry = afterEditReconcile.loanPaymentEntries.first { it.sourceTransactionId == 100L }
+        assertEquals(LoanPaymentKind.EXTRA_PRINCIPAL, editedEntry.paymentKind)
+        assertEquals(0L, editedEntry.interestCents)
+        assertEquals(140_000L, editedEntry.principalCents)
+
+        // findPendingMatchesForLoan excludes already-linked pending transactions
+        val profileWithPendingLinked = profile.copy(
+            entries = listOf(LoanPaymentEntry(id = 99L, loanAccountId = 2L, sourceTransactionId = 102L, paymentDate = "2027-03-05", totalPaidCents = 140_000L))
+        )
+        assertTrue(LoanEngine.findPendingMatchesForLoan(profileWithPendingLinked, reconciled.transactions, reconciled.rules).isEmpty())
     }
 }

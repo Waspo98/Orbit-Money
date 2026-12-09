@@ -164,3 +164,25 @@ test('buildAmortizationSchedule and computeWhatIfComparison calculate payoff acc
   assert.ok(whatIf.monthsSaved > 50, `Expected >50 months saved, got ${whatIf.monthsSaved}`);
   assert.ok(whatIf.interestSavedCents > 2_000_000, 'Expected >$20,000 interest saved');
 });
+
+test('buildAmortizationSchedule ignores unlinked tombstones when determining paidThisMonth', () => {
+  const profile = {
+    interestMode: 'standard_monthly',
+    openingBalanceCents: 1_000_000,
+    startDate: '2027-01-01',
+    aprBps: 600,
+    scheduledPaymentCents: 100_000,
+    paymentDayOfMonth: 15,
+    escrowPortionCents: 0
+  };
+  const entriesWithTrailingUnlinked = [
+    { id: 1, status: 'applied', paymentKind: 'regular', paymentDate: '2027-01-15', totalPaidCents: 100_000, principalCents: 95_000, interestCents: 5_000, balanceAfterCents: 905_000 },
+    { id: 2, status: 'unlinked', paymentKind: 'regular', paymentDate: '2027-02-05', totalPaidCents: 100_000 }
+  ];
+  const schedule = buildAmortizationSchedule(profile, 905_000, entriesWithTrailingUnlinked, {
+    asOfDate: '2027-02-10',
+    maxMonths: 2
+  });
+  // Because the Feb 5 entry is unlinked and preferredDay (15) >= asOfDay (10), first projected payment is Feb 15
+  assert.equal(schedule.months[0].paymentDate, '2027-02-15');
+});

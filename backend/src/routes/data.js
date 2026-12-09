@@ -83,9 +83,22 @@ function buildFinancialExport(householdId) {
     loanProfiles: rowsForTable('loan_profiles', householdId).map((row) =>
       withDollars(row, ['opening_balance', 'scheduled_payment', 'escrow_portion'])
     ),
-    loanPaymentEntries: rowsForTable('loan_payment_entries', householdId).map((row) =>
-      withDollars(row, ['total_paid', 'principal_cents', 'interest_cents', 'escrow_cents', 'balance_after_cents'])
-    ),
+    loanPaymentEntries: rowsForTable('loan_payment_entries', householdId).map((row) => {
+      const {
+        principal_cents,
+        interest_cents,
+        escrow_cents,
+        balance_after_cents,
+        ...rest
+      } = row;
+      return {
+        ...withDollars(rest, ['total_paid']),
+        principal: centsToDollars(principal_cents ?? 0),
+        interest: centsToDollars(interest_cents ?? 0),
+        escrow: centsToDollars(escrow_cents ?? 0),
+        balance_after: centsToDollars(balance_after_cents ?? 0)
+      };
+    }),
     categories: rowsForTable('categories', householdId),
     transactions: rowsForTable('transactions', householdId).map((row) =>
       withDollars(row, ['amount'])

@@ -18,7 +18,6 @@ export const VALID_INTEREST_MODES = [
 ];
 
 export const VALID_PAYMENT_KINDS = ['regular', 'extra_principal'];
-export const VALID_ENTRY_STATUSES = ['applied', 'unlinked'];
 
 const MAX_PROJECTION_MONTHS = 600; // 50-year ceiling prevents infinite loops if payment <= interest
 
@@ -284,13 +283,15 @@ export function buildAmortizationSchedule(
     };
   }
 
+  const onlyApplied = appliedEntries.filter((e) => (e.status || 'applied') === 'applied');
+
   // Establish initial period lock for annual_reset using existing current-year lock if payments already happened
   const currentYear = resetPeriodYearForDate(asOfDate, resetMonth);
   let activePeriodYear = null;
   let activeLock = null;
   if (mode === 'annual_reset') {
-    const existingInCurrentPeriod = appliedEntries.find(
-      (e) => (e.status || 'applied') === 'applied' && resetPeriodYearForDate(e.paymentDate, resetMonth) === currentYear
+    const existingInCurrentPeriod = onlyApplied.find(
+      (e) => resetPeriodYearForDate(e.paymentDate, resetMonth) === currentYear
     );
     if (existingInCurrentPeriod) {
       // Infer lock from the first payment's starting balance in this reset year
@@ -309,7 +310,7 @@ export function buildAmortizationSchedule(
     (parseDateParts(profile.startDate)?.day ?? parseDateParts(asOfDate)?.day ?? 1);
 
   const lastPaymentDate =
-    appliedEntries.length > 0 ? appliedEntries[appliedEntries.length - 1].paymentDate : null;
+    onlyApplied.length > 0 ? onlyApplied[onlyApplied.length - 1].paymentDate : null;
   let prevDate = lastPaymentDate || profile.startDate || asOfDate;
 
   // Determine first future payment date: next month after asOfDate (or this month if preferredDay > today's day and no payment this month)

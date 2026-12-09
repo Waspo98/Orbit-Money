@@ -31,10 +31,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.overbay.orbit.data.model.Account
 import app.overbay.orbit.data.model.LoanInterestMode
 import app.overbay.orbit.data.model.LoanPaymentEntry
 import app.overbay.orbit.data.model.LoanProfile
+import app.overbay.orbit.data.model.RecurrenceFrequency
 import app.overbay.orbit.data.model.Transaction
 import app.overbay.orbit.data.model.TransactionRule
 import app.overbay.orbit.data.model.UpcomingItem
@@ -45,12 +45,31 @@ import app.overbay.orbit.theme.OrbitTheme
 import app.overbay.orbit.theme.TabularNumStyle
 import app.overbay.orbit.ui.components.OrbitActionChip
 import app.overbay.orbit.ui.components.OrbitSectionCard
+import kotlin.math.abs
 import kotlin.math.roundToInt
+
+private fun upcomingMonthlyEquivalentCents(item: UpcomingItem): Long {
+    val amt = abs(item.amountCents)
+    val interval = item.frequencyInterval.coerceAtLeast(1)
+    return when (item.frequencyType) {
+        RecurrenceFrequency.WEEKLY -> (amt * 52L + 6L * interval) / (12L * interval)
+        RecurrenceFrequency.BIWEEKLY -> (amt * 26L + 6L * interval) / (12L * interval)
+        RecurrenceFrequency.SEMIMONTHLY -> amt * 2L
+        RecurrenceFrequency.MONTHLY -> (amt + interval / 2) / interval
+        RecurrenceFrequency.BIMONTHLY -> (amt + 1L) / 2L
+        RecurrenceFrequency.QUARTERLY -> (amt + 1L) / 3L
+        RecurrenceFrequency.YEARLY -> (amt + 6L) / 12L
+        RecurrenceFrequency.CUSTOM -> when (item.frequencyUnit.lowercase()) {
+            "days" -> (amt * 365L + (12L * interval) / 2L) / (12L * interval)
+            "weeks" -> (amt * 52L + (12L * interval) / 2L) / (12L * interval)
+            else -> (amt + interval / 2) / interval
+        }
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LoanDetailSection(
-    account: Account,
     profile: LoanProfile,
     allTransactions: List<Transaction>,
     rules: List<TransactionRule>,
@@ -80,7 +99,7 @@ fun LoanDetailSection(
         else upcomingItems.filter { it.id in profile.linkedHousingUpcomingIds }
     }
     val relatedHousingMonthlyCents = remember(linkedHousingItems) {
-        linkedHousingItems.sumOf { it.amountCents }
+        linkedHousingItems.sumOf(::upcomingMonthlyEquivalentCents)
     }
 
     val aprLabel = remember(profile.aprBps) {

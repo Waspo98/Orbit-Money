@@ -31,7 +31,7 @@ import {
   upsertCreditCardProfile
 } from '../services/creditCardProfileService.js';
 import { attachInstitutionLogo, attachInstitutionLogos } from '../services/institutionLogos.js';
-import { attachLoanProfiles } from '../services/loanProfileService.js';
+import { attachLoanProfiles, deleteLoanProfile } from '../services/loanProfileService.js';
 
 const router = express.Router();
 
@@ -73,11 +73,7 @@ router.get('/', requireAuth, (req, res) => {
       .all(householdId, householdId)
       .map((row) => moneyFieldsToDollars(row, ACCOUNT_MONEY_FIELDS));
 
-    const withProfiles = attachLoanProfiles(
-      db,
-      householdId,
-      attachCreditCardProfiles(db, householdId, items)
-    );
+    const withProfiles = attachLoanProfiles(db, householdId, attachCreditCardProfiles(db, householdId, items));
     sendOk(res, { items: attachInstitutionLogos(db, withProfiles) });
   } catch (err) {
     console.error('List accounts failed:', err);
@@ -318,6 +314,9 @@ router.put('/:id', requireAuth, (req, res) => {
   try {
     db.prepare(`UPDATE accounts SET ${sets.join(', ')} WHERE id = ? AND household_id = ?`).run(...values);
     const updated = db.prepare('SELECT * FROM accounts WHERE id = ? AND household_id = ?').get(id, householdId);
+    if (!['loan', 'mortgage'].includes(updated.type) || updated.is_property) {
+      deleteLoanProfile(db, { householdId, accountId: id });
+    }
     if (body.current_balance !== undefined && updated.current_balance !== existing.current_balance && !updated.is_property) {
       upsertAutoAccountBalance(db, {
         householdId,

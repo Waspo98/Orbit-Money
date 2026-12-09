@@ -277,6 +277,7 @@ class OrbitRepository(
             val syncedId = if (pushed.id > 0L) pushed.id else localId
             commitSnapshot(_snapshot.value.copy(transactions = _transactions.value.map { if (it.id == localId) it.copy(id = syncedId, merchantLogo = pushed.merchantLogo) else it }))
         }
+        refreshLoansFromServerIfNeeded()
     }
 
     /** User edit: Strictly preserves original_* fields and writes to edited_* fields with editSource = USER. */
@@ -302,6 +303,7 @@ class OrbitRepository(
         if (pushed != null && pushed.merchantLogo != updated.merchantLogo) {
             commitSnapshot(_snapshot.value.copy(transactions = _transactions.value.map { if (it.id == id) it.copy(merchantLogo = pushed.merchantLogo) else it }))
         }
+        refreshLoansFromServerIfNeeded()
     }
 
     /** Resets user edits: Clears all edited_* fields and resets editSource to NONE. */
@@ -322,13 +324,13 @@ class OrbitRepository(
         if (_storageMode.value == StorageMode.SELF_HOSTED && pushed != null && pushed.merchantLogo != reset.merchantLogo) {
             commitSnapshot(_snapshot.value.copy(transactions = _transactions.value.map { if (it.id == id) it.copy(merchantLogo = pushed.merchantLogo) else it }))
         }
+        refreshLoansFromServerIfNeeded()
     }
-
     suspend fun deleteTransaction(id: Long) {
         val current = _transactions.value
-        val updatedList = current.filterNot { it.id == id }
-        commitTransactionsWithManualBalanceSync(current, updatedList)
+        commitTransactionsWithManualBalanceSync(current, current.filterNot { it.id == id })
         activeEngine.deleteTransaction(id)
+        refreshLoansFromServerIfNeeded()
     }
 
     suspend fun batchEditCategory(ids: Set<Long>, categoryId: Long) {
@@ -354,12 +356,13 @@ class OrbitRepository(
         val updatedList = current.map { if (it.id in ids) it.copy(editedIsIgnored = ignored, editedIsIgnoredSource = "user", editSource = EditSource.USER) else it }
         commitTransactionsWithManualBalanceSync(current, updatedList)
         updatedList.filter { it.id in ids }.forEach { activeEngine.pushTransaction(it) }
+        refreshLoansFromServerIfNeeded()
     }
-
     suspend fun batchDeleteTransactions(ids: Set<Long>) {
         val current = _transactions.value
         commitTransactionsWithManualBalanceSync(current, current.filterNot { it.id in ids })
         ids.forEach { activeEngine.deleteTransaction(it) }
+        refreshLoansFromServerIfNeeded()
     }
 
     suspend fun splitTransaction(parentTransactionId: Long, splits: List<Pair<Cents, Long?>>) {
@@ -497,7 +500,8 @@ class OrbitRepository(
     }
     suspend fun saveRule(rule: TransactionRule) {
         val current = _rules.value
-        val exists = current.any { it.id == rule.id && rule.id != 0L }
+        val previousRule = current.firstOrNull { it.id == rule.id && rule.id != 0L }
+        val exists = previousRule != null
         val localId = if (exists) rule.id else if (rule.id == 0L) (current.maxOfOrNull { it.id } ?: 0L) + 1L else rule.id
         val saved = if (exists) rule else rule.copy(id = localId)
         val updatedRules = if (exists) current.map { if (it.id == rule.id) saved else it } else current + saved
@@ -511,7 +515,7 @@ class OrbitRepository(
                 transactions = RuleMatcherEngine.remapRuleSourceTag(_transactions.value, localId, pushed.id)
             )))
         }
-        refreshLoansFromServerIfNeeded(rule.actions)
+        refreshLoansFromServerIfNeeded(rule.actions + previousRule?.actions.orEmpty())
     }
     suspend fun deleteRule(id: Long) {
         val remaining = _rules.value.filterNot { it.id == id }

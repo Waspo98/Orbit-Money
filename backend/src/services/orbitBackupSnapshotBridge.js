@@ -231,7 +231,7 @@ export function convertWorkspaceSnapshotToOrbitBackup(snap) {
           return {
             type,
             value: act.targetAccountId ?? act.value ?? '',
-            payment_kind: act.paymentKind || 'regular'
+            payment_kind: String(act.paymentKind || 'regular').toLowerCase()
           };
         }
         return {

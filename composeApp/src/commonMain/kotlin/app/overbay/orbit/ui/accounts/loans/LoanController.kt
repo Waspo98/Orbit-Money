@@ -120,17 +120,6 @@ class LoanController(
         }
     }
 
-    fun deleteLoanProfile(accountId: Long) {
-        scope.launch {
-            _state.update { it.copy(isSaving = true, errorMessage = null) }
-            repository.deleteLoanProfile(accountId)
-                .onSuccess { _state.update { it.copy(isSaving = false) } }
-                .onFailure { err ->
-                    _state.update { it.copy(isSaving = false, errorMessage = err.message ?: "Failed to remove loan profile") }
-                }
-        }
-    }
-
     fun linkTransaction(
         loanAccountId: Long,
         transaction: Transaction,
@@ -258,11 +247,19 @@ class LoanController(
         loanAutoMatch: LoanAutoMatchConfig?,
         removeLoanProfile: Boolean
     ) {
-        if (savedAccountId == 0L || isProperty) return
-        if (accountType !in setOf(app.overbay.orbit.data.model.AccountType.LOAN, app.overbay.orbit.data.model.AccountType.MORTGAGE)) return
-        if (removeLoanProfile) {
-            repository.deleteLoanProfile(savedAccountId)
-        } else if (loanProfile != null) {
+        if (savedAccountId == 0L) return
+        val isEligibleLoan = !isProperty && accountType in setOf(
+            app.overbay.orbit.data.model.AccountType.LOAN,
+            app.overbay.orbit.data.model.AccountType.MORTGAGE
+        )
+        if (removeLoanProfile || !isEligibleLoan) {
+            val hasExisting = repository.accounts.value.firstOrNull { it.id == savedAccountId }?.loanProfile != null
+            if (removeLoanProfile || hasExisting) {
+                repository.deleteLoanProfile(savedAccountId)
+            }
+            return
+        }
+        if (loanProfile != null) {
             repository.saveLoanProfile(savedAccountId, loanProfile.copy(accountId = savedAccountId), loanAutoMatch)
         }
     }

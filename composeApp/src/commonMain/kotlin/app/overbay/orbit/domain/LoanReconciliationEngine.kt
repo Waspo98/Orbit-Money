@@ -62,7 +62,9 @@ internal object LoanReconciliationEngine {
                             (a.targetAccountId ?: a.value.toLongOrNull()) == loanAccountId
                     } ?: continue
                     val kind = LoanPaymentKind.fromStorage(action.paymentKind)
-                    desiredByTxnId.putIfAbsent(txn.id, Triple(rule.id, kind, txn))
+                    if (!desiredByTxnId.containsKey(txn.id)) {
+                        desiredByTxnId[txn.id] = Triple(rule.id, kind, txn)
+                    }
                     break
                 }
             }
@@ -96,7 +98,7 @@ internal object LoanReconciliationEngine {
                             totalPaidCents = abs(matchedTxn.effectiveAmountCents)
                         )
                     )
-                } else if (!entry.isUserOverride) {
+                } else if (entry.matchSource == "user" && !entry.isUserOverride) {
                     merged.add(
                         entry.copy(
                             paymentDate = txn.effectiveDate,
@@ -202,8 +204,10 @@ internal object LoanReconciliationEngine {
             }
         }
         if (loanRules.isEmpty()) return emptyList()
+        val handledTxnIds = profile.entries.mapNotNull { it.sourceTransactionId }.toSet()
         return transactions.filter { txn ->
             txn.isPending &&
+                txn.id !in handledTxnIds &&
                 !txn.effectiveIsIgnored &&
                 txn.accountId != loanAccountId &&
                 txn.effectiveAmountCents < 0L &&

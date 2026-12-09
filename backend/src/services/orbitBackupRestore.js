@@ -33,8 +33,6 @@ const RESTORE_INSERT_ORDER = [
   'categories',
   'rules',
   'transactions',
-  'loan_profiles',
-  'loan_payment_entries',
   'budgets',
   'goals',
   'goal_account_allocations',
@@ -45,6 +43,8 @@ const RESTORE_INSERT_ORDER = [
   'upcoming_items',
   'upcoming_dismissed_suggestions',
   'upcoming_occurrences',
+  'loan_profiles',
+  'loan_payment_entries',
   'import_batches',
   'import_batch_items'
 ];
@@ -335,6 +335,19 @@ function transformRestoreRow(table, row, householdId, context) {
       next.account_id = accountId;
       if (hasOwn(next, 'managed_rule_id')) {
         next.managed_rule_id = mapOptionalId(context, 'rules', next.managed_rule_id);
+      }
+      if (hasOwn(next, 'linked_housing_upcoming_ids_json')) {
+        const rawIds = safeJsonParse(next.linked_housing_upcoming_ids_json);
+        if (Array.isArray(rawIds)) {
+          const remapped = Array.from(
+            new Set(
+              rawIds
+                .map((upcomingId) => mapOptionalId(context, 'upcoming_items', upcomingId))
+                .filter((upcomingId) => upcomingId !== null)
+            )
+          );
+          next.linked_housing_upcoming_ids_json = JSON.stringify(remapped);
+        }
       }
       break;
     }

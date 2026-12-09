@@ -10,7 +10,6 @@ import app.overbay.orbit.data.model.LoanProfile
 import app.overbay.orbit.domain.Cents
 import io.ktor.client.call.body
 import io.ktor.client.request.delete
-import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.put
