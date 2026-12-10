@@ -58,13 +58,13 @@ if (gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = tr
 
 android {
     namespace = "app.overbay.orbit.android"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = if (isBeta) "app.overbay.orbit.beta" else "app.overbay.orbit"
         minSdk = 24
-        targetSdk = 35
-        versionCode = 81
+        targetSdk = 36
+        versionCode = 1
         versionName = if (isBeta) "0.9.2-beta" else "0.9.2"
         manifestPlaceholders["appName"] = if (isBeta) "Orbit Beta" else "Orbit Money"
         manifestPlaceholders["appScheme"] = if (isBeta) "orbitmoneybeta" else "orbitmoney"

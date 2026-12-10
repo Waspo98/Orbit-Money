@@ -118,6 +118,8 @@ This repo lives inside the `C:\Docker` workspace as an **app & self-hosted stack
   - **Release Images:** `.github/workflows/publish-release-image.yml` publishes multi-arch (`linux/amd64`, `linux/arm64`) release images (`vX.Y.Z`, `X.Y.Z`, `X.Y`, and `:latest`) on `release: [published]` and `workflow_dispatch`.
 - **Versioning & GitHub Releases (Milestone-Based):**
   - Treat version bumps as release milestones (promoting work from Beta to `main`, landing a major feature, changing calculation behavior, or batching fixes). Keep the app in `0.x` until public-ready.
+  - **`versionCode` Policy (Play Store AAB only):** `versionCode` in `androidApp/build.gradle.kts` is bumped by exactly 1 **only when generating a new release AAB for Google Play** (`bundleRelease`). Never bump it for APK builds, debug builds, Beta builds, promotions, or any other change. It started over at `1` for the first Play upload; the AAB is uploaded to the `debug-latest` GitHub release as `OrbitMoney-release.aab`.
+  - Keep `targetSdk`/`compileSdk` at or above Google Play's current minimum (currently API 36).
   - Keep `backend/package.json` (and `backend/package-lock.json`) `"version"` synced with `androidApp/build.gradle.kts` `versionName` on every release, and bump `CACHE_NAME` in `composeApp/src/wasmJsMain/resources/sw.js` when Web PWA assets change.
 - **Android Build, Standalone Beta Identity & GitHub Release Delivery:**
   - **Headless / No Emulator:** Never launch or inspect an Android emulator via ADB/CLI unless explicitly requested. Rely exclusively on Gradle compilation, unit tests, and GitHub release downloads.
