@@ -62,7 +62,7 @@ class DashboardViewModel(
         }
     }
 
-    val uiState: StateFlow<DashboardUiState> = combine(
+    private val coreDashboardState = combine(
         combine(
             repository.snapshot,
             _selectedMonth,
@@ -76,56 +76,56 @@ class DashboardViewModel(
             _hiddenBiggestIds,
             _focusedGoalId,
             _retirementAge,
-            _retirementPreset,
-            _reviewState
-        ) { hiddenBiggestIds, focusedGoalId, retirementAge, retirementPreset, reviewState ->
-            TransformInput2(hiddenBiggestIds, focusedGoalId, retirementAge, retirementPreset, reviewState)
-        },
-        _recentTxnOverlay
-    ) { input1, input2, recentOverlay ->
-        DashboardDataTransform.buildDashboardUiState(
+            _retirementPreset
+        ) { hiddenBiggestIds, focusedGoalId, retirementAge, retirementPreset ->
+            TransformInput2(hiddenBiggestIds, focusedGoalId, retirementAge, retirementPreset)
+        }
+    ) { input1, input2 ->
+        CoreDashboardSnapshot(
             snapshot = input1.snapshot,
-            selectedMonth = input1.selectedMonth,
-            currentMonth = currentMonth,
-            isRefreshing = input1.isRefreshing,
-            isCustomizing = input1.isCustomizing,
-            syncError = input1.syncError,
-            hiddenBiggestIds = input2.hiddenBiggestIds,
-            focusedGoalId = input2.focusedGoalId,
-            retirementAge = input2.retirementAge,
-            retirementPreset = input2.retirementPreset,
-            categorizeReview = input2.reviewState,
+            uiState = DashboardDataTransform.buildDashboardUiState(
+                snapshot = input1.snapshot,
+                selectedMonth = input1.selectedMonth,
+                currentMonth = currentMonth,
+                isRefreshing = input1.isRefreshing,
+                isCustomizing = input1.isCustomizing,
+                syncError = input1.syncError,
+                hiddenBiggestIds = input2.hiddenBiggestIds,
+                focusedGoalId = input2.focusedGoalId,
+                retirementAge = input2.retirementAge,
+                retirementPreset = input2.retirementPreset
+            )
+        )
+    }.flowOn(computeDispatcher)
+
+    val uiState: StateFlow<DashboardUiState> = combine(
+        coreDashboardState,
+        _reviewState,
+        _recentTxnOverlay
+    ) { core, reviewState, recentOverlay ->
+        DashboardDataTransform.attachInteractiveOverlays(
+            base = core.uiState,
+            snapshot = core.snapshot,
+            reviewState = reviewState,
             recentOverlay = recentOverlay
         )
-    }.flowOn(computeDispatcher).stateIn(
+    }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = DashboardUiState.initial()
     )
 
-    // -------------------------------------------------------------------------
     // Period Navigation
-    // -------------------------------------------------------------------------
-
-    fun onPreviousMonth() {
-        _selectedMonth.value = LocalDateUtils.addMonthsToYearMonth(_selectedMonth.value, -1)
-    }
+    fun onPreviousMonth() { _selectedMonth.value = LocalDateUtils.addMonthsToYearMonth(_selectedMonth.value, -1) }
 
     fun onNextMonth() {
         val next = LocalDateUtils.addMonthsToYearMonth(_selectedMonth.value, 1)
-        if (next <= currentMonth) {
-            _selectedMonth.value = next
-        }
+        if (next <= currentMonth) _selectedMonth.value = next
     }
 
-    fun onResetToCurrentMonth() {
-        _selectedMonth.value = currentMonth
-    }
+    fun onResetToCurrentMonth() { _selectedMonth.value = currentMonth }
 
-    // -------------------------------------------------------------------------
     // Sync & Refresh
-    // -------------------------------------------------------------------------
-
     fun refresh() {
         viewModelScope.launch(computeDispatcher) {
             _isRefreshing.value = true
@@ -138,21 +138,11 @@ class DashboardViewModel(
         }
     }
 
-    fun dismissSyncError() {
-        _syncErrorMessage.value = null
-    }
+    fun dismissSyncError() { _syncErrorMessage.value = null }
 
-    // -------------------------------------------------------------------------
     // Card Customization Actions
-    // -------------------------------------------------------------------------
-
-    fun openCustomization() {
-        _isCustomizing.value = true
-    }
-
-    fun closeCustomization() {
-        _isCustomizing.value = false
-    }
+    fun openCustomization() { _isCustomizing.value = true }
+    fun closeCustomization() { _isCustomizing.value = false }
 
     private fun normalizedWidgets(): MutableList<DashboardWidgetConfig> =
         normalizeDashboardWidgets(repository.preferences.value.dashboardWidgets)
@@ -297,13 +287,9 @@ class DashboardViewModel(
         }
     }
 
-    fun openCategorizeReview() {
-        loadReviewQueue(funMode = false)
-    }
+    fun openCategorizeReview() = loadReviewQueue(funMode = false)
 
-    fun closeCategorizeReview() {
-        _reviewState.value = CategorizeReviewState(isOpen = false)
-    }
+    fun closeCategorizeReview() { _reviewState.value = CategorizeReviewState(isOpen = false) }
 
     private fun loadReviewQueue(
         funMode: Boolean,
@@ -518,6 +504,9 @@ class DashboardViewModel(
             is DashboardAction.OpenRecentCategoryPicker -> _recentTxnOverlay.value = _recentTxnOverlay.value.copy(categoryPickerTransactionId = action.transactionId)
             DashboardAction.CloseRecentCategoryPicker -> _recentTxnOverlay.value = _recentTxnOverlay.value.copy(categoryPickerTransactionId = null)
             is DashboardAction.SetRecentTransactionCategory -> setRecentTransactionCategory(action.transactionId, action.categoryId)
+            is DashboardAction.OpenRecentRuleCreator -> _recentTxnOverlay.value = _recentTxnOverlay.value.copy(ruleDraftTransactionId = action.transactionId)
+            DashboardAction.CloseRecentRuleCreator -> _recentTxnOverlay.value = _recentTxnOverlay.value.copy(ruleDraftTransactionId = null)
+            is DashboardAction.SaveRecentRule -> saveRecentRule(action.rule)
             is DashboardAction.ToggleTransactionTransfer -> viewModelScope.launch(computeDispatcher) { repository.batchMarkTransfer(setOf(action.transactionId), action.isTransfer) }
             is DashboardAction.ToggleTransactionIgnored -> {
                 if (action.isIgnored && _recentTxnOverlay.value.expandedTransactionId == action.transactionId) {
@@ -552,6 +541,13 @@ class DashboardViewModel(
                     editSource = EditSource.USER
                 )
             )
+        }
+    }
+
+    private fun saveRecentRule(rule: TransactionRule) {
+        _recentTxnOverlay.value = _recentTxnOverlay.value.copy(ruleDraftTransactionId = null)
+        viewModelScope.launch(computeDispatcher) {
+            repository.saveRule(rule)
         }
     }
 
@@ -591,7 +587,11 @@ class DashboardViewModel(
         val hiddenBiggestIds: Set<Long>,
         val focusedGoalId: Long?,
         val retirementAge: Int,
-        val retirementPreset: String,
-        val reviewState: CategorizeReviewState
+        val retirementPreset: String
+    )
+
+    private data class CoreDashboardSnapshot(
+        val snapshot: app.overbay.orbit.data.model.OrbitWorkspaceSnapshot,
+        val uiState: DashboardUiState
     )
 }

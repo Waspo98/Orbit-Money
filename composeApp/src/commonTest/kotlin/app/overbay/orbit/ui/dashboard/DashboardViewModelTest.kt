@@ -7,7 +7,13 @@ import app.overbay.orbit.data.model.BudgetPaceStatus
 import app.overbay.orbit.data.model.DashboardWidgetConfig
 import app.overbay.orbit.data.model.OrbitPreferences
 import app.overbay.orbit.data.model.RecurrenceFrequency
+import app.overbay.orbit.data.model.RuleAction
+import app.overbay.orbit.data.model.RuleActionType
+import app.overbay.orbit.data.model.RuleCondition
+import app.overbay.orbit.data.model.RuleConditionField
+import app.overbay.orbit.data.model.RuleOperator
 import app.overbay.orbit.data.model.Transaction
+import app.overbay.orbit.data.model.TransactionRule
 import app.overbay.orbit.data.model.UpcomingDirection
 import app.overbay.orbit.data.model.UpcomingItem
 import app.overbay.orbit.data.model.UpcomingKind
@@ -928,6 +934,67 @@ class DashboardViewModelTest {
 
         assertFalse(viewModel.uiState.value.isEmptyWorkspace)
         assertTrue(repository.preferences.value.dismissedEmptyWorkspaceCard)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun testRecentTransactions_createRuleOpensDraftClosesAndSavesRule() = runTest(testDispatcher) {
+        repository.saveAccount(Account(id = 1L, name = "Capital One Venture", type = AccountType.CREDIT))
+        repository.saveCategory(Category(id = 5L, name = "Software & Tech", isIncome = false, isTransfer = false))
+        repository.saveRule(
+            TransactionRule(
+                id = 1L,
+                name = "Existing Rule",
+                priority = 20,
+                conditions = listOf(RuleCondition(RuleConditionField.MERCHANT, RuleOperator.CONTAINS, "Acme")),
+                actions = listOf(RuleAction(RuleActionType.CATEGORIZE, "5", targetCategoryId = 5L))
+            )
+        )
+        repository.saveTransaction(
+            Transaction(
+                id = 301L,
+                accountId = 1L,
+                originalDate = "2026-12-09",
+                originalMerchant = "GOOGLE *FI",
+                editedMerchant = "Google Fi",
+                originalAmountCents = -4500L,
+                originalCategoryId = 5L
+            )
+        )
+
+        val collectJob = launch(testDispatcher) {
+            viewModel.uiState.collect {}
+        }
+        testScheduler.advanceUntilIdle()
+
+        viewModel.onAction(DashboardAction.OpenRecentRuleCreator(301L))
+        testScheduler.advanceUntilIdle()
+
+        val openState = viewModel.uiState.value.recentTransactions
+        assertEquals(301L, openState.ruleDraftTransaction?.id)
+        assertEquals(30, openState.nextRulePriority)
+        assertEquals(1, openState.ruleAccounts.size)
+        assertEquals(1, openState.ruleTransactions.size)
+
+        viewModel.onAction(DashboardAction.CloseRecentRuleCreator)
+        testScheduler.advanceUntilIdle()
+        assertNull(viewModel.uiState.value.recentTransactions.ruleDraftTransaction)
+
+        viewModel.onAction(DashboardAction.OpenRecentRuleCreator(301L))
+        testScheduler.advanceUntilIdle()
+        val newRule = TransactionRule(
+            id = 0L,
+            name = "Google Fi",
+            priority = 30,
+            conditions = listOf(RuleCondition(RuleConditionField.MERCHANT, RuleOperator.CONTAINS, "GOOGLE *FI")),
+            actions = listOf(RuleAction(RuleActionType.CATEGORIZE, "5", targetCategoryId = 5L))
+        )
+        viewModel.onAction(DashboardAction.SaveRecentRule(newRule))
+        testScheduler.advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.recentTransactions.ruleDraftTransaction)
+        assertTrue(repository.rules.value.any { it.name == "Google Fi" })
 
         collectJob.cancel()
     }

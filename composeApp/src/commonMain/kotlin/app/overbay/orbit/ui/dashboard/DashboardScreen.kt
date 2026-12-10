@@ -27,6 +27,7 @@ import app.overbay.orbit.ui.components.heroScrollHost
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.overbay.orbit.OrbitNavKey
+import app.overbay.orbit.domain.RuleMatcherEngine
 import app.overbay.orbit.theme.OrbitSprings
 import app.overbay.orbit.ui.components.CanopyIconButton
 import app.overbay.orbit.ui.components.CanopySettingsButton
@@ -41,6 +42,8 @@ import app.overbay.orbit.ui.components.rememberOrbitLazyListState
 import app.overbay.orbit.ui.dashboard.cards.EmptyWorkspaceSetupCard
 import app.overbay.orbit.ui.dashboard.dialogs.DashboardCustomizeSheet
 import app.overbay.orbit.ui.dashboard.dialogs.TransactionReviewSheet
+import app.overbay.orbit.ui.rules.RuleDraftDefaults
+import app.overbay.orbit.ui.rules.sheets.RuleEditorSheet
 import app.overbay.orbit.ui.settings.SettingsSection
 import app.overbay.orbit.ui.transactions.components.TransactionsSearchBar
 import app.overbay.orbit.ui.transactions.sheets.CategoryPickerSheet
@@ -312,6 +315,30 @@ fun DashboardScreen(
                     onAction(DashboardAction.SetRecentTransactionCategory(pickerTxn.id, categoryId))
                 },
                 onDismiss = { onAction(DashboardAction.CloseRecentCategoryPicker) }
+            )
+        }
+
+        uiState.recentTransactions.ruleDraftTransaction?.let { ruleDraftTxn ->
+            val draftRule = remember(ruleDraftTxn.id, uiState.recentTransactions.nextRulePriority) {
+                RuleDraftDefaults.makeRuleDraftFromTransaction(
+                    transaction = ruleDraftTxn,
+                    nextPriority = uiState.recentTransactions.nextRulePriority
+                )
+            }
+            RuleEditorSheet(
+                rule = draftRule,
+                categories = uiState.availableCategories,
+                accounts = uiState.recentTransactions.ruleAccounts,
+                sourceTransaction = ruleDraftTxn,
+                onSave = { savedRule -> onAction(DashboardAction.SaveRecentRule(savedRule)) },
+                onPreviewCount = { conditions ->
+                    if (conditions.isEmpty()) 0
+                    else RuleMatcherEngine.countMatches(uiState.recentTransactions.ruleTransactions, conditions)
+                },
+                onPreviewMatches = { conditions ->
+                    RuleMatcherEngine.matchingTransactions(uiState.recentTransactions.ruleTransactions, conditions)
+                },
+                onDismiss = { onAction(DashboardAction.CloseRecentRuleCreator) }
             )
         }
 

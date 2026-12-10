@@ -166,6 +166,7 @@ fun DashboardCardItem(
             onToggleExpand = { onAction(DashboardAction.ToggleExpandRecentTransaction(it)) },
             onOpenCategoryPicker = { onAction(DashboardAction.OpenRecentCategoryPicker(it)) },
             onEditTransaction = { onNavigate(OrbitNavKey.Transactions(transactionId = it, openEditor = true)) },
+            onCreateRule = { onAction(DashboardAction.OpenRecentRuleCreator(it)) },
             onViewDetails = { onNavigate(OrbitNavKey.Transactions(transactionId = it)) },
             onToggleTransfer = { id, isTr -> onAction(DashboardAction.ToggleTransactionTransfer(id, isTr)) },
             onToggleIgnore = { id, isIgn -> onAction(DashboardAction.ToggleTransactionIgnored(id, isIgn)) },

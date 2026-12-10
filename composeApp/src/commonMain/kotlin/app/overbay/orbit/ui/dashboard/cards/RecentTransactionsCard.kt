@@ -52,6 +52,7 @@ fun RecentTransactionsCard(
     onToggleExpand: (Long) -> Unit,
     onOpenCategoryPicker: (Long) -> Unit,
     onEditTransaction: (Long) -> Unit,
+    onCreateRule: (Long) -> Unit,
     onViewDetails: (Long) -> Unit,
     onToggleTransfer: (Long, Boolean) -> Unit,
     onToggleIgnore: (Long, Boolean) -> Unit,
@@ -105,6 +106,7 @@ fun RecentTransactionsCard(
                             mhaEnabled = mhaEnabled,
                             onOpenCategoryPicker = { onOpenCategoryPicker(item.id) },
                             onEdit = { onEditTransaction(item.id) },
+                            onCreateRule = { onCreateRule(item.id) },
                             onRequestMarkRecurring = {
                                 onRequestConfirm(item.id, item.merchant, RecentTransactionConfirmKind.MARK_RECURRING)
                             },

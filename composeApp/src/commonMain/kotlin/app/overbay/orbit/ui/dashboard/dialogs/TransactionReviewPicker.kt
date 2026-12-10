@@ -14,9 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -154,6 +154,8 @@ internal fun CategoryReviewPickerContent(
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalOrbitHaptics.current
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val primaryContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
     val currentCategory = remember(categories, txn.categoryId) {
         categories.find { it.id == txn.categoryId }
     }
@@ -194,17 +196,20 @@ internal fun CategoryReviewPickerContent(
         )
         Spacer(modifier = Modifier.height(12.dp))
 
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 360.dp)
-                .verticalScroll(rememberScrollState()),
+                .heightIn(max = 360.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            orderedCategories.forEach { category ->
+            items(
+                items = orderedCategories,
+                key = { it.id },
+                contentType = { "review_category" }
+            ) { category ->
                 val isCurrent = category.id == txn.categoryId
                 val isSuggested = category.id == txn.suggestedCategoryId
-                val catColor = category.color.toComposeColor(MaterialTheme.colorScheme.primary)
+                val catColor = category.color.toComposeColor(primaryColor)
                 SelectableListRow(
                     title = category.name,
                     subtitle = if (isSuggested) "Usual category for this merchant" else null,
@@ -233,8 +238,8 @@ internal fun CategoryReviewPickerContent(
                         {
                             OrbitBadge(
                                 text = "Current",
-                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                                contentColor = MaterialTheme.colorScheme.primary
+                                containerColor = primaryContainerColor,
+                                contentColor = primaryColor
                             )
                         }
                     } else null

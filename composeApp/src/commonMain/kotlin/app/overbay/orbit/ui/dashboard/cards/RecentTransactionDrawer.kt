@@ -57,6 +57,7 @@ internal fun RecentTransactionLeanDrawer(
     mhaEnabled: Boolean,
     onOpenCategoryPicker: () -> Unit,
     onEdit: () -> Unit,
+    onCreateRule: () -> Unit,
     onRequestMarkRecurring: () -> Unit,
     onViewDetails: () -> Unit,
     onToggleTransfer: () -> Unit,
@@ -132,6 +133,14 @@ internal fun RecentTransactionLeanDrawer(
                         onClick = {
                             menuExpanded = false
                             onViewDetails()
+                        }
+                    )
+                    DrawerOverflowItem(
+                        label = "Create Rule",
+                        icon = OrbitIcons.Rules,
+                        onClick = {
+                            menuExpanded = false
+                            onCreateRule()
                         }
                     )
                     DrawerOverflowItem(

@@ -41,6 +41,9 @@ sealed interface DashboardAction {
     data class OpenRecentCategoryPicker(val transactionId: Long) : DashboardAction
     data object CloseRecentCategoryPicker : DashboardAction
     data class SetRecentTransactionCategory(val transactionId: Long, val categoryId: Long?) : DashboardAction
+    data class OpenRecentRuleCreator(val transactionId: Long) : DashboardAction
+    data object CloseRecentRuleCreator : DashboardAction
+    data class SaveRecentRule(val rule: TransactionRule) : DashboardAction
     data class ToggleTransactionTransfer(val transactionId: Long, val isTransfer: Boolean) : DashboardAction
     data class ToggleTransactionIgnored(val transactionId: Long, val isIgnored: Boolean) : DashboardAction
     data class ToggleTransactionMha(val transactionId: Long, val isEligible: Boolean) : DashboardAction

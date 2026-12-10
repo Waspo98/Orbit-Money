@@ -7,6 +7,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,10 +31,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
 import app.overbay.orbit.data.model.Category
 import app.overbay.orbit.data.model.CategoryEmojiMapper
 import app.overbay.orbit.domain.ReviewQueueCandidate
@@ -269,5 +276,99 @@ private fun SwipeChoiceBadge(
             letterSpacing = 1.sp,
             modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp)
         )
+    }
+}
+
+/**
+ * Lightweight 3rd-layer depth card behind the next card in the review stack.
+ */
+@Composable
+internal fun ReviewStackDepthCard(modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, OrbitTheme.colors.cardBorder),
+        shadowElevation = 2.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 310.dp)
+    ) {}
+}
+
+/**
+ * Horizontal-priority drag gesture for review cards. Locks into horizontal tracking whenever
+ * `|dx| >= |dy| * 0.7f` so slightly diagonal swipes stay on the card instead of pulling the
+ * surrounding bottom sheet downward, and reports release X-velocity in px/sec.
+ */
+internal suspend fun PointerInputScope.detectReviewCardDrag(
+    isLocked: () -> Boolean,
+    onDragStart: () -> Unit,
+    onDragDelta: (Float) -> Unit,
+    onDragEnd: (velocityX: Float) -> Unit,
+    onDragCancel: () -> Unit
+) {
+    val touchSlop = viewConfiguration.touchSlop
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        if (isLocked()) return@awaitEachGesture
+
+        val velocityTracker = VelocityTracker()
+        var trackedX = 0f
+        velocityTracker.addPosition(down.uptimeMillis, Offset.Zero)
+        var totalDx = 0f
+        var totalDy = 0f
+        var horizontalLocked = false
+        var activePointerId = down.id
+
+        while (true) {
+            val event = awaitPointerEvent()
+            val change = event.changes.firstOrNull { it.id == activePointerId }
+                ?: event.changes.firstOrNull()
+                ?: break
+            activePointerId = change.id
+
+            if (!change.pressed) {
+                if (horizontalLocked) {
+                    velocityTracker.addPosition(change.uptimeMillis, Offset(trackedX, 0f))
+                    onDragEnd(velocityTracker.calculateVelocity().x)
+                }
+                break
+            }
+
+            if (isLocked()) {
+                if (horizontalLocked) onDragCancel()
+                break
+            }
+
+            val delta = change.positionChange()
+            if (!horizontalLocked) {
+                totalDx += delta.x
+                totalDy += delta.y
+                val absDx = abs(totalDx)
+                val absDy = abs(totalDy)
+                if (absDx >= touchSlop && absDx >= absDy * 0.7f) {
+                    horizontalLocked = true
+                    onDragStart()
+                    change.consume()
+                    trackedX += totalDx
+                    velocityTracker.addPosition(change.uptimeMillis, Offset(trackedX, 0f))
+                    onDragDelta(totalDx)
+                } else if (absDy > touchSlop * 1.4f && absDy > absDx * 1.4f) {
+                    // Clearly vertical gesture; let parent scroll/sheet handle it.
+                    break
+                }
+            } else {
+                if (change.isConsumed) {
+                    onDragCancel()
+                    break
+                }
+                change.consume()
+                if (delta.x != 0f) {
+                    trackedX += delta.x
+                    velocityTracker.addPosition(change.uptimeMillis, Offset(trackedX, 0f))
+                    onDragDelta(delta.x)
+                }
+            }
+        }
     }
 }

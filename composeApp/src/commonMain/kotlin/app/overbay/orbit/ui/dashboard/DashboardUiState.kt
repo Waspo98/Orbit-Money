@@ -240,6 +240,7 @@ data class RecentTransactionPendingConfirm(
 data class RecentTransactionOverlayState(
     val expandedTransactionId: Long? = null,
     val categoryPickerTransactionId: Long? = null,
+    val ruleDraftTransactionId: Long? = null,
     val pendingConfirm: RecentTransactionPendingConfirm? = null,
     val actionErrorMessage: String? = null
 )
@@ -268,6 +269,10 @@ data class RecentTransactionsState(
     val transactions: List<DashboardRecentTransactionItem> = emptyList(),
     val expandedTransactionId: Long? = null,
     val categoryPickerTransaction: Transaction? = null,
+    val ruleDraftTransaction: Transaction? = null,
+    val nextRulePriority: Int = 10,
+    val ruleAccounts: List<Account> = emptyList(),
+    val ruleTransactions: List<Transaction> = emptyList(),
     val pendingConfirm: RecentTransactionPendingConfirm? = null,
     val actionErrorMessage: String? = null
 )

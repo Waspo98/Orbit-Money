@@ -36,9 +36,7 @@ object DashboardDataTransform {
         hiddenBiggestIds: Set<Long>,
         focusedGoalId: Long?,
         retirementAge: Int,
-        retirementPreset: String,
-        categorizeReview: CategorizeReviewState,
-        recentOverlay: RecentTransactionOverlayState = RecentTransactionOverlayState()
+        retirementPreset: String
     ): DashboardUiState {
         val today = LocalDateUtils.todayLocalDate()
         val todayIso = LocalDateUtils.formatIsoDate(today)
@@ -489,18 +487,8 @@ object DashboardDataTransform {
                 hasEdits = hasEdits
             )
         }
-        val pickerTxn = recentOverlay.categoryPickerTransactionId?.let { targetId ->
-            snapshot.transactions.find { it.id == targetId }
-        }
-        val expandedId = recentOverlay.expandedTransactionId?.takeIf { id ->
-            recentList.any { it.id == id }
-        }
         val recentState = RecentTransactionsState(
-            transactions = recentList,
-            expandedTransactionId = expandedId,
-            categoryPickerTransaction = pickerTxn,
-            pendingConfirm = recentOverlay.pendingConfirm,
-            actionErrorMessage = recentOverlay.actionErrorMessage
+            transactions = recentList
         )
 
         // 16. Cards Display & Customization
@@ -539,16 +527,6 @@ object DashboardDataTransform {
                 snapshot.transactions.isEmpty() &&
                 !snapshot.preferences.dismissedEmptyWorkspaceCard,
             availableCategories = snapshot.categories,
-            isReviewModalOpen = categorizeReview.isOpen,
-            categorizeReview = if (categorizeReview.isOpen) {
-                categorizeReview.copy(
-                    categories = snapshot.categories,
-                    accounts = snapshot.accounts,
-                    allTransactions = snapshot.transactions
-                )
-            } else {
-                categorizeReview
-            },
             cashflow = cashflowState,
             budgetPulse = budgetPulseState,
             topSpending = topSpendingState,
@@ -570,6 +548,50 @@ object DashboardDataTransform {
                 cardConfigs = cardConfigs
             ),
             syncErrorMessage = syncError
+        )
+    }
+
+    /**
+     * Merges lightweight interactive modal/drawer overlays onto a precomputed [DashboardUiState]
+     * without re-running transaction, budget, or review-queue aggregations.
+     */
+    fun attachInteractiveOverlays(
+        base: DashboardUiState,
+        snapshot: OrbitWorkspaceSnapshot,
+        reviewState: CategorizeReviewState,
+        recentOverlay: RecentTransactionOverlayState
+    ): DashboardUiState {
+        val expandedId = recentOverlay.expandedTransactionId?.takeIf { id ->
+            base.recentTransactions.transactions.any { it.id == id }
+        }
+        val pickerTxn = recentOverlay.categoryPickerTransactionId?.let { id ->
+            snapshot.transactions.find { it.id == id }
+        }
+        val ruleDraftTxn = recentOverlay.ruleDraftTransactionId?.let { id ->
+            snapshot.transactions.find { it.id == id }
+        }
+        val nextPriority = if (ruleDraftTxn != null) {
+            (snapshot.rules.maxOfOrNull { it.priority } ?: 0) + 10
+        } else 10
+        return base.copy(
+            isReviewModalOpen = reviewState.isOpen,
+            categorizeReview = if (reviewState.isOpen) {
+                reviewState.copy(
+                    categories = snapshot.categories,
+                    accounts = snapshot.accounts,
+                    allTransactions = snapshot.transactions
+                )
+            } else reviewState,
+            recentTransactions = base.recentTransactions.copy(
+                expandedTransactionId = expandedId,
+                categoryPickerTransaction = pickerTxn,
+                ruleDraftTransaction = ruleDraftTxn,
+                nextRulePriority = nextPriority,
+                ruleAccounts = if (ruleDraftTxn != null) snapshot.accounts else emptyList(),
+                ruleTransactions = if (ruleDraftTxn != null) snapshot.transactions else emptyList(),
+                pendingConfirm = recentOverlay.pendingConfirm,
+                actionErrorMessage = recentOverlay.actionErrorMessage
+            )
         )
     }
 }
