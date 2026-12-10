@@ -103,7 +103,7 @@ internal class SheetDismissMomentumGate(
             return
         }
 
-        val lastMotionTimeMs = findLastDownwardMotionTimeMs()
+        val lastMotionTimeMs = findLastDownwardMotionTimeMs(timeMs, endOffset)
         val pausedBeforeRelease = lastMotionTimeMs == null || (timeMs - lastMotionTimeMs) >= pauseCutoffMs
         lastDownwardDragPx = (endOffset - startOffsetPx).coerceAtLeast(0f)
 
@@ -131,7 +131,11 @@ internal class SheetDismissMomentumGate(
             lastReleaseVelocityPxPerSec >= minDismissVelocityPxPerSec
     }
 
-    private fun findLastDownwardMotionTimeMs(): Long? {
+    private fun findLastDownwardMotionTimeMs(endTimeMs: Long, endOffsetPx: Float): Long? {
+        val lastSample = samples.lastOrNull()
+        if (lastSample != null && endOffsetPx - lastSample.offsetPx > 0.5f) {
+            return endTimeMs
+        }
         for (i in samples.lastIndex downTo 1) {
             if (samples[i].offsetPx - samples[i - 1].offsetPx > 0.5f) {
                 return samples[i].timeMs

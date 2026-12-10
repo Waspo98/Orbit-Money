@@ -65,17 +65,11 @@ fun TransactionReviewSheet(
             sheetDismiss?.invoke(dismissAction) ?: dismissAction()
         }
         val reviewStage = resolveReviewSheetStage(state)
-        val containerScrollModifier = if (reviewStage == ReviewSheetStage.CATEGORY_PICKER) {
-            Modifier
-        } else {
-            Modifier.verticalScroll(rememberScrollState())
-        }
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(20.dp)
-                .then(containerScrollModifier)
         ) {
             OrbitSheetHeader(
                 title = reviewStage.headerTitle,
@@ -88,6 +82,9 @@ fun TransactionReviewSheet(
 
             AnimatedContent(
                 targetState = reviewStage,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
                 transitionSpec = {
                     (fadeIn(OrbitSprings.FloatEffectsFast) + scaleIn(
                         animationSpec = ReviewStageScaleInSpring,
@@ -98,7 +95,16 @@ fun TransactionReviewSheet(
                 },
                 label = "ReviewSheetStageTransition"
             ) { stage ->
-                Column(modifier = Modifier.fillMaxWidth()) {
+                val stageScrollModifier = if (stage == ReviewSheetStage.CATEGORY_PICKER) {
+                    Modifier
+                } else {
+                    Modifier.verticalScroll(rememberScrollState())
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(stageScrollModifier)
+                ) {
                     when (stage) {
                         ReviewSheetStage.ALL_DONE -> ReviewEmptyStateContent(
                             badgeText = "!",
@@ -143,6 +149,7 @@ fun TransactionReviewSheet(
                                 batchReviewed = state.batchReviewed,
                                 category = currentTxn.categoryId?.let { categoryById[it] },
                                 nextCategory = nextTxn?.categoryId?.let { categoryById[it] },
+                                isStageActive = reviewStage == ReviewSheetStage.SWIPE_STAGE,
                                 onAction = onAction
                             )
                         }

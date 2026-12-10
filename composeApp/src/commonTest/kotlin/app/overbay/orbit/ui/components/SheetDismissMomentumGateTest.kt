@@ -63,6 +63,17 @@ class SheetDismissMomentumGateTest {
     }
 
     @Test
+    fun singleFrameFastDownwardFlickDeliveredOnEnd_isAllowed() {
+        val clock = TestTimeSource()
+        val gate = createGate(clock)
+
+        gate.onGestureStart(timeMs = 0L, offsetPx = 0f)
+        gate.onGestureEnd(timeMs = 30L, offsetPx = 120f) // 4000 px/s >= 1000 px/s
+
+        assertTrue(gate.shouldAllowValueChange(SheetValue.Hidden))
+    }
+
+    @Test
     fun dragDownThenNudgeBackUp_isBlocked() {
         val clock = TestTimeSource()
         val gate = createGate(clock)

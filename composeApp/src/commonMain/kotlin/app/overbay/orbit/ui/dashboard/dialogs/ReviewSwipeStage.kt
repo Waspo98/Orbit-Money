@@ -25,6 +25,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -49,21 +50,13 @@ import app.overbay.orbit.theme.OrbitTheme
 import app.overbay.orbit.ui.dashboard.DashboardAction
 import app.overbay.orbit.util.LocalOrbitHaptics
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val ReviewCardSnapBackSpring = spring<Float>(
-    dampingRatio = 0.78f,
-    stiffness = 620f,
-    visibilityThreshold = 1f
-)
-
-private val ReviewCardZoomInSpring = spring<Float>(
-    dampingRatio = 0.72f,
-    stiffness = 700f,
-    visibilityThreshold = 0.002f
-)
+private val ReviewCardSnapBackSpring = spring<Float>(dampingRatio = 0.78f, stiffness = 620f, visibilityThreshold = 1f)
+private val ReviewCardZoomInSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 700f, visibilityThreshold = 0.002f)
 
 /**
  * Interactive card-stack stage for "Categorize Recent Transactions".
@@ -81,6 +74,7 @@ internal fun ReviewSwipeStage(
     batchReviewed: Int,
     category: Category?,
     nextCategory: Category?,
+    isStageActive: Boolean,
     onAction: (DashboardAction) -> Unit
 ) {
     val haptics = LocalOrbitHaptics.current
@@ -96,22 +90,42 @@ internal fun ReviewSwipeStage(
     val secondCardOffsetYPx = with(density) { 12.dp.toPx() }
     val thirdCardOffsetYPx = with(density) { 22.dp.toPx() }
 
-    // Remember whether the previous card exited via swipe so incoming cards zoom seamlessly.
-    var lastExitWasSwipe by remember { mutableStateOf(false) }
+    // Non-observable holder so card transitions do not mutate Compose state during composition.
+    val lastExitWasSwipe = remember { BooleanArray(1) }
 
     val animOffsetX = remember(currentTxn.id, currentIndex) { Animatable(0f) }
     var isDragging by remember(currentTxn.id, currentIndex) { mutableStateOf(false) }
     var dragOffsetX by remember(currentTxn.id, currentIndex) { mutableFloatStateOf(0f) }
     var isExiting by remember(currentTxn.id, currentIndex) { mutableStateOf(false) }
+    val activeExitJob = remember(currentTxn.id, currentIndex) { arrayOfNulls<Job>(1) }
 
     val startScale = remember(currentTxn.id, currentIndex) {
-        val fromSwipe = lastExitWasSwipe
-        lastExitWasSwipe = false
+        val fromSwipe = lastExitWasSwipe[0]
+        lastExitWasSwipe[0] = false
         if (fromSwipe) 0.94f else 0.88f
     }
     val enterScale = remember(currentTxn.id, currentIndex) { Animatable(startScale) }
     LaunchedEffect(currentTxn.id, currentIndex) {
         enterScale.animateTo(1f, ReviewCardZoomInSpring)
+    }
+    // Reset card if AnimatedContent reuses this composition on a fast Back from Category Picker.
+    LaunchedEffect(isStageActive, currentTxn.id, currentIndex) {
+        if (isStageActive && isExiting) {
+            activeExitJob[0]?.cancel()
+            activeExitJob[0] = null
+            animOffsetX.snapTo(0f)
+            dragOffsetX = 0f
+            isDragging = false
+            isExiting = false
+            enterScale.snapTo(0.88f)
+            enterScale.animateTo(1f, ReviewCardZoomInSpring)
+        }
+    }
+    DisposableEffect(currentTxn.id, currentIndex) {
+        onDispose {
+            activeExitJob[0]?.cancel()
+            activeExitJob[0] = null
+        }
     }
 
     fun currentOffsetX(): Float = if (isDragging) dragOffsetX else animOffsetX.value
@@ -123,41 +137,34 @@ internal fun ReviewSwipeStage(
         return raw.roundToInt().coerceIn(70, 135)
     }
 
-    fun triggerApprove(startX: Float = currentOffsetX(), velocityX: Float = 0f, fromSwipe: Boolean = false) {
-        if (isExiting) return
-        isExiting = true
-        lastExitWasSwipe = fromSwipe
-        haptics.confirm()
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+    fun launchExit(targetX: Float, startX: Float, velocityX: Float, action: DashboardAction) {
+        activeExitJob[0] = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             animOffsetX.snapTo(startX)
             isDragging = false
             animOffsetX.animateTo(
-                targetValue = exitPx,
+                targetValue = targetX,
                 animationSpec = tween(
-                    durationMillis = exitDurationMs(startX, exitPx, velocityX),
+                    durationMillis = exitDurationMs(startX, targetX, velocityX),
                     easing = FastOutLinearInEasing
                 )
             )
-            onAction(DashboardAction.ApproveReviewTransaction)
+            onAction(action)
         }
+    }
+
+    fun triggerApprove(startX: Float = currentOffsetX(), velocityX: Float = 0f, fromSwipe: Boolean = false) {
+        if (isExiting) return
+        isExiting = true
+        lastExitWasSwipe[0] = fromSwipe
+        haptics.confirm()
+        launchExit(exitPx, startX, velocityX, DashboardAction.ApproveReviewTransaction)
     }
 
     fun triggerReject(startX: Float = currentOffsetX(), velocityX: Float = 0f) {
         if (isExiting) return
         isExiting = true
         haptics.tick()
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            animOffsetX.snapTo(startX)
-            isDragging = false
-            animOffsetX.animateTo(
-                targetValue = -exitPx,
-                animationSpec = tween(
-                    durationMillis = exitDurationMs(startX, -exitPx, velocityX),
-                    easing = FastOutLinearInEasing
-                )
-            )
-            onAction(DashboardAction.RejectReviewTransaction)
-        }
+        launchExit(-exitPx, startX, velocityX, DashboardAction.RejectReviewTransaction)
     }
 
     fun snapBack(startX: Float) {
@@ -193,7 +200,7 @@ internal fun ReviewSwipeStage(
                     .size(30.dp)
                     .alpha(if (canGoBack) 1f else 0.36f)
                     .clip(CircleShape)
-                    .clickable(enabled = canGoBack) {
+                    .clickable(enabled = canGoBack && !isExiting) {
                         haptics.tick()
                         onAction(DashboardAction.GoBackReviewTransaction)
                     }
@@ -371,17 +378,15 @@ internal fun ReviewSwipeStage(
 
     OutlinedButton(
         onClick = { haptics.tick(); onAction(DashboardAction.OpenReviewRuleCreator) },
+        enabled = !isExiting,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-    ) {
-        Text("Create A Rule", fontWeight = FontWeight.SemiBold)
-    }
+    ) { Text("Create A Rule", fontWeight = FontWeight.SemiBold) }
     Spacer(modifier = Modifier.height(10.dp))
     OutlinedButton(
         onClick = { haptics.tick(); onAction(DashboardAction.SkipReviewTransaction) },
+        enabled = !isExiting,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-    ) {
-        Text("Skip For Now", fontWeight = FontWeight.SemiBold)
-    }
+    ) { Text("Skip For Now", fontWeight = FontWeight.SemiBold) }
 }

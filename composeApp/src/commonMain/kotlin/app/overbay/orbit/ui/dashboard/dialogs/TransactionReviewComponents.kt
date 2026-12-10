@@ -329,8 +329,12 @@ internal suspend fun PointerInputScope.detectReviewCardDrag(
 
             if (!change.pressed) {
                 if (horizontalLocked) {
-                    velocityTracker.addPosition(change.uptimeMillis, Offset(trackedX, 0f))
-                    onDragEnd(velocityTracker.calculateVelocity().x)
+                    if (change.isConsumed) {
+                        onDragCancel()
+                    } else {
+                        velocityTracker.addPosition(change.uptimeMillis, Offset(trackedX, 0f))
+                        onDragEnd(velocityTracker.calculateVelocity().x)
+                    }
                 }
                 break
             }
