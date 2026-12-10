@@ -62,3 +62,8 @@ Money math should be precise, and your finances should stay yours.
 | :--- | :--- | :--- |
 | **App Icon** | `play_store_assets/play_store_icon_512.png` | 512 × 512 px |
 | **Feature Graphic (M3)** | `play_store_assets/feature_graphic_m3_1024x500.png` | 1024 × 500 px |
+| **Slide 1 (Transactions)** | `play_store_assets/screenshots/slide_every_transaction_crystal_clear.jpg` | 576 × 1024 px |
+| **Slide 2 (Retirement)** | `play_store_assets/screenshots/slide_plan_your_long_term_future.jpg` | 576 × 1024 px |
+| **Slide 3 (Accounts)** | `play_store_assets/screenshots/slide_all_your_accounts_unified.jpg` | 576 × 1024 px |
+| **Slide 4 (Themes)** | `play_store_assets/screenshots/slide_light_dark_amoled.jpg` | 576 × 1024 px |
+| **Slide 5 (Dashboard)** | `play_store_assets/screenshots/slide_your_money_at_a_glance.jpg` | 576 × 1024 px |
