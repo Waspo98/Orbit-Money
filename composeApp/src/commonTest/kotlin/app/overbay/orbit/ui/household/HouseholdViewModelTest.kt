@@ -59,16 +59,6 @@ class HouseholdViewModelTest {
     }
 
     @Test
-    fun testUpdateHouseholdName_persistsAndUpdatesState() = runTest(testDispatcher) {
-        testScheduler.advanceUntilIdle()
-        viewModel.updateHouseholdName("The Overbay Family")
-        testScheduler.advanceUntilIdle()
-
-        assertEquals("The Overbay Family", viewModel.uiState.value.householdInfo.name)
-        assertEquals("The Overbay Family", repository.snapshot.value.household.name)
-    }
-
-    @Test
     fun testSaveMember_addsAndUpdatesMember() = runTest(testDispatcher) {
         testScheduler.advanceUntilIdle()
         val member = HouseholdMember(
@@ -110,7 +100,7 @@ class HouseholdViewModelTest {
     @Test
     fun testInviteMember_recordsShareInvite() = runTest(testDispatcher) {
         testScheduler.advanceUntilIdle()
-        viewModel.inviteMember("spouse@example.com", HouseholdRole.ADMIN)
+        viewModel.invitePartner("spouse@example.com", role = "admin", accessLevel = "write")
         testScheduler.advanceUntilIdle()
 
         val state = viewModel.uiState.value
@@ -122,7 +112,7 @@ class HouseholdViewModelTest {
     @Test
     fun testRevokeInvite_removesShare() = runTest(testDispatcher) {
         testScheduler.advanceUntilIdle()
-        viewModel.inviteMember("advisor@example.com", HouseholdRole.MEMBER)
+        viewModel.invitePartner("advisor@example.com", role = "member", accessLevel = "read")
         testScheduler.advanceUntilIdle()
 
         val shareId = viewModel.uiState.value.shares.first().id

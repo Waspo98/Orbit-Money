@@ -564,15 +564,26 @@ class OrbitRepository(
     }
 
     suspend fun sync(force: Boolean = false): SyncResult {
-        val result = activeEngine.sync(force)
-        _syncStatus.value = result
-        if (result is SyncResult.Success) {
+        val prevSnapshot = _snapshot.value
+        val prevTxIds = prevSnapshot.transactions.mapTo(HashSet(prevSnapshot.transactions.size)) { it.id }
+        val prevAcctIds = prevSnapshot.accounts.mapTo(HashSet(prevSnapshot.accounts.size)) { it.id }
+        val rawResult = activeEngine.sync(force)
+        val result = if (rawResult is SyncResult.Success) {
             val fresh = (activeEngine as? SelfHostedApiEngine)?.consumeLastSyncedSnapshot() ?: activeEngine.loadSnapshot()
+            val diffTx = fresh.transactions.count { it.id !in prevTxIds }
+            val diffAcct = fresh.accounts.count { it.id !in prevAcctIds }
             commitSnapshot(fresh, immediate = true)
             if (_storageMode.value == StorageMode.SELF_HOSTED) {
                 refreshSimpleFinStatus()
             }
+            rawResult.copy(
+                newTransactionsCount = maxOf(rawResult.newTransactionsCount, diffTx),
+                newAccountsCount = maxOf(rawResult.newAccountsCount, diffAcct)
+            )
+        } else {
+            rawResult
         }
+        _syncStatus.value = result
         return result
     }
 

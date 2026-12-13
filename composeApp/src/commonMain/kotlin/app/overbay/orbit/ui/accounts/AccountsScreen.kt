@@ -329,7 +329,6 @@ private fun AccountsMasterContent(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             itemsIndexed(state.accountGroups, key = { _, it -> it.category.name }) { _, group ->
-                val span = state.accountGroupWideSpans[group.category.name] ?: 1
                 AccountGroupSection(
                     group = group,
                     selectedAccountId = state.selectedAccountId,
@@ -349,8 +348,6 @@ private fun AccountsMasterContent(
                     onToggleArchive = { viewModel.toggleArchiveAccount(it) },
                     onDeleteAccount = { viewModel.requestDeleteAccount(it.id) },
                     isReorderMode = state.isReorderMode,
-                    wideSpan = span,
-                    onToggleWideSpan = { viewModel.toggleGroupWideSpan(group.category) },
                     groupDragHandle = if (state.isReorderMode) {
                         { OrbitDragHandle(state = groupReorderState, key = group.category) }
                     } else null,

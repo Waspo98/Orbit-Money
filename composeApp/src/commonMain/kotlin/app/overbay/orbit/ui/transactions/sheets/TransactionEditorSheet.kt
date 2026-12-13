@@ -27,8 +27,8 @@ fun TransactionEditorSheet(
         accountId: Long?
     ) -> Unit,
     onResetToOriginal: (Long) -> Unit,
-    onDelete: (Long) -> Unit,
-    onSplit: (Long) -> Unit,
+    onDelete: ((Long) -> Unit)? = null,
+    onSplit: ((Long) -> Unit)? = null,
     onDismiss: () -> Unit,
     onCreateRule: ((Transaction) -> Unit)? = null,
     onMarkRecurring: ((Transaction) -> Unit)? = null,

@@ -5,6 +5,8 @@ import app.overbay.orbit.data.model.HouseholdIncomeRecord
 import app.overbay.orbit.data.model.HouseholdInfo
 import app.overbay.orbit.data.model.HouseholdMember
 import app.overbay.orbit.data.model.HouseholdShare
+import app.overbay.orbit.data.model.HouseholdSharingState
+import app.overbay.orbit.data.model.HouseholdUserAccess
 import app.overbay.orbit.data.model.StorageMode
 import app.overbay.orbit.domain.Cents
 import app.overbay.orbit.domain.MoneyUtils
@@ -15,6 +17,13 @@ data class HouseholdUiState(
     val members: List<HouseholdMember> = emptyList(),
     val storageMode: StorageMode = StorageMode.LOCAL,
     val shares: List<HouseholdShare> = emptyList(),
+    val householdSharing: HouseholdSharingState? = null,
+    val isLoadingSharing: Boolean = false,
+    val isSendingInvite: Boolean = false,
+    val inviteErrorMessage: String? = null,
+    val userToRemove: HouseholdUserAccess? = null,
+    val shareToRevoke: HouseholdShare? = null,
+    val statusMessage: String? = null,
     val incomeRecords: List<HouseholdIncomeRecord> = emptyList(),
     val availableAccounts: List<Account> = emptyList(),
     val includeHsaInRetirementRate: Boolean = true,

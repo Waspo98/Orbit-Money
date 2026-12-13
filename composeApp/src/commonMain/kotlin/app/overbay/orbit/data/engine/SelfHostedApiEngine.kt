@@ -288,7 +288,11 @@ class SelfHostedApiEngine(
             } else {
                 ""
             }
-            SyncResult.Success("Synced ${fresh.accounts.size} accounts and ${fresh.transactions.size} transactions$suffix")
+            SyncResult.Success(
+                message = "Synced ${fresh.accounts.size} accounts and ${fresh.transactions.size} transactions$suffix",
+                newTransactionsCount = simpleFinRes?.transactionsInserted ?: 0,
+                newAccountsCount = simpleFinRes?.accountsCreated ?: 0
+            )
         } catch (e: Throwable) {
             SyncResult.Error("Remote sync failed: ${e.message}", e)
         }

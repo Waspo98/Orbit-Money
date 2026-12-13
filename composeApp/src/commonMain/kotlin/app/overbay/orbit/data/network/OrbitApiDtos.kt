@@ -522,6 +522,7 @@ data class SimpleFinSyncResultDto(
     val success: Boolean = true,
     val status: String? = null,
     @SerialName("transactions_inserted") val transactionsInserted: Int = 0,
+    @SerialName("accounts_created") val accountsCreated: Int = 0,
     @SerialName("accounts_unmatched") val accountsUnmatched: Int = 0
 )
 

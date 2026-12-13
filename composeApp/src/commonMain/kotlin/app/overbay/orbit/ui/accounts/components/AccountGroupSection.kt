@@ -53,21 +53,19 @@ import app.overbay.orbit.domain.CardCycleStatus
 import app.overbay.orbit.domain.MoneyUtils
 import app.overbay.orbit.theme.OrbitSprings
 import app.overbay.orbit.theme.OrbitTheme
-import app.overbay.orbit.ui.components.OrbitMorphingTwoColumnGrid
 import app.overbay.orbit.theme.TabularNumStyle
 import app.overbay.orbit.ui.accounts.AccountGroupDisplay
 import app.overbay.orbit.ui.accounts.AccountTypeCategory
 import app.overbay.orbit.ui.components.OrbitDragHandle
 import app.overbay.orbit.ui.components.dragReorderItem
 import app.overbay.orbit.ui.components.rememberDragReorderState
-import app.overbay.orbit.util.LocalDevicePosture
 import app.overbay.orbit.util.LocalOrbitHaptics
 
 /**
  * Editorial accordion group section card.
  * Collapsed by default with 16dp corners, 1dp cardBorder, tracked uppercase header,
  * overlapping mini-stack visual preview, bold colored balance, circular 30dp chevron,
- * left-side drag handle, and support for 1-column vs 2-column wideSpan layout.
+ * and left-side drag handle.
  */
 @Composable
 fun AccountGroupSection(
@@ -87,8 +85,6 @@ fun AccountGroupSection(
     onToggleArchive: (Account) -> Unit,
     onDeleteAccount: (Account) -> Unit,
     isReorderMode: Boolean = false,
-    wideSpan: Int = 1,
-    onToggleWideSpan: (() -> Unit)? = null,
     groupDragHandle: (@Composable () -> Unit)? = null,
     onMoveAccount: (fromIndex: Int, toIndex: Int) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
@@ -184,7 +180,8 @@ fun AccountGroupSection(
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.outline,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         AnimatedVisibility(
                             visible = !expanded && hasPreview,
@@ -204,34 +201,8 @@ fun AccountGroupSection(
 
                 Spacer(modifier = Modifier.width(12.dp))
 
-                // Right Column: WideSpan toggle, Bold balance, Chevron
-                val supportsTwoPane = LocalDevicePosture.current.supportsTwoPane
+                // Right Column: Bold balance, Chevron
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (supportsTwoPane && onToggleWideSpan != null && group.accounts.size > 1) {
-                        Surface(
-                            shape = CircleShape,
-                            color = if (wideSpan == 2) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, OrbitTheme.colors.cardBorder),
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clickable {
-                                    haptics.tick()
-                                    onToggleWideSpan()
-                                }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = if (wideSpan == 2) "2C" else "1C",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (wideSpan == 2) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                    }
-
                     Text(
                         text = MoneyUtils.formatCents(group.totalCents),
                         style = TabularNumStyle.copy(
@@ -304,40 +275,6 @@ fun AccountGroupSection(
                             }
                         }
                     }
-                } else if (!isReorderMode) {
-                    OrbitMorphingTwoColumnGrid(
-                        items = group.accounts,
-                        itemKey = { it.id },
-                        isTwoColumnWhenClosed = wideSpan == 2 && group.accounts.size >= 2,
-                        horizontalSpacing = 0.dp,
-                        verticalSpacing = 0.dp
-                    ) { account ->
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            HorizontalDivider(thickness = 1.dp, color = OrbitTheme.colors.cardBorder)
-                            AccountRowCard(
-                                account = account,
-                                groupCategory = group.category,
-                                cycleStatus = cardCycles[account.id],
-                                isInspected = selectedAccountId == account.id,
-                                hasClosureAlert = account.id in closureCandidateIds,
-                                onReviewClosure = { onReviewClosure(account) },
-                                onInspect = { onInspectAccount(account) },
-                                onSeeTransactions = { onSeeTransactions(account) },
-                                onEdit = { onEditAccount(account) },
-                                onPerks = if (account.type == AccountType.CREDIT) {
-                                    { onPerksClick(account) }
-                                } else null,
-                                onFindLogo = if (account.type != AccountType.CREDIT) {
-                                    { onFindLogo(account) }
-                                } else null,
-                                onReportLogoStatus = onReportLogoStatus,
-                                onHistory = { onHistoryClick(account) },
-                                onMerge = { onMergeClick(account) },
-                                onToggleArchive = { onToggleArchive(account) },
-                                onDelete = { onDeleteAccount(account) }
-                            )
-                        }
-                    }
                 } else {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         group.accounts.forEach { account ->
@@ -367,11 +304,17 @@ fun AccountGroupSection(
                                     onMerge = { onMergeClick(account) },
                                     onToggleArchive = { onToggleArchive(account) },
                                     onDelete = { onDeleteAccount(account) },
-                                    dragHandle = { OrbitDragHandle(state = accountReorderState, key = account.id) },
-                                    modifier = Modifier.dragReorderItem(
-                                        state = accountReorderState,
-                                        key = account.id
-                                    )
+                                    dragHandle = if (isReorderMode) {
+                                        { OrbitDragHandle(state = accountReorderState, key = account.id) }
+                                    } else null,
+                                    modifier = if (isReorderMode) {
+                                        Modifier.dragReorderItem(
+                                            state = accountReorderState,
+                                            key = account.id
+                                        )
+                                    } else {
+                                        Modifier
+                                    }
                                 )
                             }
                         }

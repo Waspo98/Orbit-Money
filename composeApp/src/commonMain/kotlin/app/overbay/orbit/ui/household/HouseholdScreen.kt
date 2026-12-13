@@ -1,57 +1,37 @@
 package app.overbay.orbit.ui.household
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import app.overbay.orbit.ui.components.heroScrollHost
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.overbay.orbit.OrbitNavKey
-import app.overbay.orbit.data.model.StorageMode
 import app.overbay.orbit.domain.MoneyUtils
 import app.overbay.orbit.ui.components.CanopyIconButton
 import app.overbay.orbit.ui.components.CanopySettingsButton
 import app.overbay.orbit.ui.components.CanopySurfacePill
 import app.overbay.orbit.ui.components.MorphingPageHero
-import app.overbay.orbit.ui.components.OrbitCompactListRow
 import app.overbay.orbit.ui.components.OrbitConfirmationDialog
 import app.overbay.orbit.ui.components.OrbitFloatingActionButton
 import app.overbay.orbit.ui.components.OrbitIcons
 import app.overbay.orbit.ui.components.OrbitMorphingSplitLayout
-import app.overbay.orbit.ui.components.OrbitSectionCard
-import app.overbay.orbit.ui.components.OrbitTextField
-import app.overbay.orbit.ui.components.orbitFadeContentTransform
 import app.overbay.orbit.ui.components.rememberHeroScrollState
 import app.overbay.orbit.ui.components.rememberOrbitLazyListState
 import app.overbay.orbit.ui.household.components.HouseholdIncomeHistoryCard
@@ -59,7 +39,8 @@ import app.overbay.orbit.ui.household.components.HouseholdInspectorPane
 import app.overbay.orbit.ui.household.components.HouseholdMembersCard
 import app.overbay.orbit.ui.household.components.HouseholdPlanningSignalsCard
 import app.overbay.orbit.ui.household.dialogs.HouseholdMemberEditorSheet
-import app.overbay.orbit.ui.household.dialogs.InviteMemberDialog
+import app.overbay.orbit.ui.settings.sections.PartnerSharingCard
+import app.overbay.orbit.ui.settings.sheets.PartnerInviteSheet
 import app.overbay.orbit.util.DevicePosture
 import app.overbay.orbit.util.LocalDevicePosture
 
@@ -72,18 +53,25 @@ fun HouseholdScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val heroScrollState = rememberHeroScrollState()
-    var editingName by remember(uiState.householdInfo.name) { mutableStateOf(uiState.householdInfo.name) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(uiState.statusMessage) {
+        val msg = uiState.statusMessage ?: return@LaunchedEffect
+        snackbarHostState.currentSnackbarData?.dismiss()
+        snackbarHostState.showSnackbar(msg)
+        viewModel.clearStatusMessage()
+    }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val isTwoPane = maxWidth >= 600.dp || posture.supportsTwoPane
         val isDetailOpen = isTwoPane && (
             uiState.inspectingMember != null ||
-                uiState.showMemberEditor ||
-                uiState.showInviteDialog
+                uiState.showMemberEditor
             )
 
         Scaffold(
             modifier = Modifier.fillMaxSize(),
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             floatingActionButton = {
                 OrbitFloatingActionButton(
@@ -150,62 +138,6 @@ fun HouseholdScreen(
                                 )
                             }
 
-                            // 2. Household Profile Card
-                            item {
-                                OrbitSectionCard(
-                                    title = "Household Profile",
-                                    subtitle = "Workspace identity and synchronization mode"
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        OrbitTextField(
-                                            value = editingName,
-                                            onValueChange = { editingName = it },
-                                            label = { Text("Household Name") },
-                                            modifier = Modifier.weight(1f),
-                                            singleLine = true
-                                        )
-                                        Button(
-                                            onClick = { viewModel.updateHouseholdName(editingName) },
-                                            enabled = editingName.isNotBlank() && editingName != uiState.householdInfo.name
-                                        ) {
-                                            Text("Save")
-                                        }
-                                    }
-
-                                    Spacer(modifier = Modifier.height(10.dp))
-
-                                    Surface(
-                                        shape = MaterialTheme.shapes.small,
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(12.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = "Storage Environment",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            Text(
-                                                text = if (uiState.storageMode == StorageMode.LOCAL) "Local Device (Offline)" else "Self-Hosted Multi-User Server",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
                             // 2. Household Members List
                             item {
                                 HouseholdMembersCard(
@@ -233,53 +165,18 @@ fun HouseholdScreen(
                                 )
                             }
 
-                            // 4. Multi-User Collaboration / Shared Invites
+                            // 4. Household Sharing (Active Members & Pending Invitations)
                             item {
-                                OrbitSectionCard(
-                                    title = "Shared Access & Invites",
-                                    subtitle = "Collaborate with partners or financial advisors",
-                                    action = {
-                                        Button(onClick = viewModel::openInviteDialog) {
-                                            Icon(imageVector = Icons.Default.Email, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.size(6.dp))
-                                            Text("Invite Partner", style = MaterialTheme.typography.labelMedium)
-                                        }
-                                    }
-                                ) {
-                                    AnimatedContent(
-                                        targetState = uiState.shares.isEmpty(),
-                                        transitionSpec = { orbitFadeContentTransform() },
-                                        label = "householdSharesEmpty"
-                                    ) { isEmpty ->
-                                        if (isEmpty) {
-                                            Text(
-                                                text = "No active invites or shared members. Invite a spouse or co-planner to share access to this household.",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(vertical = 8.dp)
-                                            )
-                                        } else {
-                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                uiState.shares.forEach { share ->
-                                                    OrbitCompactListRow(
-                                                        title = share.invitedEmail,
-                                                        subtitle = "Role: ${share.role.name} • Status: ${if (share.acceptedAt != null) "Accepted" else "Pending Invite"}",
-                                                        trailingContent = {
-                                                            IconButton(onClick = { viewModel.revokeInvite(share.id) }) {
-                                                                Icon(
-                                                                    imageVector = Icons.Default.Person,
-                                                                    contentDescription = "Revoke",
-                                                                    tint = MaterialTheme.colorScheme.error,
-                                                                    modifier = Modifier.size(20.dp)
-                                                                )
-                                                            }
-                                                        }
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+                                PartnerSharingCard(
+                                    storageMode = uiState.storageMode,
+                                    sharingState = uiState.householdSharing,
+                                    isLoading = uiState.isLoadingSharing,
+                                    onOpenInviteDialog = viewModel::openInviteDialog,
+                                    onUpdateAccess = viewModel::updateShareAccess,
+                                    onUpdateUserAccess = viewModel::updateUserAccess,
+                                    onRequestRemoveUser = viewModel::requestRemoveUser,
+                                    onRequestRevokeShare = viewModel::requestRevokeShare
+                                )
                             }
                         }
                 }
@@ -298,8 +195,6 @@ fun HouseholdScreen(
                                 onSaveMember = viewModel::saveMember,
                                 onCloseEditMember = viewModel::closeMemberEditor,
                                 onDeleteMember = viewModel::requestDeleteMember,
-                                onInviteMember = viewModel::inviteMember,
-                                onCloseInvite = viewModel::closeInviteDialog,
                                 onDismissPane = viewModel::dismissInspectorPane
                             )
                         }
@@ -310,10 +205,12 @@ fun HouseholdScreen(
             }
         }
 
-        if (!isTwoPane && uiState.showInviteDialog) {
-            InviteMemberDialog(
-                onDismiss = viewModel::closeInviteDialog,
-                onInvite = viewModel::inviteMember
+        if (uiState.showInviteDialog) {
+            PartnerInviteSheet(
+                isSending = uiState.isSendingInvite,
+                errorMessage = uiState.inviteErrorMessage,
+                onSendInvite = viewModel::invitePartner,
+                onDismiss = viewModel::closeInviteDialog
             )
         }
 
@@ -335,6 +232,31 @@ fun HouseholdScreen(
                 isDestructive = true,
                 onConfirm = viewModel::confirmDeleteMember,
                 onDismiss = viewModel::cancelDeleteMember
+            )
+        }
+
+        uiState.userToRemove?.let { user ->
+            val label = user.displayName.ifBlank { user.email ?: user.username ?: "this member" }
+            OrbitConfirmationDialog(
+                title = "Remove Household Member?",
+                message = "Remove $label from this household? They will lose access immediately.",
+                confirmText = "Remove",
+                dismissText = "Cancel",
+                isDestructive = true,
+                onConfirm = viewModel::confirmRemoveUser,
+                onDismiss = viewModel::cancelRemoveUser
+            )
+        }
+
+        uiState.shareToRevoke?.let { share ->
+            OrbitConfirmationDialog(
+                title = "Revoke Invitation?",
+                message = "Revoke the pending household invitation for ${share.invitedEmail}?",
+                confirmText = "Revoke",
+                dismissText = "Cancel",
+                isDestructive = true,
+                onConfirm = viewModel::confirmRevokeShare,
+                onDismiss = viewModel::cancelRevokeShare
             )
         }
     }

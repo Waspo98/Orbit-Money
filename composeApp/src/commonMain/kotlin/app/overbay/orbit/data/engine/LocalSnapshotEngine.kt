@@ -84,7 +84,9 @@ class LocalSnapshotEngine(
             )
             saveSnapshot(syncResult.updatedSnapshot.copy(transactions = reconciledTransactions))
             SyncResult.Success(
-                "Synced ${syncResult.accountsSyncedCount} accounts · ${syncResult.newTransactionCount} new transactions"
+                message = "Synced ${syncResult.accountsSyncedCount} accounts · ${syncResult.newTransactionCount} new transactions",
+                newTransactionsCount = syncResult.newTransactionCount,
+                newAccountsCount = syncResult.accountsCreatedCount
             )
         } catch (e: Throwable) {
             SyncResult.Error("Direct SimpleFIN sync failed: ${e.message}", e)

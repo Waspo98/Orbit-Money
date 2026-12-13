@@ -577,6 +577,7 @@ object DashboardDataTransform {
             isReviewModalOpen = reviewState.isOpen,
             categorizeReview = if (reviewState.isOpen) {
                 reviewState.copy(
+                    mhaEnabled = base.mhaEnabled,
                     categories = snapshot.categories,
                     accounts = snapshot.accounts,
                     allTransactions = snapshot.transactions

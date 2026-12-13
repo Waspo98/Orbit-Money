@@ -222,6 +222,28 @@ fun <T> OrbitMorphingTwoColumnGrid(
         val vGap = verticalSpacing.roundToPx()
 
         val manualT = manualCollapseState.value
+        if (!canPairInTwoCols && manualT >= 0.999f) {
+            val childConstraints = Constraints(
+                minWidth = totalW,
+                maxWidth = totalW,
+                minHeight = 0,
+                maxHeight = Constraints.Infinity
+            )
+            val placeables = measurables.map { it.measure(childConstraints) }
+            var cursorY = 0
+            val yPos = IntArray(count)
+            for (i in 0 until count) {
+                yPos[i] = cursorY
+                cursorY += placeables[i].height + vGap
+            }
+            val totalH = (cursorY - vGap).coerceIn(constraints.minHeight, constraints.maxHeight)
+            return@Layout layout(totalW, totalH) {
+                for (i in 0 until count) {
+                    placeables[i].placeRelative(x = 0, y = yPos[i])
+                }
+            }
+        }
+
         val splitT = if (collapseWhenSplitOpen && splitState.isInsideSplitLayout) {
             splitState.splitProgressProvider()
         } else 0f

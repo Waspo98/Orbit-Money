@@ -298,6 +298,8 @@ fun AccountGroupPreviewStack(
                         fontWeight = FontWeight.Bold
                     ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier.padding(horizontal = 5.5.dp, vertical = 1.dp)
                 )
             }

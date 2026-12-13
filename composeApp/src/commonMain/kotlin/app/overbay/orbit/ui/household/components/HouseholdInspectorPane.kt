@@ -36,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.overbay.orbit.data.model.HouseholdMember
-import app.overbay.orbit.data.model.HouseholdRole
 import app.overbay.orbit.domain.LocalDateUtils
 import app.overbay.orbit.domain.MoneyUtils
 import app.overbay.orbit.theme.OrbitSprings
@@ -45,7 +44,6 @@ import app.overbay.orbit.ui.components.OrbitMiniStatRow
 import app.overbay.orbit.ui.household.HouseholdCalculations
 import app.overbay.orbit.ui.household.HouseholdUiState
 import app.overbay.orbit.ui.household.dialogs.HouseholdMemberEditorContent
-import app.overbay.orbit.ui.household.dialogs.InviteMemberContent
 import app.overbay.orbit.util.LocalOrbitHaptics
 import kotlin.math.roundToInt
 
@@ -56,13 +54,10 @@ fun HouseholdInspectorPane(
     onSaveMember: (HouseholdMember, String?) -> Unit,
     onCloseEditMember: () -> Unit,
     onDeleteMember: (HouseholdMember) -> Unit,
-    onInviteMember: (email: String, role: HouseholdRole) -> Unit,
-    onCloseInvite: () -> Unit,
     onDismissPane: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val activeMode = when {
-        state.showInviteDialog -> "INVITE"
         state.showMemberEditor -> "MEMBER_EDIT"
         state.inspectingMember != null -> "MEMBER_DETAIL"
         else -> "NONE"
@@ -78,18 +73,6 @@ fun HouseholdInspectorPane(
         label = "HouseholdInspectorModeTransition"
     ) { mode ->
         when (mode) {
-            "INVITE" -> {
-                InviteMemberContent(
-                    onDismiss = {
-                        if (state.inspectingMember != null) {
-                            onCloseInvite()
-                        } else {
-                            onDismissPane()
-                        }
-                    },
-                    onInvite = onInviteMember
-                )
-            }
             "MEMBER_EDIT" -> {
                 HouseholdMemberEditorContent(
                     member = state.editingMember,

@@ -18,7 +18,6 @@ import app.overbay.orbit.domain.RuleMatcherEngine
 import app.overbay.orbit.ui.components.TransactionFilterDraft
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -45,7 +44,8 @@ class TransactionsViewModel(
     private val _currentPage = MutableStateFlow(1)
     private val _overlays = MutableStateFlow(TransactionsOverlayState())
     private val _isSyncing = MutableStateFlow(false)
-    private val _syncToastMessage = MutableStateFlow<String?>(null)
+    private val _syncSnackbarEvent = MutableStateFlow<SyncSnackbarEvent?>(null)
+    private var nextSyncSnackbarId = 0L
 
     init {
         viewModelScope.launch {
@@ -97,8 +97,8 @@ class TransactionsViewModel(
         baseStateFlow,
         _overlays,
         _isSyncing,
-        _syncToastMessage
-    ) { base, overlays, isSyncing, syncToast ->
+        _syncSnackbarEvent
+    ) { base, overlays, isSyncing, syncSnackbarEvent ->
         base.copy(
             isSearchActive = overlays.isSearchActive,
             selectedTransactionIds = overlays.selectedIds,
@@ -119,7 +119,7 @@ class TransactionsViewModel(
             categoryPickerTransactionId = overlays.categoryPickerTransactionId,
             showCustomizeActionsSheet = overlays.showCustomizeActionsSheet,
             isSyncing = isSyncing,
-            syncToastMessage = syncToast
+            syncSnackbarEvent = syncSnackbarEvent
         )
     }.flowOn(computeDispatcher)
         .stateIn(
@@ -144,25 +144,10 @@ class TransactionsViewModel(
     fun setSingleDeleteConfirmId(id: Long?) { _overlays.update { it.copy(singleDeleteConfirmId = id) } }
     fun setShowCategoryBatchPicker(show: Boolean) { _overlays.update { it.copy(showCategoryBatchPicker = show) } }
 
-    fun setPageSize(size: Int) {
-        _pageSize.value = size
-        _currentPage.value = 1
-    }
-
-    fun setCurrentPage(page: Int) {
-        val maxPages = uiState.value.totalPages
-        _currentPage.value = page.coerceIn(1, maxPages)
-    }
-
-    fun nextPage() {
-        val next = _currentPage.value + 1
-        if (next <= uiState.value.totalPages) _currentPage.value = next
-    }
-
-    fun prevPage() {
-        val prev = _currentPage.value - 1
-        if (prev >= 1) _currentPage.value = prev
-    }
+    fun setPageSize(size: Int) { _pageSize.value = size; _currentPage.value = 1 }
+    fun setCurrentPage(page: Int) { _currentPage.value = page.coerceIn(1, uiState.value.totalPages) }
+    fun nextPage() { val next = _currentPage.value + 1; if (next <= uiState.value.totalPages) _currentPage.value = next }
+    fun prevPage() { val prev = _currentPage.value - 1; if (prev >= 1) _currentPage.value = prev }
 
     fun clearFilters() {
         setSearchQuery("")
@@ -299,17 +284,20 @@ class TransactionsViewModel(
         if (_isSyncing.value) return
         viewModelScope.launch(computeDispatcher) {
             _isSyncing.value = true
-            _syncToastMessage.value = "Syncing transactions with SimpleFIN..."
             val result = repository.sync(force = true)
             _isSyncing.value = false
-            _syncToastMessage.value = when (result) {
-                is SyncResult.Success -> result.message.ifBlank { "SimpleFIN sync complete" }
+            val message = when (result) {
+                is SyncResult.Success -> formatSyncSummaryMessage(result.newTransactionsCount, result.newAccountsCount)
                 is SyncResult.Error -> result.message
-                SyncResult.NoOp -> "Transactions up to date"
+                SyncResult.NoOp -> "No new transactions"
             }
-            delay(2600L)
-            _syncToastMessage.value = null
+            nextSyncSnackbarId += 1L
+            _syncSnackbarEvent.value = SyncSnackbarEvent(id = nextSyncSnackbarId, message = message)
         }
+    }
+
+    fun clearSyncSnackbar(eventId: Long) {
+        if (_syncSnackbarEvent.value?.id == eventId) _syncSnackbarEvent.value = null
     }
 
     fun saveTransaction(

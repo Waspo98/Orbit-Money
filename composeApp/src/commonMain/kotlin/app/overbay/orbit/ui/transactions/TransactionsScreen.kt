@@ -5,7 +5,11 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -39,6 +43,17 @@ fun TransactionsScreen(
     val state by viewModel.uiState.collectAsState()
     val posture = LocalDevicePosture.current
     val haptics = LocalOrbitHaptics.current
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(state.syncSnackbarEvent) {
+        val event = state.syncSnackbarEvent ?: return@LaunchedEffect
+        snackbarHostState.currentSnackbarData?.dismiss()
+        snackbarHostState.showSnackbar(
+            message = event.message,
+            duration = SnackbarDuration.Short
+        )
+        viewModel.clearSyncSnackbar(event.id)
+    }
 
     BackHandler(enabled = state.isSelectionMode) {
         haptics.tick()
@@ -59,6 +74,7 @@ fun TransactionsScreen(
             )
 
         Scaffold(
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
                 if (state.isSelectionMode) {

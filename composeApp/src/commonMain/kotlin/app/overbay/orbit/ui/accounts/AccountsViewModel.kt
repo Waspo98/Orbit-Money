@@ -179,7 +179,7 @@ class AccountsViewModel(
             historyBalanceRecords = historyRecords,
             historyChangedBalanceRecords = changedHistoryRecords,
             showAddRecordDialog = addRecord.showAddRecordDialog,
-            addRecordAccount = addRecord.addRecordAccount, accountGroupWideSpans = data.preferences.accountGroupWideSpans,
+            addRecordAccount = addRecord.addRecordAccount,
             isSyncing = syncReorder.syncing, syncErrorMessage = syncReorder.err, isLoading = false,
             mhaEnabled = data.preferences.mhaTrackerEnabled,
             rewardsToolsEnabled = resolvedRewardsToolsEnabled,
@@ -404,16 +404,6 @@ class AccountsViewModel(
 
     fun requestSnapshotReminder(onNavigate: ((OrbitNavKey) -> Unit)? = null) {
         onNavigate?.invoke(OrbitNavKey.Settings(SettingsSection.NOTIFICATIONS))
-    }
-
-    fun toggleGroupWideSpan(category: AccountTypeCategory) {
-        viewModelScope.launch {
-            val currentSpans = repository.preferences.value.accountGroupWideSpans
-            val currentSpan = currentSpans[category.name] ?: 1
-            val nextSpan = if (currentSpan == 1) 2 else 1
-            val updated = currentSpans + (category.name to nextSpan)
-            repository.updatePreferences(repository.preferences.value.copy(accountGroupWideSpans = updated))
-        }
     }
 
     fun updateCardPerksWidgets(transform: (List<app.overbay.orbit.data.model.DashboardWidgetConfig>) -> List<app.overbay.orbit.data.model.DashboardWidgetConfig>) =

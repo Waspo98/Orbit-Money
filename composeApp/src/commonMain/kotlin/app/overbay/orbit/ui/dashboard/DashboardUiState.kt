@@ -331,11 +331,14 @@ data class CategorizeReviewState(
     val isCategoryPickerOpen: Boolean = false,
     val pendingConfirmCategoryId: Long? = null,
     val ruleDraftTransaction: ReviewQueueCandidate? = null,
+    val editingTransactionId: Long? = null,
+    val mhaEnabled: Boolean = false,
     val categories: List<Category> = emptyList(),
     val accounts: List<Account> = emptyList(),
     val allTransactions: List<Transaction> = emptyList()
 ) {
     val currentTxn: ReviewQueueCandidate? get() = items.getOrNull(currentIndex)
+    val editingTransaction: Transaction? get() = editingTransactionId?.let { id -> allTransactions.find { it.id == id } }
     val isBatchComplete: Boolean get() = batchReviewed >= 10 || (currentTxn == null && items.isNotEmpty())
 }
 

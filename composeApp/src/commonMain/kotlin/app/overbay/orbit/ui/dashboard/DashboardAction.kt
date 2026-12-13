@@ -1,6 +1,7 @@
 package app.overbay.orbit.ui.dashboard
 
 import app.overbay.orbit.data.model.TransactionRule
+import app.overbay.orbit.domain.Cents
 
 sealed interface DashboardAction {
     data object Refresh : DashboardAction
@@ -35,6 +36,22 @@ sealed interface DashboardAction {
     data object OpenReviewRuleCreator : DashboardAction
     data object CloseReviewRuleCreator : DashboardAction
     data class SaveReviewRule(val rule: TransactionRule) : DashboardAction
+    data object OpenReviewTransactionEditor : DashboardAction
+    data object CloseReviewTransactionEditor : DashboardAction
+    data class SaveReviewTransactionEdit(
+        val id: Long,
+        val merchant: String,
+        val amountCents: Cents,
+        val date: String,
+        val categoryId: Long?,
+        val notes: String?,
+        val isTransfer: Boolean,
+        val isIgnored: Boolean,
+        val mhaEligible: Boolean?,
+        val accountId: Long?
+    ) : DashboardAction
+    data class ResetReviewTransactionToOriginal(val id: Long) : DashboardAction
+    data class DeleteReviewTransaction(val id: Long) : DashboardAction
 
     // Recent Transaction Quick Actions & Overlays
     data class ToggleExpandRecentTransaction(val transactionId: Long) : DashboardAction

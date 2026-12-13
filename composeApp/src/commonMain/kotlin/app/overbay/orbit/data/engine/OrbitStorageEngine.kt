@@ -15,7 +15,11 @@ import app.overbay.orbit.data.model.UpcomingItem
  * Result of a background or user-initiated synchronization event.
  */
 sealed interface SyncResult {
-    data class Success(val message: String = "Sync completed successfully") : SyncResult
+    data class Success(
+        val message: String = "Sync completed successfully",
+        val newTransactionsCount: Int = 0,
+        val newAccountsCount: Int = 0
+    ) : SyncResult
     data object NoOp : SyncResult
     data class Error(val message: String, val throwable: Throwable? = null) : SyncResult
 }

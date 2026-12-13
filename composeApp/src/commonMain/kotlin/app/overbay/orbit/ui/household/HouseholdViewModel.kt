@@ -5,11 +5,10 @@ import androidx.lifecycle.viewModelScope
 import app.overbay.orbit.data.*
 import app.overbay.orbit.data.OrbitRepository
 import app.overbay.orbit.data.model.HouseholdIncomeRecord
-import app.overbay.orbit.data.model.HouseholdInfo
 import app.overbay.orbit.data.model.HouseholdMember
-import app.overbay.orbit.data.model.HouseholdRole
 import app.overbay.orbit.data.model.HouseholdShare
-import app.overbay.orbit.domain.LocalDateUtils
+import app.overbay.orbit.data.model.HouseholdUserAccess
+import app.overbay.orbit.data.model.StorageMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,15 +53,27 @@ class HouseholdViewModel(
         scope.launch {
             repository.storageMode.collect { mode ->
                 _uiState.update { it.copy(storageMode = mode) }
+                if (mode == StorageMode.SELF_HOSTED) {
+                    loadHouseholdSharing()
+                } else {
+                    _uiState.update { it.copy(householdSharing = null, isLoadingSharing = false) }
+                }
             }
         }
     }
 
-    fun updateHouseholdName(name: String) {
-        val updated = _uiState.value.householdInfo.copy(name = name.trim())
-        _uiState.update { it.copy(householdInfo = updated) }
+    fun loadHouseholdSharing(showLoading: Boolean = _uiState.value.householdSharing == null) {
+        if (showLoading) {
+            _uiState.update { it.copy(isLoadingSharing = true) }
+        }
         scope.launch {
-            repository.updateHouseholdInfo(updated)
+            val res = repository.fetchHouseholdSharing()
+            _uiState.update {
+                it.copy(
+                    householdSharing = res.getOrNull() ?: it.householdSharing,
+                    isLoadingSharing = false
+                )
+            }
         }
     }
 
@@ -136,11 +147,98 @@ class HouseholdViewModel(
         }
     }
 
-    fun inviteMember(email: String, role: HouseholdRole) {
-        _uiState.update { it.copy(showInviteDialog = false) }
+    fun invitePartner(email: String, role: String = "member", accessLevel: String = "write") {
+        if (_uiState.value.isSendingInvite) return
+        val trimmedEmail = email.trim()
+        _uiState.update { it.copy(isSendingInvite = true, inviteErrorMessage = null) }
         scope.launch {
-            repository.inviteHouseholdPartner(email = email.trim(), role = role.name.lowercase())
+            val res = repository.inviteHouseholdPartner(email = trimmedEmail, role = role, accessLevel = accessLevel)
+            if (res.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        showInviteDialog = false,
+                        isSendingInvite = false,
+                        inviteErrorMessage = null,
+                        statusMessage = "Invitation sent to $trimmedEmail"
+                    )
+                }
+                if (_uiState.value.storageMode == StorageMode.SELF_HOSTED) {
+                    loadHouseholdSharing(showLoading = false)
+                }
+            } else {
+                val err = res.exceptionOrNull()?.message ?: "Unknown error"
+                _uiState.update {
+                    it.copy(
+                        isSendingInvite = false,
+                        inviteErrorMessage = "Invite failed: $err"
+                    )
+                }
+            }
         }
+    }
+
+    fun updateShareAccess(shareId: Long, accessLevel: String) {
+        scope.launch {
+            val res = repository.updatePartnerShareAccess(shareId, accessLevel)
+            if (res.isSuccess) {
+                _uiState.update { it.copy(statusMessage = "Invitation permissions updated") }
+                loadHouseholdSharing(showLoading = false)
+            } else {
+                val err = res.exceptionOrNull()?.message ?: "Unknown error"
+                _uiState.update { it.copy(statusMessage = "Failed to update access: $err") }
+            }
+        }
+    }
+
+    fun updateUserAccess(userId: Long, accessLevel: String) {
+        scope.launch {
+            val res = repository.updateHouseholdMemberUserAccess(userId, accessLevel)
+            if (res.isSuccess) {
+                _uiState.update { it.copy(statusMessage = "Member permissions updated") }
+                loadHouseholdSharing(showLoading = false)
+            } else {
+                val err = res.exceptionOrNull()?.message ?: "Unknown error"
+                _uiState.update { it.copy(statusMessage = "Failed to update permissions: $err") }
+            }
+        }
+    }
+
+    fun requestRemoveUser(user: HouseholdUserAccess) {
+        _uiState.update { it.copy(userToRemove = user) }
+    }
+
+    fun cancelRemoveUser() {
+        _uiState.update { it.copy(userToRemove = null) }
+    }
+
+    fun confirmRemoveUser() {
+        val user = _uiState.value.userToRemove ?: return
+        _uiState.update { it.copy(userToRemove = null) }
+        scope.launch {
+            val res = repository.removeHouseholdMemberUser(user.id)
+            if (res.isSuccess) {
+                val label = user.displayName.ifBlank { user.email ?: user.username ?: "Member" }
+                _uiState.update { it.copy(statusMessage = "$label removed from household") }
+                loadHouseholdSharing(showLoading = false)
+            } else {
+                val err = res.exceptionOrNull()?.message ?: "Unknown error"
+                _uiState.update { it.copy(statusMessage = "Failed to remove member: $err") }
+            }
+        }
+    }
+
+    fun requestRevokeShare(share: HouseholdShare) {
+        _uiState.update { it.copy(shareToRevoke = share) }
+    }
+
+    fun cancelRevokeShare() {
+        _uiState.update { it.copy(shareToRevoke = null) }
+    }
+
+    fun confirmRevokeShare() {
+        val share = _uiState.value.shareToRevoke ?: return
+        _uiState.update { it.copy(shareToRevoke = null) }
+        revokeInvite(share.id)
     }
 
     fun revokeInvite(shareId: Long) {
@@ -148,21 +246,35 @@ class HouseholdViewModel(
             current.copy(shares = current.shares.filterNot { it.id == shareId })
         }
         scope.launch {
-            repository.revokePartnerShare(shareId)
+            val res = repository.revokePartnerShare(shareId)
+            if (res.isSuccess) {
+                _uiState.update { it.copy(statusMessage = "Invitation revoked") }
+                if (_uiState.value.storageMode == StorageMode.SELF_HOSTED) {
+                    loadHouseholdSharing(showLoading = false)
+                }
+            } else {
+                val err = res.exceptionOrNull()?.message ?: "Unknown error"
+                _uiState.update { it.copy(statusMessage = "Failed to revoke invitation: $err") }
+            }
         }
+    }
+
+    fun clearStatusMessage() {
+        _uiState.update { it.copy(statusMessage = null) }
     }
 
     fun openInviteDialog() {
         _uiState.update {
             it.copy(
                 showInviteDialog = true,
-                showMemberEditor = false
+                isSendingInvite = false,
+                inviteErrorMessage = null
             )
         }
     }
 
     fun closeInviteDialog() {
-        _uiState.update { it.copy(showInviteDialog = false) }
+        _uiState.update { it.copy(showInviteDialog = false, isSendingInvite = false, inviteErrorMessage = null) }
     }
 
     fun openMemberEditor(member: HouseholdMember? = null) {

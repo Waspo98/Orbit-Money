@@ -240,51 +240,37 @@ class DashboardViewModel(
         }
     }
 
+    private fun updatePrefAsync(transform: (OrbitPreferences) -> OrbitPreferences) {
+        viewModelScope.launch(computeDispatcher) {
+            repository.updatePreferences(transform(repository.preferences.value))
+        }
+    }
+
     fun hideBiggestTransaction(transactionId: Long) {
         val updated = _hiddenBiggestIds.value + transactionId
         _hiddenBiggestIds.value = updated
-        viewModelScope.launch(computeDispatcher) {
-            repository.updatePreferences(
-                repository.preferences.value.copy(dashboardHiddenBiggestIds = updated.toList())
-            )
-        }
+        updatePrefAsync { it.copy(dashboardHiddenBiggestIds = updated.toList()) }
     }
 
     fun resetHiddenBiggestTransactions() {
         _hiddenBiggestIds.value = emptySet()
-        viewModelScope.launch(computeDispatcher) {
-            repository.updatePreferences(
-                repository.preferences.value.copy(dashboardHiddenBiggestIds = emptyList())
-            )
-        }
+        updatePrefAsync { it.copy(dashboardHiddenBiggestIds = emptyList()) }
     }
 
     fun setGoalFocus(goalId: Long) {
         _focusedGoalId.value = goalId
-        viewModelScope.launch(computeDispatcher) {
-            repository.updatePreferences(
-                repository.preferences.value.copy(dashboardFocusedGoalId = goalId)
-            )
-        }
+        updatePrefAsync { it.copy(dashboardFocusedGoalId = goalId) }
     }
 
     fun setRetirementAge(age: Int) {
         val coerced = age.coerceIn(50, 80)
         _retirementAge.value = coerced
-        viewModelScope.launch(computeDispatcher) {
-            repository.updatePreferences(
-                repository.preferences.value.copy(dashboardRetirementAge = coerced)
-            )
-        }
+        updatePrefAsync { it.copy(dashboardRetirementAge = coerced) }
     }
 
     fun setRetirementPreset(preset: String) {
         _retirementPreset.value = preset
-        viewModelScope.launch(computeDispatcher) {
-            repository.updatePreferences(
-                repository.preferences.value.copy(dashboardRetirementPreset = preset)
-            )
-        }
+        updatePrefAsync { it.copy(dashboardRetirementPreset = preset) }
     }
 
     fun openCategorizeReview() = loadReviewQueue(funMode = false)
@@ -430,13 +416,44 @@ class DashboardViewModel(
     }
 
     fun openReviewRuleCreator() {
-        val state = _reviewState.value
-        val current = state.currentTxn ?: return
-        _reviewState.value = state.copy(ruleDraftTransaction = current)
+        val current = _reviewState.value.currentTxn ?: return
+        _reviewState.value = _reviewState.value.copy(ruleDraftTransaction = current, editingTransactionId = null)
     }
 
-    fun closeReviewRuleCreator() {
-        _reviewState.value = _reviewState.value.copy(ruleDraftTransaction = null)
+    fun closeReviewRuleCreator() { _reviewState.value = _reviewState.value.copy(ruleDraftTransaction = null) }
+
+    fun openReviewTransactionEditor() {
+        val current = _reviewState.value.currentTxn ?: return
+        _reviewState.value = _reviewState.value.copy(editingTransactionId = current.id, ruleDraftTransaction = null)
+    }
+
+    fun closeReviewTransactionEditor() { _reviewState.value = _reviewState.value.copy(editingTransactionId = null) }
+
+    fun saveReviewTransactionEdit(edit: DashboardAction.SaveReviewTransactionEdit) {
+        val snap = repository.snapshot.value
+        val existing = snap.transactions.find { it.id == edit.id } ?: return
+        val updated = DashboardReviewEditHelper.applyUserEdit(existing, edit)
+        _reviewState.value = DashboardReviewEditHelper.withUpdatedTransaction(
+            _reviewState.value, updated, snap.categories, snap.accounts
+        )
+        viewModelScope.launch(computeDispatcher) { repository.saveTransaction(updated) }
+    }
+
+    fun resetReviewTransactionToOriginal(id: Long) {
+        _reviewState.value = _reviewState.value.copy(editingTransactionId = null)
+        viewModelScope.launch(computeDispatcher) {
+            repository.resetTransaction(id)
+            val snap = repository.snapshot.value
+            val refreshed = snap.transactions.find { it.id == id } ?: return@launch
+            _reviewState.value = DashboardReviewEditHelper.withUpdatedTransaction(
+                _reviewState.value, refreshed, snap.categories, snap.accounts
+            )
+        }
+    }
+
+    fun deleteReviewTransaction(id: Long) {
+        _reviewState.value = DashboardReviewEditHelper.withDeletedTransaction(_reviewState.value, id)
+        viewModelScope.launch(computeDispatcher) { repository.deleteTransaction(id) }
     }
 
     fun saveReviewRule(rule: TransactionRule) {
@@ -498,6 +515,11 @@ class DashboardViewModel(
             DashboardAction.OpenReviewRuleCreator -> openReviewRuleCreator()
             DashboardAction.CloseReviewRuleCreator -> closeReviewRuleCreator()
             is DashboardAction.SaveReviewRule -> saveReviewRule(action.rule)
+            DashboardAction.OpenReviewTransactionEditor -> openReviewTransactionEditor()
+            DashboardAction.CloseReviewTransactionEditor -> closeReviewTransactionEditor()
+            is DashboardAction.SaveReviewTransactionEdit -> saveReviewTransactionEdit(action)
+            is DashboardAction.ResetReviewTransactionToOriginal -> resetReviewTransactionToOriginal(action.id)
+            is DashboardAction.DeleteReviewTransaction -> deleteReviewTransaction(action.id)
             is DashboardAction.ToggleExpandRecentTransaction -> _recentTxnOverlay.value = _recentTxnOverlay.value.copy(
                 expandedTransactionId = if (_recentTxnOverlay.value.expandedTransactionId == action.transactionId) null else action.transactionId
             )
@@ -575,23 +597,7 @@ class DashboardViewModel(
         }
     }
 
-    private data class TransformInput1(
-        val snapshot: app.overbay.orbit.data.model.OrbitWorkspaceSnapshot,
-        val selectedMonth: String,
-        val isRefreshing: Boolean,
-        val isCustomizing: Boolean,
-        val syncError: String?
-    )
-
-    private data class TransformInput2(
-        val hiddenBiggestIds: Set<Long>,
-        val focusedGoalId: Long?,
-        val retirementAge: Int,
-        val retirementPreset: String
-    )
-
-    private data class CoreDashboardSnapshot(
-        val snapshot: app.overbay.orbit.data.model.OrbitWorkspaceSnapshot,
-        val uiState: DashboardUiState
-    )
+    private data class TransformInput1(val snapshot: app.overbay.orbit.data.model.OrbitWorkspaceSnapshot, val selectedMonth: String, val isRefreshing: Boolean, val isCustomizing: Boolean, val syncError: String?)
+    private data class TransformInput2(val hiddenBiggestIds: Set<Long>, val focusedGoalId: Long?, val retirementAge: Int, val retirementPreset: String)
+    private data class CoreDashboardSnapshot(val snapshot: app.overbay.orbit.data.model.OrbitWorkspaceSnapshot, val uiState: DashboardUiState)
 }

@@ -86,7 +86,6 @@ data class AccountsUiState(
     val deleteWarning524Date: String? = null,
     val deleteBlockedAccount: Account? = null,
     val deleteBlockedTransactionCount: Int = 0,
-    val accountGroupWideSpans: Map<String, Int> = emptyMap(),
     val isSyncing: Boolean = false,
     val syncErrorMessage: String? = null,
     val isLoading: Boolean = false,

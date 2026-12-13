@@ -119,6 +119,7 @@ router.post('/sync', requireAuth, async (req, res) => {
         success: true,
         status: result.status,
         transactions_inserted: result.inserted ?? 0,
+        accounts_created: result.accountsCreated ?? 0,
         accounts_unmatched: result.accountsUnmatched ?? 0,
         accounts_flagged_missing: result.accountsFlaggedMissing ?? 0
       });

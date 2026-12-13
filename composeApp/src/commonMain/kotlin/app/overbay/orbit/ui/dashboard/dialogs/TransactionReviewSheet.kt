@@ -18,7 +18,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.overbay.orbit.data.model.RuleCondition
@@ -32,6 +35,7 @@ import app.overbay.orbit.ui.components.OrbitSheetHeader
 import app.overbay.orbit.ui.dashboard.CategorizeReviewState
 import app.overbay.orbit.ui.dashboard.DashboardAction
 import app.overbay.orbit.ui.rules.sheets.RuleEditorSheet
+import app.overbay.orbit.ui.transactions.sheets.TransactionEditorSheet
 
 private val ReviewStageScaleInSpring = spring<Float>(
     dampingRatio = Spring.DampingRatioLowBouncy,
@@ -185,6 +189,54 @@ fun TransactionReviewSheet(
             },
             onDismiss = { onAction(DashboardAction.CloseReviewRuleCreator) },
             sourceTransaction = state.allTransactions.find { it.id == ruleTxn.id }
+        )
+    }
+
+    var pendingDeleteId by remember { mutableStateOf<Long?>(null) }
+    val editingTxn = state.editingTransaction
+    if (editingTxn != null) {
+        TransactionEditorSheet(
+            transaction = editingTxn,
+            categories = state.categories,
+            accounts = state.accounts,
+            onSave = { id, merchant, amount, date, catId, notes, isTrans, isIgn, mha, acctId ->
+                onAction(
+                    DashboardAction.SaveReviewTransactionEdit(
+                        id = id,
+                        merchant = merchant,
+                        amountCents = amount,
+                        date = date,
+                        categoryId = catId,
+                        notes = notes,
+                        isTransfer = isTrans,
+                        isIgnored = isIgn,
+                        mhaEligible = mha,
+                        accountId = acctId
+                    )
+                )
+            },
+            onResetToOriginal = { id -> onAction(DashboardAction.ResetReviewTransactionToOriginal(id)) },
+            onDelete = { id -> pendingDeleteId = id },
+            onDismiss = { onAction(DashboardAction.CloseReviewTransactionEditor) },
+            onCreateRule = {
+                onAction(DashboardAction.CloseReviewTransactionEditor)
+                onAction(DashboardAction.OpenReviewRuleCreator)
+            },
+            showMhaOption = state.mhaEnabled
+        )
+    }
+
+    pendingDeleteId?.let { deleteId ->
+        OrbitConfirmationDialog(
+            title = "Delete Transaction?",
+            message = "Are you sure you want to permanently delete this transaction?",
+            confirmText = "Delete",
+            isDestructive = true,
+            onConfirm = {
+                pendingDeleteId = null
+                onAction(DashboardAction.DeleteReviewTransaction(deleteId))
+            },
+            onDismiss = { pendingDeleteId = null }
         )
     }
 }

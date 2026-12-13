@@ -86,6 +86,23 @@ internal data class TransactionsNavSnapshot(
     val showEditorSheet: Boolean = false
 )
 
+data class SyncSnackbarEvent(
+    val id: Long,
+    val message: String
+)
+
+internal fun formatSyncSummaryMessage(newTransactions: Int, newAccounts: Int): String {
+    val parts = buildList {
+        if (newTransactions > 0) {
+            add("$newTransactions new ${if (newTransactions == 1) "transaction" else "transactions"}")
+        }
+        if (newAccounts > 0) {
+            add("$newAccounts new ${if (newAccounts == 1) "account" else "accounts"}")
+        }
+    }
+    return if (parts.isEmpty()) "No new transactions" else parts.joinToString(" and ")
+}
+
 data class TransactionsUiState(
     val transactions: List<Transaction> = emptyList(),
     val filteredTransactions: List<Transaction> = emptyList(),
@@ -124,7 +141,7 @@ data class TransactionsUiState(
     val nextRulePriority: Int = 10,
     val isLoading: Boolean = false,
     val isSyncing: Boolean = false,
-    val syncToastMessage: String? = null,
+    val syncSnackbarEvent: SyncSnackbarEvent? = null,
     val totalExpenseCents: Cents = 0L,
     val totalIncomeCents: Cents = 0L,
     val netCashflowCents: Cents = 0L,

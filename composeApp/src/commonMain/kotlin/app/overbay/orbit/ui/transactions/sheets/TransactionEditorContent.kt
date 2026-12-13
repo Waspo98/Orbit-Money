@@ -78,8 +78,8 @@ fun TransactionEditorContent(
         accountId: Long?
     ) -> Unit,
     onResetToOriginal: (Long) -> Unit,
-    onDelete: (Long) -> Unit,
-    onSplit: (Long) -> Unit,
+    onDelete: ((Long) -> Unit)? = null,
+    onSplit: ((Long) -> Unit)? = null,
     onDismiss: () -> Unit,
     onCreateRule: ((Transaction) -> Unit)? = null,
     onMarkRecurring: ((Transaction) -> Unit)? = null,
@@ -167,7 +167,7 @@ fun TransactionEditorContent(
                             label = "Import CSV",
                             onClick = { onImportCsv() }
                         )
-                    } else if (isEditing) {
+                    } else if (isEditing && onDelete != null) {
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
@@ -298,7 +298,7 @@ fun TransactionEditorContent(
                         onMhaEligibleChange = { mhaEligible = it },
                         isIgnored = isIgnored,
                         onIgnoredChange = { isIgnored = it },
-                        onSplit = if (isEditing) ({ onSplit(transaction.id) }) else null,
+                        onSplit = if (isEditing && onSplit != null) ({ onSplit(transaction.id) }) else null,
                         onCreateRule = if (isEditing && onCreateRule != null) ({ onCreateRule(transaction) }) else null,
                         onMarkRecurring = if (isEditing && onMarkRecurring != null) ({ onMarkRecurring(transaction) }) else null,
                         onRestoreOriginal = if (isEditing && hasEdits) ({ onResetToOriginal(transaction.id) }) else null,
