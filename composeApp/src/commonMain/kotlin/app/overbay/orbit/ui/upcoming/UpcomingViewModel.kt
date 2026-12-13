@@ -20,6 +20,7 @@ import app.overbay.orbit.domain.ProjectedAmountResult
 import app.overbay.orbit.domain.UpcomingCashFlowSummary
 import app.overbay.orbit.domain.UpcomingEngine
 import app.overbay.orbit.domain.UpcomingScheduleHelper
+import app.overbay.orbit.domain.UpcomingSuggestionEngine
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -54,6 +55,10 @@ class UpcomingViewModel(
     private val _showHistoryModal = MutableStateFlow(false)
     private val _historyItem = MutableStateFlow<UpcomingItem?>(null)
     private val _showAddFromTxModal = MutableStateFlow(false)
+    private val _showSuggestionsSheet = MutableStateFlow(false)
+    private val _isSuggestionsBannerDismissed = MutableStateFlow(false)
+    private val _snackbarMessage = MutableStateFlow<String?>(null)
+    private val _lastAcceptedItemIds = MutableStateFlow<List<Long>>(emptyList())
 
     private val dataFlow = combine(
         repository.upcomingItems,
@@ -78,56 +83,39 @@ class UpcomingViewModel(
 
         val prefDismissed = repository.preferences.value.dismissedRecurringKeys
         val allDismissed = prefDismissed + localDismissed
-        val existingMerchants = data.items.mapNotNull { it.merchant?.lowercase() }.toSet() + allDismissed
+        val itemKeys = data.items.flatMap { item ->
+            val label = item.merchant?.takeIf { it.isNotBlank() } ?: item.name
+            listOfNotNull(
+                label.lowercase().trim().takeIf { it.isNotEmpty() },
+                UpcomingSuggestionEngine.canonicalMerchantKey(label).takeIf { it.isNotEmpty() },
+                UpcomingSuggestionEngine.canonicalSuggestionKey(label, item.direction).takeIf { it.isNotBlank() }
+            )
+        }.toSet()
+        val blockedKeys = itemKeys + allDismissed
 
         val detected = UpcomingEngine.detectRecurringCandidates(
             transactions = data.transactions,
-            existingMerchants = existingMerchants,
+            existingMerchants = blockedKeys,
             todayDate = todayIso,
             categoryMap = categoryMap
         )
 
-        val snapshotSuggestions = repository.snapshot.value.upcomingSuggestions.filter {
-            it.merchant !in allDismissed && it.merchant.lowercase() !in allDismissed
+        val snapshotSuggestions = repository.snapshot.value.upcomingSuggestions.filterNot { suggestion ->
+            UpcomingSuggestionEngine.matchesExistingOrDismissed(suggestion.merchant, suggestion.direction, blockedKeys)
         }
         val mergedSuggestions = (snapshotSuggestions + detected)
-            .distinctBy { it.merchant.lowercase().trim() }
-            .sortedByDescending { it.confidenceScore }
+            .distinctBy { UpcomingSuggestionEngine.canonicalSuggestionKey(it.merchant, it.direction) }
+            .sortedWith(
+                compareByDescending<RecurringCandidate> { it.confidenceScore }
+                    .thenByDescending { it.transactionCount }
+                    .thenBy { it.nextProjectedDate }
+            )
 
         val projectedAmounts = data.items.associate { item ->
             item.id to UpcomingScheduleHelper.computeProjectedAmount(item, data.transactions, todayIso)
         }
 
-        var totalExpense = 0L
-        var totalIncome = 0L
-        var incomeCents = 0L
-        var givingCents = 0L
-        var subscriptionsCents = 0L
-        var billsCents = 0L
-
-        for (item in data.items.filter { it.status == UpcomingStatus.ACTIVE }) {
-            val amount = projectedAmounts[item.id]?.amountCents ?: item.amountCents
-            val absAmount = abs(amount)
-            val cat = categoryMap[item.categoryId]
-            val isInc = item.direction.lowercase() == "income" || item.kind == UpcomingKind.INCOME
-            if (isInc) {
-                totalIncome += absAmount
-                incomeCents += absAmount
-            } else {
-                totalExpense += absAmount
-                val text = "${item.name} ${item.merchant ?: ""} ${item.notes ?: ""} ${cat?.name ?: ""}".lowercase()
-                val isGiving = item.kind == UpcomingKind.GIVING || UpcomingScheduleHelper.GIVING_HINTS.any { text.contains(it) }
-                if (isGiving) {
-                    givingCents += absAmount
-                } else if (item.kind == UpcomingKind.SUBSCRIPTION) {
-                    subscriptionsCents += absAmount
-                } else {
-                    billsCents += absAmount
-                }
-            }
-        }
-
-        val cashFlow = UpcomingScheduleHelper.calculateCashFlow(data.items, data.transactions, todayIso)
+        val cashFlow = UpcomingScheduleHelper.calculateCashFlow(data.items, data.transactions, todayIso, categoryMap)
         val recentTxns = data.transactions
             .filter { !it.effectiveIsIgnored && !it.effectiveIsTransfer }
             .sortedByDescending { it.effectiveDate }
@@ -140,12 +128,6 @@ class UpcomingViewModel(
             effectiveOccurrences = effectiveOccurrences,
             mergedSuggestions = mergedSuggestions,
             projectedAmounts = projectedAmounts,
-            totalExpense = totalExpense,
-            totalIncome = totalIncome,
-            incomeCents = incomeCents,
-            givingCents = givingCents,
-            subscriptionsCents = subscriptionsCents,
-            billsCents = billsCents,
             cashFlow = cashFlow,
             recentTxns = recentTxns
         )
@@ -180,6 +162,15 @@ class UpcomingViewModel(
             .sortedBy { it.daysUntilDue }
     }.distinctUntilChanged().flowOn(computeDispatcher)
 
+    private val suggestionsUiFlow = combine(
+        _showSuggestionsSheet,
+        _isSuggestionsBannerDismissed,
+        _snackbarMessage,
+        _lastAcceptedItemIds
+    ) { showSheet, bannerDismissed, snackbar, lastIds ->
+        UpcomingSuggestionsUiBundle(showSheet, bannerDismissed, snackbar, lastIds)
+    }
+
     val uiState: StateFlow<UpcomingUiState> = combine(
         computedCoreFlow,
         controlFlow,
@@ -188,7 +179,8 @@ class UpcomingViewModel(
         _cashFlowPeriod,
         _showHistoryModal,
         _historyItem,
-        _showAddFromTxModal
+        _showAddFromTxModal,
+        suggestionsUiFlow
     ) { args ->
         val core = args[0] as UpcomingComputedCore
         val control = args[1] as UpcomingControlBundle
@@ -198,6 +190,7 @@ class UpcomingViewModel(
         val showHistory = args[5] as Boolean
         val histItem = args[6] as UpcomingItem?
         val showAddFromTx = args[7] as Boolean
+        val suggestionsUi = args[8] as UpcomingSuggestionsUiBundle
 
         val data = core.data
 
@@ -230,6 +223,14 @@ class UpcomingViewModel(
             emptyList()
         }
 
+        val isRom = cfPeriod == UpcomingCashFlowPeriod.REST_OF_MONTH
+        val periodIncome = if (isRom) core.cashFlow.restOfMonthIncomeCents else core.cashFlow.next30DaysIncomeCents
+        val periodExpense = if (isRom) core.cashFlow.restOfMonthExpenseCents else core.cashFlow.next30DaysExpenseCents
+        val periodGiving = if (isRom) core.cashFlow.restOfMonthGivingCents else core.cashFlow.next30DaysGivingCents
+        val periodBills = if (isRom) core.cashFlow.restOfMonthBillsCents else core.cashFlow.next30DaysBillsCents
+        val periodSubs = if (isRom) core.cashFlow.restOfMonthSubscriptionsCents else core.cashFlow.next30DaysSubscriptionsCents
+        val periodNet = if (isRom) core.cashFlow.restOfMonthNetCents else core.cashFlow.next30DaysNetCents
+
         UpcomingUiState(
             items = filtered,
             occurrences = core.effectiveOccurrences,
@@ -240,17 +241,13 @@ class UpcomingViewModel(
             accountMap = core.accountMap,
             selectedFilter = control.filter,
             selectedDateFilter = control.date,
-            upcomingIncomeCents = core.incomeCents,
-            upcomingGivingCents = core.givingCents,
-            upcomingBillsCents = core.billsCents,
-            upcomingSubscriptionsCents = core.subscriptionsCents,
-            totalUpcomingExpenseCents = core.totalExpense,
-            totalUpcomingIncomeCents = core.totalIncome,
-            netCashflowProjectionCents = if (cfPeriod == UpcomingCashFlowPeriod.REST_OF_MONTH) {
-                core.cashFlow.restOfMonthNetCents
-            } else {
-                core.cashFlow.next30DaysNetCents
-            },
+            upcomingIncomeCents = periodIncome,
+            upcomingGivingCents = periodGiving,
+            upcomingBillsCents = periodBills,
+            upcomingSubscriptionsCents = periodSubs,
+            totalUpcomingExpenseCents = periodExpense,
+            totalUpcomingIncomeCents = periodIncome,
+            netCashflowProjectionCents = periodNet,
             cashFlowSummary = core.cashFlow,
             cashFlowPeriod = cfPeriod,
             projectedAmounts = core.projectedAmounts,
@@ -264,6 +261,12 @@ class UpcomingViewModel(
             matchingHistory = matchingHistory,
             showAddFromTxModal = showAddFromTx,
             recentTransactions = core.recentTxns,
+            candidatesByKind = core.mergedSuggestions.groupBy { it.kind },
+            highConfidenceCandidateCount = core.mergedSuggestions.count { it.confidenceScore >= 70 && !it.isSingleHitDiscovery },
+            showSuggestionsSheet = suggestionsUi.showSuggestionsSheet,
+            isSuggestionsBannerDismissed = suggestionsUi.isSuggestionsBannerDismissed,
+            snackbarMessage = suggestionsUi.snackbarMessage,
+            lastAcceptedItemIds = suggestionsUi.lastAcceptedItemIds,
             isLoading = false
         )
     }.combine(cardPaymentsFlow) { state, cardPayments ->
@@ -433,22 +436,67 @@ class UpcomingViewModel(
     }
 
     fun reviewCandidate(candidate: RecurringCandidate) {
-        val detectedKind = UpcomingScheduleHelper.detectKind(candidate.merchant)
-        val draftItem = UpcomingItem(
-            id = 0L,
-            name = candidate.merchant,
-            merchant = candidate.merchant,
-            amountCents = candidate.amountCents,
-            kind = detectedKind,
-            direction = if (detectedKind == UpcomingKind.INCOME) "income" else "expense",
-            frequencyType = candidate.frequency,
-            nextDate = candidate.nextProjectedDate,
-            categoryId = candidate.suggestedCategoryId,
-            accountId = candidate.suggestedAccountId,
-            status = UpcomingStatus.ACTIVE
-        )
-        _editingItem.value = draftItem
+        _showSuggestionsSheet.value = false
+        _editingItem.value = UpcomingScheduleHelper.toUpcomingItem(candidate)
         _showEditorSheet.value = true
+    }
+
+    fun acceptCandidate(candidate: RecurringCandidate) {
+        viewModelScope.launch(computeDispatcher) {
+            val prevIds = repository.upcomingItems.value.mapTo(HashSet()) { it.id }
+            repository.saveUpcoming(UpcomingScheduleHelper.toUpcomingItem(candidate))
+            _lastAcceptedItemIds.value = repository.upcomingItems.value.filter { it.id !in prevIds }.map { it.id }
+            _snackbarMessage.value = "Tracked ${candidate.merchant}"
+        }
+    }
+
+    fun acceptHighConfidenceCandidates() {
+        val highConfidence = uiState.value.candidates.filter { it.confidenceScore >= 70 && !it.isSingleHitDiscovery }
+        if (highConfidence.isEmpty()) return
+        viewModelScope.launch(computeDispatcher) {
+            val prevIds = repository.upcomingItems.value.mapTo(HashSet()) { it.id }
+            for (candidate in highConfidence) {
+                repository.saveUpcoming(UpcomingScheduleHelper.toUpcomingItem(candidate))
+            }
+            _lastAcceptedItemIds.value = repository.upcomingItems.value.filter { it.id !in prevIds }.map { it.id }
+            _snackbarMessage.value = "Tracked ${highConfidence.size} recurring item${if (highConfidence.size == 1) "" else "s"}"
+            if (uiState.value.candidates.size <= highConfidence.size) _showSuggestionsSheet.value = false
+        }
+    }
+
+    fun undoLastAccepted() {
+        val ids = _lastAcceptedItemIds.value
+        if (ids.isEmpty()) return
+        viewModelScope.launch(computeDispatcher) {
+            for (id in ids) {
+                repository.deleteUpcoming(id)
+            }
+            _lastAcceptedItemIds.value = emptyList()
+            _snackbarMessage.value = null
+        }
+    }
+
+    fun clearSnackbar() {
+        _snackbarMessage.value = null
+    }
+
+    fun openSuggestionsSheet() {
+        _showSuggestionsSheet.value = true
+    }
+
+    fun closeSuggestionsSheet() {
+        _showSuggestionsSheet.value = false
+    }
+
+    fun dismissSuggestionsBanner() {
+        _isSuggestionsBannerDismissed.value = true
+    }
+
+    fun dismissCandidate(candidate: RecurringCandidate) {
+        val key = candidate.key.ifBlank {
+            UpcomingSuggestionEngine.canonicalSuggestionKey(candidate.merchant, candidate.direction)
+        }
+        dismissCandidate(key)
     }
 
     fun dismissCandidate(key: String) {
@@ -512,12 +560,6 @@ private data class UpcomingComputedCore(
     val effectiveOccurrences: List<ProjectedOccurrence>,
     val mergedSuggestions: List<RecurringCandidate>,
     val projectedAmounts: Map<Long, ProjectedAmountResult>,
-    val totalExpense: Long,
-    val totalIncome: Long,
-    val incomeCents: Long,
-    val givingCents: Long,
-    val subscriptionsCents: Long,
-    val billsCents: Long,
     val cashFlow: UpcomingCashFlowSummary,
     val recentTxns: List<Transaction>
 )
@@ -528,4 +570,11 @@ private data class UpcomingControlBundle(
     val editing: UpcomingItem?,
     val showSheet: Boolean,
     val reconciling: UpcomingItem?
+)
+
+private data class UpcomingSuggestionsUiBundle(
+    val showSuggestionsSheet: Boolean,
+    val isSuggestionsBannerDismissed: Boolean,
+    val snackbarMessage: String?,
+    val lastAcceptedItemIds: List<Long>
 )

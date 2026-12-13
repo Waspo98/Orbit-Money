@@ -6,6 +6,7 @@ import app.overbay.orbit.data.model.ProjectedOccurrence
 import app.overbay.orbit.data.model.RecurringCandidate
 import app.overbay.orbit.data.model.Transaction
 import app.overbay.orbit.data.model.UpcomingItem
+import app.overbay.orbit.data.model.UpcomingKind
 import app.overbay.orbit.data.model.UpcomingStatus
 import app.overbay.orbit.domain.CardCycleStatus
 import app.overbay.orbit.domain.Cents
@@ -15,11 +16,11 @@ import app.overbay.orbit.domain.UpcomingCashFlowSummary
 
 enum class UpcomingFilter(val label: String) {
     ALL("All"),
+    SUGGESTIONS("Suggestions"),
     INCOME("Income"),
-    GIVING("Giving"),
-    SUBSCRIPTIONS("Subscriptions"),
     BILLS("Bills"),
-    SUGGESTIONS("Suggestions")
+    SUBSCRIPTIONS("Subscriptions"),
+    GIVING("Giving")
 }
 
 typealias UpcomingFilterOption = UpcomingFilter
@@ -60,6 +61,12 @@ data class UpcomingUiState(
     val matchingHistory: List<MatchedTransactionHistory> = emptyList(),
     val showAddFromTxModal: Boolean = false,
     val recentTransactions: List<Transaction> = emptyList(),
+    val candidatesByKind: Map<UpcomingKind, List<RecurringCandidate>> = emptyMap(),
+    val highConfidenceCandidateCount: Int = 0,
+    val showSuggestionsSheet: Boolean = false,
+    val isSuggestionsBannerDismissed: Boolean = false,
+    val snackbarMessage: String? = null,
+    val lastAcceptedItemIds: List<Long> = emptyList(),
     val isLoading: Boolean = false
 ) {
     val filterOption: UpcomingFilter get() = selectedFilter

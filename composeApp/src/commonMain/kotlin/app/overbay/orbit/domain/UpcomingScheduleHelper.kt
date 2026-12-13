@@ -1,6 +1,7 @@
 package app.overbay.orbit.domain
 
 import app.overbay.orbit.data.model.AmountStrategy
+import app.overbay.orbit.data.model.Category
 import app.overbay.orbit.data.model.RecurrenceFrequency
 import app.overbay.orbit.data.model.RecurrenceRule
 import app.overbay.orbit.data.model.Transaction
@@ -29,10 +30,16 @@ data class UpcomingCashFlowSummary(
     val restOfMonthExpenseCents: Cents = 0L,
     val restOfMonthNetCents: Cents = 0L,
     val restOfMonthCount: Int = 0,
+    val restOfMonthGivingCents: Cents = 0L,
+    val restOfMonthBillsCents: Cents = 0L,
+    val restOfMonthSubscriptionsCents: Cents = 0L,
     val next30DaysIncomeCents: Cents = 0L,
     val next30DaysExpenseCents: Cents = 0L,
     val next30DaysNetCents: Cents = 0L,
-    val next30DaysCount: Int = 0
+    val next30DaysCount: Int = 0,
+    val next30DaysGivingCents: Cents = 0L,
+    val next30DaysBillsCents: Cents = 0L,
+    val next30DaysSubscriptionsCents: Cents = 0L
 )
 
 object UpcomingScheduleHelper {
@@ -290,7 +297,8 @@ object UpcomingScheduleHelper {
     fun calculateCashFlow(
         items: List<UpcomingItem>,
         transactions: List<Transaction>,
-        todayDate: String = LocalDateUtils.todayIsoDate()
+        todayDate: String = LocalDateUtils.todayIsoDate(),
+        categoryMap: Map<Long, Category> = emptyMap()
     ): UpcomingCashFlowSummary {
         val today = LocalDateUtils.parseIsoDate(todayDate) ?: return UpcomingCashFlowSummary()
         val daysInCurMonth = LocalDateUtils.daysInMonth(today.year, today.monthNumber)
@@ -300,21 +308,40 @@ object UpcomingScheduleHelper {
         var romIncome = 0L
         var romExpense = 0L
         var romCount = 0
+        var romGiving = 0L
+        var romBills = 0L
+        var romSubs = 0L
 
         var n30Income = 0L
         var n30Expense = 0L
         var n30Count = 0
+        var n30Giving = 0L
+        var n30Bills = 0L
+        var n30Subs = 0L
 
         val active = items.filter { it.status == UpcomingStatus.ACTIVE }
 
         for (item in active) {
-            val amount = computeProjectedAmount(item, transactions, todayDate).amountCents
-            val isIncome = item.direction.equals("income", ignoreCase = true)
+            val amount = abs(computeProjectedAmount(item, transactions, todayDate).amountCents)
+            val isIncome = item.direction.equals("income", ignoreCase = true) || item.kind == UpcomingKind.INCOME
+            val catName = item.categoryId?.let { categoryMap[it]?.name }.orEmpty()
+            val text = "${item.name} ${item.merchant ?: ""} ${item.notes ?: ""} $catName".lowercase()
+            val isGiving = !isIncome && (item.kind == UpcomingKind.GIVING || GIVING_HINTS.any { text.contains(it) })
+            val isSub = !isIncome && !isGiving && item.kind == UpcomingKind.SUBSCRIPTION
 
             val monthDates = UpcomingEngine.generateDates(item, todayDate, endOfMonthIso)
             for (date in monthDates) {
                 if (date >= todayDate && date <= endOfMonthIso) {
-                    if (isIncome) romIncome += amount else romExpense += amount
+                    if (isIncome) {
+                        romIncome += amount
+                    } else {
+                        romExpense += amount
+                        when {
+                            isGiving -> romGiving += amount
+                            isSub -> romSubs += amount
+                            else -> romBills += amount
+                        }
+                    }
                     romCount++
                 }
             }
@@ -322,7 +349,16 @@ object UpcomingScheduleHelper {
             val horizonDates = UpcomingEngine.generateDates(item, todayDate, next30DaysIso)
             for (date in horizonDates) {
                 if (date >= todayDate && date <= next30DaysIso) {
-                    if (isIncome) n30Income += amount else n30Expense += amount
+                    if (isIncome) {
+                        n30Income += amount
+                    } else {
+                        n30Expense += amount
+                        when {
+                            isGiving -> n30Giving += amount
+                            isSub -> n30Subs += amount
+                            else -> n30Bills += amount
+                        }
+                    }
                     n30Count++
                 }
             }
@@ -333,10 +369,16 @@ object UpcomingScheduleHelper {
             restOfMonthExpenseCents = romExpense,
             restOfMonthNetCents = romIncome - romExpense,
             restOfMonthCount = romCount,
+            restOfMonthGivingCents = romGiving,
+            restOfMonthBillsCents = romBills,
+            restOfMonthSubscriptionsCents = romSubs,
             next30DaysIncomeCents = n30Income,
             next30DaysExpenseCents = n30Expense,
             next30DaysNetCents = n30Income - n30Expense,
-            next30DaysCount = n30Count
+            next30DaysCount = n30Count,
+            next30DaysGivingCents = n30Giving,
+            next30DaysBillsCents = n30Bills,
+            next30DaysSubscriptionsCents = n30Subs
         )
     }
 
@@ -358,5 +400,29 @@ object UpcomingScheduleHelper {
             return "Every ${item.frequencyInterval} $unit"
         }
         return item.frequencyType.name.lowercase().replaceFirstChar { it.uppercase() }
+    }
+
+    fun toUpcomingItem(candidate: app.overbay.orbit.data.model.RecurringCandidate): UpcomingItem {
+        val nextDate = candidate.nextProjectedDate.ifBlank { LocalDateUtils.todayIsoDate() }
+        val isIncome = candidate.direction.equals("income", ignoreCase = true) || candidate.kind == UpcomingKind.INCOME
+        val resolvedKind = if (isIncome) UpcomingKind.INCOME else candidate.kind
+        return UpcomingItem(
+            id = 0L,
+            name = candidate.name.ifBlank { candidate.merchant },
+            kind = resolvedKind,
+            source = app.overbay.orbit.data.model.UpcomingSource.SUGGESTION,
+            merchant = candidate.merchant,
+            amountCents = abs(candidate.amountCents),
+            direction = if (isIncome) "income" else "expense",
+            frequencyType = candidate.frequency,
+            frequencyInterval = candidate.frequencyInterval,
+            frequencyUnit = candidate.frequencyUnit,
+            nextDate = nextDate,
+            categoryId = candidate.suggestedCategoryId,
+            accountId = candidate.suggestedAccountId,
+            sourceTransactionId = candidate.sourceTransactionId,
+            status = UpcomingStatus.ACTIVE,
+            amountStrategy = candidate.suggestedAmountStrategy
+        )
     }
 }

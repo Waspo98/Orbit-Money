@@ -365,7 +365,11 @@ suspend fun OrbitRepository.createUpcomingFromTransaction(transactionId: Long): 
 
 suspend fun OrbitRepository.dismissRecurringSuggestion(key: String) {
     val updatedDismissed = preferences.value.dismissedRecurringKeys + key
-    val remaining = snapshot.value.upcomingSuggestions.filterNot { it.merchant == key }
+    val remaining = snapshot.value.upcomingSuggestions.filterNot {
+        it.key == key ||
+            it.merchant == key ||
+            app.overbay.orbit.domain.UpcomingSuggestionEngine.canonicalSuggestionKey(it.merchant, it.direction) == key
+    }
     commitSnapshot(snapshot.value.copy(
         upcomingSuggestions = remaining,
         preferences = preferences.value.copy(dismissedRecurringKeys = updatedDismissed)
