@@ -3,6 +3,7 @@ package app.overbay.orbit.ui.upcoming
 import app.overbay.orbit.data.OrbitRepository
 import app.overbay.orbit.data.model.Account
 import app.overbay.orbit.data.model.AccountType
+import app.overbay.orbit.data.model.AmountStrategy
 import app.overbay.orbit.data.model.Category
 import app.overbay.orbit.data.model.CreditCardProfile
 import app.overbay.orbit.data.model.CreditCardStrategy
@@ -351,6 +352,95 @@ class UpcomingViewModelTest {
         assertEquals(101L, state.cardPayments[0].accountId)
         assertEquals("Sapphire Reserve", state.cardPayments[0].cardTitle)
         assertEquals("Neal", state.cardPayments[0].holderLabel)
+        collectJob.cancel()
+    }
+
+    @Test
+    fun testReviewAcceptBulkAcceptAndUndo_preserveKindAndDirection() = runTest(testDispatcher) {
+        val collectJob = launch(testDispatcher) { viewModel.uiState.collect {} }
+        testScheduler.advanceUntilIdle()
+
+        val paycheckCandidate = RecurringCandidate(
+            merchant = "Acme Payroll",
+            amountCents = 2500_00L,
+            frequency = RecurrenceFrequency.BIWEEKLY,
+            transactionCount = 4,
+            confidenceScore = 88,
+            kind = UpcomingKind.INCOME,
+            direction = "income",
+            nextProjectedDate = "2026-12-20",
+            key = "acme payroll|income"
+        )
+        viewModel.reviewCandidate(paycheckCandidate)
+        testScheduler.advanceUntilIdle()
+        val draft = viewModel.uiState.value.editingItem
+        assertNotNull(draft)
+        assertEquals(UpcomingKind.INCOME, draft.kind)
+        assertEquals("income", draft.direction)
+        viewModel.closeEditorSheet()
+        testScheduler.advanceUntilIdle()
+
+        // 1-tap accept + undo
+        viewModel.acceptCandidate(paycheckCandidate)
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, repository.upcomingItems.value.size)
+        assertEquals(UpcomingKind.INCOME, repository.upcomingItems.value.first().kind)
+        assertTrue(viewModel.uiState.value.lastAcceptedItemIds.isNotEmpty())
+
+        viewModel.undoLastAccepted()
+        testScheduler.advanceUntilIdle()
+        assertEquals(0, repository.upcomingItems.value.size)
+
+        // Bulk accept high-confidence multi-hit candidates (skips single-hit & <70)
+        val today = LocalDateUtils.todayLocalDate()
+        val m3 = LocalDateUtils.formatIsoDate(LocalDateUtils.addMonthsClamped(today, -3))
+        val m2 = LocalDateUtils.formatIsoDate(LocalDateUtils.addMonthsClamped(today, -2))
+        val m1 = LocalDateUtils.formatIsoDate(LocalDateUtils.addMonthsClamped(today, -1))
+        val highSub = Transaction(id = 801L, accountId = 1L, originalDate = m3, originalMerchant = "Spotify USA", originalAmountCents = -12_99L)
+        val highSub2 = Transaction(id = 802L, accountId = 1L, originalDate = m2, originalMerchant = "Spotify USA", originalAmountCents = -12_99L)
+        val highSub3 = Transaction(id = 803L, accountId = 1L, originalDate = m1, originalMerchant = "Spotify USA", originalAmountCents = -12_99L)
+        val singleSub = Transaction(id = 804L, accountId = 1L, originalDate = LocalDateUtils.todayIsoDate(), originalMerchant = "Netflix", originalAmountCents = -15_99L)
+        repository.saveTransaction(highSub)
+        repository.saveTransaction(highSub2)
+        repository.saveTransaction(highSub3)
+        repository.saveTransaction(singleSub)
+        testScheduler.advanceUntilIdle()
+
+        val highCountBefore = viewModel.uiState.value.highConfidenceCandidateCount
+        assertTrue(highCountBefore >= 1)
+        viewModel.acceptHighConfidenceCandidates()
+        testScheduler.advanceUntilIdle()
+        assertTrue(repository.upcomingItems.value.any { it.merchant?.contains("spotify", ignoreCase = true) == true })
+        assertFalse(repository.upcomingItems.value.any { it.merchant?.contains("netflix", ignoreCase = true) == true })
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun testPeriodAlignedStats_updatesWhenTogglingRestOfMonthVsNext30Days() = runTest(testDispatcher) {
+        val today = LocalDateUtils.todayIsoDate()
+        val weeklyBill = UpcomingItem(
+            id = 51L,
+            name = "Weekly Childcare",
+            amountCents = 100_00L,
+            kind = UpcomingKind.BILL,
+            direction = "expense",
+            frequencyType = RecurrenceFrequency.WEEKLY,
+            nextDate = today
+        )
+        repository.saveUpcoming(weeklyBill)
+
+        val collectJob = launch(testDispatcher) { viewModel.uiState.collect {} }
+        testScheduler.advanceUntilIdle()
+
+        val romBills = viewModel.uiState.value.upcomingBillsCents
+        viewModel.setCashFlowPeriod(UpcomingCashFlowPeriod.NEXT_30_DAYS)
+        testScheduler.advanceUntilIdle()
+        val n30Bills = viewModel.uiState.value.upcomingBillsCents
+
+        assertEquals(500_00L, n30Bills) // Today + 7, 14, 21, 28 = 5 occurrences in 30 days
+        assertTrue(n30Bills >= romBills)
+
         collectJob.cancel()
     }
 }

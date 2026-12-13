@@ -1,13 +1,17 @@
 package app.overbay.orbit.domain
 
+import app.overbay.orbit.data.model.AmountStrategy
 import app.overbay.orbit.data.model.OccurrenceStatus
 import app.overbay.orbit.data.model.RecurrenceFrequency
 import app.overbay.orbit.data.model.RecurrenceRule
 import app.overbay.orbit.data.model.Transaction
 import app.overbay.orbit.data.model.UpcomingItem
+import app.overbay.orbit.data.model.UpcomingKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class UpcomingEngineTest {
@@ -119,5 +123,107 @@ class UpcomingEngineTest {
         assertEquals(RecurrenceFrequency.MONTHLY, spotify.frequency)
         assertEquals(12_99L, spotify.amountCents)
         assertTrue(spotify.confidenceScore >= 70)
+    }
+
+    @Test
+    fun testSuggestionEngine_canonicalClusteringAndSubscriptionClassification() {
+        val txns = listOf(
+            Transaction(id = 701L, accountId = 1L, originalDate = "2026-01-15", originalMerchant = "NETFLIX.COM 800-555-0101", originalAmountCents = -15_49L),
+            Transaction(id = 702L, accountId = 1L, originalDate = "2026-02-15", originalMerchant = "NETFLIX.COM 02/15", originalAmountCents = -15_49L),
+            Transaction(id = 703L, accountId = 1L, originalDate = "2026-03-15", originalMerchant = "NETFLIX.COM 800-555-0101", originalAmountCents = -15_49L)
+        )
+
+        val candidates = UpcomingEngine.detectRecurringCandidates(txns, todayDate = "2026-04-01")
+        val netflix = candidates.find { it.merchant.contains("netflix", ignoreCase = true) }
+        assertNotNull(netflix)
+        assertEquals(UpcomingKind.SUBSCRIPTION, netflix.kind)
+        assertEquals("expense", netflix.direction)
+        assertEquals(3, netflix.transactionCount)
+        assertTrue(netflix.nextProjectedDate >= "2026-04-01")
+    }
+
+    @Test
+    fun testSuggestionEngine_detectsBiweeklyPayrollIncomeInSameMonth() {
+        val txns = listOf(
+            Transaction(
+                id = 711L,
+                accountId = 1L,
+                originalDate = "2026-04-01",
+                originalMerchant = "ACH DIRECT DEP ACME PAYROLL 20260401",
+                originalDescription = "PAYROLL DIRECT DEP",
+                originalAmountCents = 2450_00L
+            ),
+            Transaction(
+                id = 712L,
+                accountId = 1L,
+                originalDate = "2026-04-15",
+                originalMerchant = "ACH DIRECT DEP ACME PAYROLL 20260415",
+                originalDescription = "PAYROLL DIRECT DEP",
+                originalAmountCents = 2450_00L
+            )
+        )
+
+        val candidates = UpcomingEngine.detectRecurringCandidates(txns, todayDate = "2026-04-20")
+        val payroll = candidates.find { it.merchant.contains("acme", ignoreCase = true) }
+        assertNotNull(payroll)
+        assertEquals(UpcomingKind.INCOME, payroll.kind)
+        assertEquals("income", payroll.direction)
+        assertEquals(RecurrenceFrequency.BIWEEKLY, payroll.frequency)
+        assertTrue(payroll.nextProjectedDate >= "2026-04-20")
+    }
+
+    @Test
+    fun testSuggestionEngine_detectsVariableUtilityBillWithHistoryAverage() {
+        val txns = listOf(
+            Transaction(id = 721L, accountId = 1L, originalDate = "2026-01-10", originalMerchant = "Duke Energy", originalAmountCents = -110_00L),
+            Transaction(id = 722L, accountId = 1L, originalDate = "2026-02-10", originalMerchant = "Duke Energy", originalAmountCents = -140_00L),
+            Transaction(id = 723L, accountId = 1L, originalDate = "2026-03-10", originalMerchant = "Duke Energy", originalAmountCents = -100_00L),
+            Transaction(id = 724L, accountId = 1L, originalDate = "2026-04-10", originalMerchant = "Duke Energy", originalAmountCents = -165_00L)
+        )
+
+        val candidates = UpcomingEngine.detectRecurringCandidates(txns, todayDate = "2026-04-20")
+        val electric = candidates.find { it.merchant.contains("duke", ignoreCase = true) }
+        assertNotNull(electric)
+        assertEquals(UpcomingKind.BILL, electric.kind)
+        assertEquals(AmountStrategy.HISTORY_AVERAGE, electric.suggestedAmountStrategy)
+    }
+
+    @Test
+    fun testSuggestionEngine_detectsQuarterlyBill() {
+        val txns = listOf(
+            Transaction(id = 731L, accountId = 1L, originalDate = "2025-10-05", originalMerchant = "Municipal Water Dept", originalAmountCents = -85_00L),
+            Transaction(id = 732L, accountId = 1L, originalDate = "2026-01-03", originalMerchant = "Municipal Water Dept", originalAmountCents = -87_00L),
+            Transaction(id = 733L, accountId = 1L, originalDate = "2026-04-03", originalMerchant = "Municipal Water Dept", originalAmountCents = -86_00L)
+        )
+
+        val candidates = UpcomingEngine.detectRecurringCandidates(txns, todayDate = "2026-04-15")
+        val water = candidates.find { it.merchant.contains("water", ignoreCase = true) }
+        assertNotNull(water)
+        assertEquals(RecurrenceFrequency.QUARTERLY, water.frequency)
+        assertTrue(water.confidenceScore >= 50)
+    }
+
+    @Test
+    fun testSuggestionEngine_singleHitDiscoveryAndPunctuationDedupe() {
+        val txns = listOf(
+            Transaction(id = 741L, accountId = 1L, originalDate = "2026-04-10", originalMerchant = "Spotify USA", originalAmountCents = -12_99L),
+            Transaction(id = 742L, accountId = 1L, originalDate = "2026-04-12", originalMerchant = "Blue Bottle Coffee", originalAmountCents = -6_50L),
+            Transaction(id = 743L, accountId = 1L, originalDate = "2026-02-05", originalMerchant = "AT&T WIRELESS #4421", originalAmountCents = -90_00L),
+            Transaction(id = 744L, accountId = 1L, originalDate = "2026-03-05", originalMerchant = "AT&T WIRELESS #4421", originalAmountCents = -90_00L)
+        )
+
+        val candidates = UpcomingEngine.detectRecurringCandidates(
+            transactions = txns,
+            existingMerchants = setOf("at&t wireless"),
+            todayDate = "2026-04-20"
+        )
+        val spotify = candidates.find { it.merchant.contains("spotify", ignoreCase = true) }
+        assertNotNull(spotify)
+        assertTrue(spotify.isSingleHitDiscovery)
+        assertEquals(UpcomingKind.SUBSCRIPTION, spotify.kind)
+
+        assertNull(candidates.find { it.merchant.contains("blue bottle", ignoreCase = true) })
+        assertNull(candidates.find { it.merchant.contains("at&t", ignoreCase = true) || it.merchant.contains("at and t", ignoreCase = true) })
+        assertFalse(candidates.any { it.merchant.contains("coffee", ignoreCase = true) })
     }
 }
