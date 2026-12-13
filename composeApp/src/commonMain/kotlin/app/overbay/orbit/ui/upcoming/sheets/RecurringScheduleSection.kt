@@ -29,6 +29,7 @@ import app.overbay.orbit.data.model.UpcomingKind
 import app.overbay.orbit.data.model.UpcomingStatus
 import app.overbay.orbit.ui.components.OrbitAccordionVisibility
 import app.overbay.orbit.ui.components.OrbitDropdownField
+import app.overbay.orbit.ui.components.OrbitSegmentedTabRow
 import app.overbay.orbit.ui.components.OrbitTextField
 import app.overbay.orbit.ui.components.orbitMorphContentTransform
 import app.overbay.orbit.util.LocalOrbitHaptics
@@ -127,7 +128,7 @@ fun RecurringAmountStrategySection(
         }
 
         OrbitAccordionVisibility(visible = amountStrategy == AmountStrategy.HISTORY_AVERAGE) {
-            Column {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -135,23 +136,26 @@ fun RecurringAmountStrategySection(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "Lookback Window:",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = "LOOKBACK WINDOW",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    SingleChoiceSegmentedButtonRow {
-                        lookbackWindows.forEachIndexed { index, months ->
-                            val isSel = lookbackMonths == months
-                            SegmentedButton(
-                                selected = isSel,
-                                onClick = { haptics.tick(); onLookbackChanged(months) },
-                                shape = SegmentedButtonDefaults.itemShape(index = index, count = lookbackWindows.size),
-                                icon = {},
-                                label = { Text("${months}M", style = MaterialTheme.typography.labelSmall, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal) }
-                            )
-                        }
-                    }
+                    Text(
+                        text = "Past $lookbackMonths months",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
+                Spacer(modifier = Modifier.height(6.dp))
+                OrbitSegmentedTabRow(
+                    items = lookbackWindows,
+                    selected = lookbackMonths,
+                    onSelect = onLookbackChanged,
+                    label = { "${it}M" },
+                    compact = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }

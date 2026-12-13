@@ -443,4 +443,53 @@ class UpcomingViewModelTest {
 
         collectJob.cancel()
     }
+
+    @Test
+    fun testPreviewRecurringEstimate_returnsLatestFiveMatchesAndAverage() = runTest(testDispatcher) {
+        val today = LocalDateUtils.todayLocalDate()
+        for (i in 1..7) {
+            val d = LocalDateUtils.formatIsoDate(LocalDateUtils.addMonthsClamped(today, -i))
+            repository.saveTransaction(
+                Transaction(
+                    id = 950L + i,
+                    accountId = 1L,
+                    originalDate = d,
+                    originalMerchant = "City Electric Co",
+                    originalAmountCents = -(100_00L + (i * 10_00L))
+                )
+            )
+        }
+        // Opposite direction transaction should be ignored
+        repository.saveTransaction(
+            Transaction(
+                id = 999L,
+                accountId = 1L,
+                originalDate = LocalDateUtils.todayIsoDate(),
+                originalMerchant = "City Electric Co",
+                originalAmountCents = 50_00L
+            )
+        )
+        testScheduler.advanceUntilIdle()
+
+        val preview9M = viewModel.previewRecurringEstimate(
+            merchant = "City Electric",
+            direction = "expense",
+            amountStrategy = AmountStrategy.HISTORY_AVERAGE,
+            lookbackMonths = 9
+        )
+        assertEquals(7, preview9M.totalMatchCount)
+        assertEquals(5, preview9M.matchingTransactions.size)
+        assertEquals(140_00L, preview9M.estimatedAverageCents) // avg of 110..170 = 140
+        assertEquals(951L, preview9M.matchingTransactions.first().id)
+
+        val preview3M = viewModel.previewRecurringEstimate(
+            merchant = "City Electric",
+            direction = "expense",
+            amountStrategy = AmountStrategy.HISTORY_AVERAGE,
+            lookbackMonths = 3
+        )
+        assertEquals(3, preview3M.totalMatchCount)
+        assertEquals(3, preview3M.matchingTransactions.size)
+        assertEquals(120_00L, preview3M.estimatedAverageCents) // avg of 110, 120, 130
+    }
 }

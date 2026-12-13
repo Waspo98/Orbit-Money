@@ -368,7 +368,8 @@ fun UpcomingScreen(
                 onSave = { viewModel.saveUpcoming(it) },
                 onDelete = { viewModel.deleteUpcoming(it) },
                 onDismiss = { viewModel.closeEditorSheet() },
-                onViewHistory = { viewModel.openHistoryModal(it) }
+                onViewHistory = { viewModel.openHistoryModal(it) },
+                onPreviewEstimate = viewModel::previewRecurringEstimate
             )
         }
     }

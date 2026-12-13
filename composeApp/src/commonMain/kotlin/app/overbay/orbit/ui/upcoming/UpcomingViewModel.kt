@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.overbay.orbit.data.*
 import app.overbay.orbit.data.model.Account
+import app.overbay.orbit.data.model.AmountStrategy
 import app.overbay.orbit.data.model.Category
 import app.overbay.orbit.data.model.EditSource
 import app.overbay.orbit.data.model.OccurrenceStatus
@@ -17,6 +18,7 @@ import app.overbay.orbit.domain.CardCycleStatus
 import app.overbay.orbit.domain.CreditCardCycleEngine
 import app.overbay.orbit.domain.LocalDateUtils
 import app.overbay.orbit.domain.ProjectedAmountResult
+import app.overbay.orbit.domain.RecurringEstimatePreview
 import app.overbay.orbit.domain.UpcomingCashFlowSummary
 import app.overbay.orbit.domain.UpcomingEngine
 import app.overbay.orbit.domain.UpcomingScheduleHelper
@@ -544,6 +546,19 @@ class UpcomingViewModel(
         _editingItem.value = draftItem
         _showEditorSheet.value = true
     }
+
+    fun previewRecurringEstimate(
+        merchant: String,
+        direction: String,
+        amountStrategy: AmountStrategy,
+        lookbackMonths: Int
+    ): RecurringEstimatePreview = UpcomingScheduleHelper.buildEstimatePreview(
+        merchant = merchant,
+        direction = direction,
+        amountStrategy = amountStrategy,
+        lookbackMonths = lookbackMonths,
+        transactions = repository.transactions.value
+    )
 }
 
 private data class UpcomingDataBundle(

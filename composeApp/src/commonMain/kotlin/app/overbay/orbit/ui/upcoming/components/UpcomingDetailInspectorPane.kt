@@ -104,7 +104,8 @@ fun UpcomingDetailInspectorPane(
                     onDismiss = {
                         if (state.inspectingItemId != null) viewModel.closeEditorSheet() else onClosePane()
                     },
-                    onViewHistory = { viewModel.openHistoryModal(it) }
+                    onViewHistory = { viewModel.openHistoryModal(it) },
+                    onPreviewEstimate = viewModel::previewRecurringEstimate
                 )
             }
             UpcomingInspectorSubMode.DETAIL -> {

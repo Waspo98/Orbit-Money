@@ -19,6 +19,13 @@ data class ProjectedAmountResult(
     val isProjectedAverage: Boolean
 )
 
+data class RecurringEstimatePreview(
+    val matchingTransactions: List<Transaction> = emptyList(),
+    val totalMatchCount: Int = 0,
+    val estimatedAverageCents: Cents? = null,
+    val lookbackMonths: Int? = null
+)
+
 data class MatchedTransactionHistory(
     val transaction: Transaction,
     val matchScore: Int,
@@ -170,6 +177,68 @@ object UpcomingScheduleHelper {
         description = description
     )
 
+    fun findEstimateSourceTransactions(
+        merchant: String,
+        direction: String,
+        transactions: List<Transaction>,
+        lookbackMonths: Int? = null,
+        todayDate: String = LocalDateUtils.todayIsoDate()
+    ): List<Transaction> {
+        val targetMerchant = merchant.trim()
+        if (targetMerchant.isEmpty()) return emptyList()
+
+        val isIncome = direction.equals("income", ignoreCase = true)
+        val cutoffIso = lookbackMonths?.let { months ->
+            val clamped = months.coerceIn(1, 24)
+            val today = LocalDateUtils.parseIsoDate(todayDate) ?: LocalDateUtils.todayLocalDate()
+            LocalDateUtils.formatIsoDate(LocalDateUtils.addMonthsClamped(today, -clamped))
+        }
+
+        return transactions
+            .filter { txn ->
+                !txn.effectiveIsIgnored &&
+                    !txn.effectiveIsTransfer &&
+                    (if (isIncome) txn.effectiveAmountCents > 0L else txn.effectiveAmountCents < 0L) &&
+                    (cutoffIso == null || txn.effectiveDate in cutoffIso..todayDate) &&
+                    UpcomingEngine.textMatchScore(targetMerchant, txn.effectiveMerchant) >= UpcomingEngine.MIN_MERCHANT_SCORE
+            }
+            .sortedByDescending { it.effectiveDate }
+    }
+
+    fun buildEstimatePreview(
+        merchant: String,
+        direction: String,
+        amountStrategy: AmountStrategy,
+        lookbackMonths: Int,
+        transactions: List<Transaction>,
+        todayDate: String = LocalDateUtils.todayIsoDate(),
+        maxRows: Int = 5
+    ): RecurringEstimatePreview {
+        val effectiveLookback = if (amountStrategy == AmountStrategy.HISTORY_AVERAGE) {
+            (if (lookbackMonths <= 0) 6 else lookbackMonths).coerceIn(1, 24)
+        } else {
+            null
+        }
+        val allMatches = findEstimateSourceTransactions(
+            merchant = merchant,
+            direction = direction,
+            transactions = transactions,
+            lookbackMonths = effectiveLookback,
+            todayDate = todayDate
+        )
+        val avgCents = if (allMatches.isNotEmpty()) {
+            allMatches.sumOf { abs(it.effectiveAmountCents) } / allMatches.size
+        } else {
+            null
+        }
+        return RecurringEstimatePreview(
+            matchingTransactions = allMatches.take(maxRows),
+            totalMatchCount = allMatches.size,
+            estimatedAverageCents = avgCents,
+            lookbackMonths = effectiveLookback
+        )
+    }
+
     fun computeProjectedAmount(
         item: UpcomingItem,
         transactions: List<Transaction>,
@@ -183,26 +252,20 @@ object UpcomingScheduleHelper {
             )
         }
 
-        val lookbackMonths = when (item.amountLookbackMonths) {
-            6 -> 6
-            12 -> 12
-            else -> 3
-        }
-
-        val today = LocalDateUtils.parseIsoDate(todayDate) ?: LocalDateUtils.todayLocalDate()
-        val totalMonths = (today.year * 12) + (today.monthNumber - 1) - lookbackMonths
-        val cutoffYear = totalMonths / 12
-        val cutoffMonth = (totalMonths % 12) + 1
-        val maxDays = LocalDateUtils.daysInMonth(cutoffYear, cutoffMonth)
-        val cutoffDay = min(today.dayOfMonth, maxDays)
-        val cutoffIso = LocalDateUtils.formatIsoDate(LocalDate(cutoffYear, cutoffMonth, cutoffDay))
-
+        val lookbackMonths = (if (item.amountLookbackMonths <= 0) 6 else item.amountLookbackMonths).coerceIn(1, 24)
         val targetMerchant = item.merchant ?: item.name
-        val matching = transactions.filter { txn ->
-            !txn.effectiveIsIgnored && !txn.effectiveIsTransfer &&
-                txn.effectiveDate in cutoffIso..todayDate &&
-                UpcomingEngine.textMatchScore(targetMerchant, txn.effectiveMerchant) >= UpcomingEngine.MIN_MERCHANT_SCORE
+        val resolvedDirection = if (item.direction.equals("income", ignoreCase = true) || item.kind == UpcomingKind.INCOME) {
+            "income"
+        } else {
+            "expense"
         }
+        val matching = findEstimateSourceTransactions(
+            merchant = targetMerchant,
+            direction = resolvedDirection,
+            transactions = transactions,
+            lookbackMonths = lookbackMonths,
+            todayDate = todayDate
+        )
 
         if (matching.isEmpty()) {
             return ProjectedAmountResult(

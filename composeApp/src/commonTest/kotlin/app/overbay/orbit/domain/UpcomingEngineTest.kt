@@ -226,4 +226,51 @@ class UpcomingEngineTest {
         assertNull(candidates.find { it.merchant.contains("at&t", ignoreCase = true) || it.merchant.contains("at and t", ignoreCase = true) })
         assertFalse(candidates.any { it.merchant.contains("coffee", ignoreCase = true) })
     }
+
+    @Test
+    fun testComputeProjectedAmount_honorsAllLookbackWindowsAndDirection() {
+        val txns = listOf(
+            // Income credits for Disney Bundle Credit across 18 months
+            Transaction(id = 901L, accountId = 1L, originalDate = "2026-11-24", originalMerchant = "$84 Disney Bundle Credit", originalAmountCents = 7_00L),
+            Transaction(id = 902L, accountId = 1L, originalDate = "2026-10-24", originalMerchant = "$84 Disney Bundle Credit", originalAmountCents = 7_00L),
+            Transaction(id = 903L, accountId = 1L, originalDate = "2026-04-24", originalMerchant = "$84 Disney Bundle Credit", originalAmountCents = 10_00L),
+            Transaction(id = 904L, accountId = 1L, originalDate = "2025-08-24", originalMerchant = "$84 Disney Bundle Credit", originalAmountCents = 12_00L),
+            // Expense charge with overlapping name must NOT pollute income estimate
+            Transaction(id = 905L, accountId = 1L, originalDate = "2026-11-20", originalMerchant = "Disney Bundle", originalAmountCents = -19_99L)
+        )
+
+        val item9M = UpcomingItem(
+            id = 1L,
+            name = "$84 Disney Bundle Credit",
+            merchant = "$84 Disney Bundle Credit",
+            amountCents = 5_00L,
+            kind = UpcomingKind.INCOME,
+            direction = "income",
+            nextDate = "2026-12-24",
+            amountStrategy = AmountStrategy.HISTORY_AVERAGE,
+            amountLookbackMonths = 9
+        )
+        val proj9M = UpcomingScheduleHelper.computeProjectedAmount(item9M, txns, todayDate = "2026-12-13")
+        assertTrue(proj9M.isProjectedAverage)
+        assertEquals(3, proj9M.sampleCount) // Nov, Oct, Apr (within 9M); excludes Aug 2025 and expense
+        assertEquals(8_00L, proj9M.amountCents) // (700 + 700 + 1000) / 3 = 800
+
+        val proj18M = UpcomingScheduleHelper.computeProjectedAmount(item9M.copy(amountLookbackMonths = 18), txns, todayDate = "2026-12-13")
+        assertEquals(4, proj18M.sampleCount)
+        assertEquals(9_00L, proj18M.amountCents) // (700 + 700 + 1000 + 1200) / 4 = 900
+
+        val preview = UpcomingScheduleHelper.buildEstimatePreview(
+            merchant = "$84 Disney Bundle Credit",
+            direction = "income",
+            amountStrategy = AmountStrategy.HISTORY_AVERAGE,
+            lookbackMonths = 18,
+            transactions = txns,
+            todayDate = "2026-12-13",
+            maxRows = 2
+        )
+        assertEquals(4, preview.totalMatchCount)
+        assertEquals(2, preview.matchingTransactions.size)
+        assertEquals(901L, preview.matchingTransactions.first().id)
+        assertEquals(9_00L, preview.estimatedAverageCents)
+    }
 }

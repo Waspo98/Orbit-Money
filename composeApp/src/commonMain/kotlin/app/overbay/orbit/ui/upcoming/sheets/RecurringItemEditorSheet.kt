@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +29,7 @@ import app.overbay.orbit.data.model.UpcomingKind
 import app.overbay.orbit.data.model.UpcomingStatus
 import app.overbay.orbit.data.model.labelWithEmoji
 import app.overbay.orbit.domain.LocalDateUtils
+import app.overbay.orbit.domain.RecurringEstimatePreview
 import app.overbay.orbit.ui.components.DateFieldButton
 import app.overbay.orbit.ui.components.OrbitActionChip
 import app.overbay.orbit.ui.components.OrbitAmountTypeCard
@@ -37,7 +39,11 @@ import app.overbay.orbit.ui.components.OrbitHorizontalReveal
 import app.overbay.orbit.ui.components.OrbitModalScaffold
 import app.overbay.orbit.ui.components.OrbitModalSheet
 import app.overbay.orbit.ui.components.OrbitTextField
+import app.overbay.orbit.ui.upcoming.components.RecurringEstimatePreviewWindow
 import app.overbay.orbit.util.LocalOrbitHaptics
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlin.math.abs
 
@@ -50,10 +56,11 @@ fun RecurringItemEditorSheet(
     onDelete: (Long) -> Unit,
     onDismiss: () -> Unit,
     onViewHistory: ((UpcomingItem) -> Unit)? = null,
+    onPreviewEstimate: ((String, String, AmountStrategy, Int) -> RecurringEstimatePreview)? = null,
     modifier: Modifier = Modifier
 ) {
     OrbitModalSheet(onDismissRequest = onDismiss, modifier = modifier) {
-        RecurringItemEditorContent(item, categories, accounts, onSave, onDelete, onDismiss, onViewHistory)
+        RecurringItemEditorContent(item, categories, accounts, onSave, onDelete, onDismiss, onViewHistory, onPreviewEstimate)
     }
 }
 
@@ -67,6 +74,7 @@ fun RecurringItemEditorContent(
     onDelete: (Long) -> Unit,
     onDismiss: () -> Unit,
     onViewHistory: ((UpcomingItem) -> Unit)? = null,
+    onPreviewEstimate: ((String, String, AmountStrategy, Int) -> RecurringEstimatePreview)? = null,
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalOrbitHaptics.current
@@ -85,19 +93,31 @@ fun RecurringItemEditorContent(
     var customInterval by remember(item) { mutableStateOf(item?.frequencyInterval ?: 1) }
     var customUnit by remember(item) { mutableStateOf(item?.frequencyUnit ?: "days") }
     var amountStrategy by remember(item) { mutableStateOf(item?.amountStrategy ?: AmountStrategy.FIXED) }
-    var lookbackMonths by remember(item) { mutableStateOf(item?.amountLookbackMonths ?: 3) }
+    var lookbackMonths by remember(item) { mutableStateOf(item?.amountLookbackMonths ?: 6) }
     var status by remember(item) { mutableStateOf(item?.status ?: UpcomingStatus.ACTIVE) }
     var notes by remember(item) { mutableStateOf(item?.notes ?: "") }
+    var estimatePreview by remember(item) { mutableStateOf(RecurringEstimatePreview()) }
 
-    var selectedCategoryId by remember(item) {
-        val catId = item?.categoryId
-        if (catId == null && item?.kind == UpcomingKind.GIVING) {
-            val defGiving = categories.find { it.name.equals("Charitable Donations", ignoreCase = true) }
-                ?: categories.find { it.name.contains("giving", ignoreCase = true) || it.name.contains("charit", ignoreCase = true) }
-            mutableStateOf(defGiving?.id)
-        } else {
-            mutableStateOf(catId)
+    val previewDirection = if (isExpense) "expense" else "income"
+    LaunchedEffect(name, previewDirection, amountStrategy, lookbackMonths, onPreviewEstimate) {
+        val provider = onPreviewEstimate ?: return@LaunchedEffect
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) {
+            estimatePreview = RecurringEstimatePreview()
+            return@LaunchedEffect
         }
+        delay(120)
+        estimatePreview = withContext(Dispatchers.Default) {
+            provider(trimmed, previewDirection, amountStrategy, lookbackMonths)
+        }
+    }
+
+    val defaultGivingCategoryId = remember(categories) {
+        categories.find { it.name.equals("Charitable Donations", ignoreCase = true) }?.id
+            ?: categories.find { it.name.contains("giving", ignoreCase = true) || it.name.contains("charit", ignoreCase = true) }?.id
+    }
+    var selectedCategoryId by remember(item) {
+        mutableStateOf(item?.categoryId ?: if (item?.kind == UpcomingKind.GIVING) defaultGivingCategoryId else null)
     }
     var selectedAccountId by remember(item) { mutableStateOf(item?.accountId) }
 
@@ -227,12 +247,8 @@ fun RecurringItemEditorContent(
                     isExpense = false
                 } else {
                     isExpense = true
-                    if (newKind == UpcomingKind.GIVING && selectedCategoryId == null) {
-                        val defGiving = categories.find { it.name.equals("Charitable Donations", ignoreCase = true) }
-                            ?: categories.find { it.name.contains("giving", ignoreCase = true) || it.name.contains("charit", ignoreCase = true) }
-                        if (defGiving != null) {
-                            selectedCategoryId = defGiving.id
-                        }
+                    if (newKind == UpcomingKind.GIVING && selectedCategoryId == null && defaultGivingCategoryId != null) {
+                        selectedCategoryId = defaultGivingCategoryId
                     }
                 }
             }
@@ -361,5 +377,18 @@ fun RecurringItemEditorContent(
             onStatusChanged = { status = it },
             onNotesChanged = { notes = it }
         )
+
+        if (onPreviewEstimate != null) {
+            Spacer(modifier = Modifier.height(14.dp))
+            RecurringEstimatePreviewWindow(
+                merchantQuery = name,
+                isExpense = isExpense,
+                amountStrategy = amountStrategy,
+                lookbackMonths = lookbackMonths,
+                preview = estimatePreview,
+                accounts = accounts,
+                categories = categories
+            )
+        }
     }
 }
