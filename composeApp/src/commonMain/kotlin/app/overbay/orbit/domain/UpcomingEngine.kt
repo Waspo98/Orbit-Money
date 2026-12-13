@@ -507,78 +507,12 @@ object UpcomingEngine {
         existingMerchants: Set<String> = emptySet(),
         todayDate: String = "",
         categoryMap: Map<Long, Category> = emptyMap()
-    ): List<RecurringCandidate> {
-        val activeTxns = transactions.filter { !it.effectiveIsIgnored && !it.effectiveIsTransfer }
-        val effectiveToday = if (todayDate.isNotBlank()) todayDate else (activeTxns.maxOfOrNull { it.effectiveDate } ?: LocalDateUtils.todayIsoDate())
-        val byMerchant = activeTxns.groupBy { normalizeText(it.effectiveMerchant) }
-
-        val candidates = mutableListOf<RecurringCandidate>()
-
-        for ((normalizedMerchant, txns) in byMerchant) {
-            if (txns.size < 2) continue
-            if (existingMerchants.contains(normalizedMerchant)) continue
-
-            val sorted = txns.sortedBy { it.effectiveDate }
-
-            // Require transactions to span at least 2 distinct calendar months
-            val months = sorted.mapNotNull { LocalDateUtils.parseYearMonth(it.effectiveDate) }.toSet()
-            if (months.size < 2) continue
-
-            val intervals = mutableListOf<Int>()
-            for (i in 0 until (sorted.size - 1)) {
-                intervals.add(daysBetween(sorted[i].effectiveDate, sorted[i + 1].effectiveDate))
-            }
-            val avgInterval = intervals.average()
-            val amounts = sorted.map { abs(it.effectiveAmountCents) }
-            val avgAmount = amounts.average().roundToLong()
-            val latestDate = sorted.last().effectiveDate
-            val lastTxn = sorted.last()
-
-            val detectedFrequency = when {
-                avgInterval in 6.0..8.0 -> RecurrenceFrequency.WEEKLY
-                avgInterval in 13.0..16.0 -> RecurrenceFrequency.BIWEEKLY
-                avgInterval in 27.0..34.0 -> RecurrenceFrequency.MONTHLY
-                avgInterval in 355.0..375.0 -> RecurrenceFrequency.YEARLY
-                else -> RecurrenceFrequency.CUSTOM
-            }
-
-            val category = lastTxn.effectiveCategoryId?.let { categoryMap[it] }
-            val categoryName = category?.name ?: ""
-            val isIncome = lastTxn.effectiveAmountCents > 0L
-            val direction = if (isIncome) "income" else "expense"
-
-            val confidence = UpcomingScheduleHelper.scoreUpcomingSuggestion(
-                categoryName = categoryName,
-                merchantName = lastTxn.effectiveMerchant,
-                direction = direction,
-                averageInterval = avgInterval,
-                transactionCount = sorted.size,
-                amounts = amounts,
-                latestDate = latestDate,
-                today = effectiveToday
-            )
-
-            if (confidence <= 0) continue
-
-            val tier = if (confidence >= 70) "HIGH" else if (confidence >= 50) "MEDIUM" else "LOW"
-            val nextDate = if (detectedFrequency == RecurrenceFrequency.CUSTOM) {
-                addDays(latestDate, max(1, avgInterval.roundToLong().toInt()))
-            } else {
-                advanceInterval(latestDate, detectedFrequency)
-            }
-
-            candidates.add(
-                RecurringCandidate(
-                    merchant = lastTxn.effectiveMerchant, amountCents = avgAmount, frequency = detectedFrequency,
-                    transactionCount = sorted.size, confidenceScore = confidence, confidenceTier = tier,
-                    suggestedCategoryId = lastTxn.effectiveCategoryId, suggestedAccountId = lastTxn.accountId,
-                    lastDate = latestDate, nextProjectedDate = nextDate
-                )
-            )
-        }
-
-        return candidates.sortedByDescending { it.confidenceScore }
-    }
+    ): List<RecurringCandidate> = UpcomingSuggestionEngine.detectRecurringCandidates(
+        transactions = transactions,
+        existingMerchants = existingMerchants,
+        todayDate = todayDate,
+        categoryMap = categoryMap
+    )
 
     private val NON_ALPHANUMERIC_REGEX = Regex("[^a-z0-9]+")
 

@@ -333,7 +333,10 @@ data class RecurringCandidate(
     val direction: String = "expense",
     val sourceTransactionId: Long? = null,
     val frequencyInterval: Int = 1,
-    val frequencyUnit: String = "months"
+    val frequencyUnit: String = "months",
+    val reason: String = "",
+    val suggestedAmountStrategy: AmountStrategy = AmountStrategy.FIXED,
+    val isSingleHitDiscovery: Boolean = false
 ) {
     val confidenceLevel: CandidateConfidence
         get() = when {

@@ -151,19 +151,17 @@ object UpcomingScheduleHelper {
         return max(0, min(95, raw))
     }
 
-    fun detectKind(merchant: String, direction: String = "expense"): UpcomingKind {
-        if (direction.equals("income", ignoreCase = true)) {
-            return UpcomingKind.INCOME
-        }
-        val lower = merchant.lowercase()
-        if (GIVING_HINTS.any { lower.contains(it) }) {
-            return UpcomingKind.GIVING
-        }
-        if (SUBSCRIPTION_HINTS.any { lower.contains(it) }) {
-            return UpcomingKind.SUBSCRIPTION
-        }
-        return UpcomingKind.BILL
-    }
+    fun detectKind(
+        merchant: String,
+        direction: String = "expense",
+        categoryName: String = "",
+        description: String = ""
+    ): UpcomingKind = UpcomingSuggestionEngine.classifyKind(
+        merchant = merchant,
+        direction = direction,
+        categoryName = categoryName,
+        description = description
+    )
 
     fun computeProjectedAmount(
         item: UpcomingItem,

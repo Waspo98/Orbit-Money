@@ -122,7 +122,8 @@ data class UpcomingSuggestionWireDto(
     @SerialName("account_id") val accountId: Long? = null, @SerialName("source_transaction_id") val sourceTransactionId: Long? = null,
     @SerialName("transaction_count") val transactionCount: Int = 0, val confidence: Int = 0,
     @SerialName("frequency_type") val frequencyType: String = "monthly",
-    @SerialName("frequency_interval") val frequencyInterval: Int = 1, @SerialName("frequency_unit") val frequencyUnit: String = "months"
+    @SerialName("frequency_interval") val frequencyInterval: Int = 1, @SerialName("frequency_unit") val frequencyUnit: String = "months",
+    val reason: String = ""
 ) {
     fun toDomain(): RecurringCandidate = RecurringCandidate(
         merchant = merchant.ifBlank { name }, amountCents = MoneyUtils.dollarsToCents(amount),
@@ -137,7 +138,8 @@ data class UpcomingSuggestionWireDto(
         suggestedCategoryId = categoryId, suggestedAccountId = accountId, categoryName = categoryName,
         nextProjectedDate = nextDate, key = key, name = name.ifBlank { merchant },
         kind = when (kind.lowercase()) { "subscription" -> UpcomingKind.SUBSCRIPTION; "giving" -> UpcomingKind.GIVING; "income" -> UpcomingKind.INCOME; else -> UpcomingKind.BILL },
-        direction = direction, sourceTransactionId = sourceTransactionId, frequencyInterval = frequencyInterval, frequencyUnit = frequencyUnit
+        direction = direction, sourceTransactionId = sourceTransactionId, frequencyInterval = frequencyInterval, frequencyUnit = frequencyUnit,
+        reason = reason
     )
 }
 
