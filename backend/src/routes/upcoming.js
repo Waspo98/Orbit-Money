@@ -10,11 +10,15 @@ import {
   sendServerError
 } from '../lib/http.js';
 import { formatLocalDate } from '../lib/localDate.js';
-import { centsToDollars } from '../lib/money.js';
+import { centsToDollars, dollarsToCents } from '../lib/money.js';
 import { parseId, readIdParam } from '../lib/routeParams.js';
 import { effectiveCategoryIdSql } from '../lib/effectiveSql.js';
 import { summarizeHistorySamples } from '../lib/upcomingProjection.js';
-import { scoreUpcomingSuggestion } from '../lib/upcomingSuggestionConfidence.js';
+import {
+  canonicalMerchantKey,
+  classifySuggestionKind,
+  scoreUpcomingSuggestion
+} from '../lib/upcomingSuggestionConfidence.js';
 import {
   addDays,
   addInterval,
@@ -177,23 +181,37 @@ function fetchItems(householdId) {
 }
 
 function fetchDismissedKeys(householdId) {
-  return new Set(
-    db.prepare('SELECT suggestion_key FROM upcoming_dismissed_suggestions WHERE household_id = ?').all(householdId).map((row) => row.suggestion_key)
-  );
+  const keys = new Set();
+  const rows = db.prepare('SELECT suggestion_key FROM upcoming_dismissed_suggestions WHERE household_id = ?').all(householdId);
+  for (const row of rows) {
+    const raw = String(row.suggestion_key || '').trim().toLowerCase();
+    if (!raw) continue;
+    keys.add(raw);
+    const [base, dir] = raw.split('|');
+    const canon = canonicalMerchantKey(base);
+    if (canon) keys.add(dir ? `${canon}|${dir}` : canon);
+  }
+  return keys;
 }
 
 function existingMerchantKeys(householdId) {
-  return new Set(
-    db
-      .prepare(
-        `SELECT lower(COALESCE(merchant, name)) || '|' || direction AS key
-          FROM upcoming_items
-          WHERE household_id = ?
-            AND status = 'active'`
-      )
-      .all(householdId)
-      .map((row) => row.key)
-  );
+  const keys = new Set();
+  const rows = db
+    .prepare(
+      `SELECT COALESCE(merchant, name) AS merchant_label, direction
+         FROM upcoming_items
+        WHERE household_id = ?
+          AND status = 'active'`
+    )
+    .all(householdId);
+  for (const row of rows) {
+    const raw = String(row.merchant_label || '').trim().toLowerCase();
+    const dir = row.direction === 'income' ? 'income' : 'expense';
+    if (raw) keys.add(`${raw}|${dir}`);
+    const canon = canonicalMerchantKey(row.merchant_label);
+    if (canon) keys.add(`${canon}|${dir}`);
+  }
+  return keys;
 }
 
 function inferFrequency(averageInterval) {
@@ -201,8 +219,21 @@ function inferFrequency(averageInterval) {
   if (averageInterval >= 12 && averageInterval <= 18) return { frequency_type: 'biweekly', frequency_interval: 2, frequency_unit: 'weeks' };
   if (averageInterval >= 24 && averageInterval <= 38) return { frequency_type: 'monthly', frequency_interval: 1, frequency_unit: 'months' };
   if (averageInterval >= 50 && averageInterval <= 75) return { frequency_type: 'bimonthly', frequency_interval: 2, frequency_unit: 'months' };
+  if (averageInterval >= 82 && averageInterval <= 99) return { frequency_type: 'custom', frequency_interval: 3, frequency_unit: 'months' };
   if (averageInterval >= 330 && averageInterval <= 400) return { frequency_type: 'yearly', frequency_interval: 1, frequency_unit: 'months' };
   return { frequency_type: 'custom', frequency_interval: Math.round(averageInterval), frequency_unit: 'days' };
+}
+
+function formatSuggestionReason(frequency, count) {
+  if (frequency.frequency_type === 'weekly') return `Weekly · ${count} hits`;
+  if (frequency.frequency_type === 'biweekly') return `Biweekly · ${count} hits`;
+  if (frequency.frequency_type === 'bimonthly') return `Every 2 months · ${count} hits`;
+  if (frequency.frequency_type === 'custom' && frequency.frequency_interval === 3 && frequency.frequency_unit === 'months') {
+    return `Quarterly · ${count} hits`;
+  }
+  if (frequency.frequency_type === 'yearly') return `Yearly · ${count} hits`;
+  if (frequency.frequency_type === 'monthly') return `Monthly · ${count} hits`;
+  return `Recurring · ${count} hits`;
 }
 
 function buildSuggestions(householdId) {
@@ -210,6 +241,7 @@ function buildSuggestions(householdId) {
     .prepare(
       `SELECT t.id, t.account_id, t.date, t.amount / 100.0 AS amount,
               COALESCE(t.edited_merchant, t.original_merchant) AS merchant,
+              t.original_description AS description,
               ${EFFECTIVE_TRANSACTION_CATEGORY_ID_SQL} AS category_id,
               COALESCE(t.edited_is_transfer, t.is_transfer) AS is_transfer,
               COALESCE(t.edited_is_ignored, t.is_ignored) AS is_ignored,
@@ -228,9 +260,10 @@ function buildSuggestions(householdId) {
   const groups = new Map();
   for (const row of rows) {
     const merchant = String(row.merchant || '').trim();
-    if (!merchant) continue;
+    const canon = canonicalMerchantKey(merchant);
+    if (!merchant || !canon) continue;
     const direction = Number(row.amount) >= 0 ? 'income' : 'expense';
-    const key = `${merchant.toLowerCase()}|${direction}`;
+    const key = `${canon}|${direction}`;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push({ ...row, direction });
   }
@@ -240,7 +273,8 @@ function buildSuggestions(householdId) {
 
   return Array.from(groups.entries())
     .map(([key, items]) => {
-      if (items.length < 2 || existing.has(key) || dismissed.has(key)) return null;
+      const canonBase = key.split('|')[0];
+      if (items.length < 2 || existing.has(key) || dismissed.has(key) || dismissed.has(canonBase)) return null;
       const months = new Set(items.map((item) => String(item.date).slice(0, 7)));
       if (months.size < 2) return null;
 
@@ -270,7 +304,12 @@ function buildSuggestions(householdId) {
         key,
         name: latest.merchant,
         merchant: latest.merchant,
-        kind: normalizeKind(null, latest.direction, latest.category_name),
+        kind: classifySuggestionKind({
+          merchant: latest.merchant,
+          direction: latest.direction,
+          categoryName: latest.category_name,
+          description: latest.description
+        }),
         direction: latest.direction,
         amount: centsToDollars(dollarsToCents(amount)),
         next_date: nextDate,
@@ -280,12 +319,13 @@ function buildSuggestions(householdId) {
         source_transaction_id: latest.id,
         transaction_count: items.length,
         confidence,
+        reason: formatSuggestionReason(frequency, items.length),
         ...frequency
       };
     })
     .filter(Boolean)
     .sort((a, b) => b.confidence - a.confidence || a.next_date.localeCompare(b.next_date))
-    .slice(0, 20);
+    .slice(0, 30);
 }
 
 function createItem(householdId, payload) {

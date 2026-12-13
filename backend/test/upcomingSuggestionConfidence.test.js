@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  canonicalMerchantKey,
+  classifySuggestionKind,
   frequencyConfidenceScore,
   scoreUpcomingSuggestion
 } from '../src/lib/upcomingSuggestionConfidence.js';
@@ -59,6 +61,21 @@ test('frequencyConfidenceScore rewards tight weekly, biweekly, monthly, and year
   assert.equal(frequencyConfidenceScore(7), 22);
   assert.equal(frequencyConfidenceScore(14), 24);
   assert.equal(frequencyConfidenceScore(30), 25);
+  assert.equal(frequencyConfidenceScore(60), 20);
+  assert.equal(frequencyConfidenceScore(90), 20);
   assert.equal(frequencyConfidenceScore(365), 18);
   assert.equal(frequencyConfidenceScore(20), -25);
+});
+
+test('canonicalMerchantKey strips bank noise, reference numbers, and dates', () => {
+  assert.equal(canonicalMerchantKey('ACH DIRECT DEP ACME PAYROLL 20260401'), 'acme payroll');
+  assert.equal(canonicalMerchantKey('NETFLIX.COM 800-555-0101'), 'netflix com');
+  assert.equal(canonicalMerchantKey('SQ *AT&T WIRELESS #4421'), 'at and t wireless');
+});
+
+test('classifySuggestionKind detects income, giving, subscription, and bill', () => {
+  assert.equal(classifySuggestionKind({ merchant: 'ACME', direction: 'income' }), 'income');
+  assert.equal(classifySuggestionKind({ merchant: 'Grace Community Church', direction: 'expense' }), 'giving');
+  assert.equal(classifySuggestionKind({ merchant: 'Spotify USA', direction: 'expense' }), 'subscription');
+  assert.equal(classifySuggestionKind({ merchant: 'Duke Energy', direction: 'expense', categoryName: 'Utilities' }), 'bill');
 });
