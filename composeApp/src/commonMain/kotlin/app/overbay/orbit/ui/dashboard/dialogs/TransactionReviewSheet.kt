@@ -18,10 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.overbay.orbit.data.model.RuleCondition
@@ -192,14 +189,13 @@ fun TransactionReviewSheet(
         )
     }
 
-    var pendingDeleteId by remember { mutableStateOf<Long?>(null) }
     val editingTxn = state.editingTransaction
     if (editingTxn != null) {
         TransactionEditorSheet(
             transaction = editingTxn,
             categories = state.categories,
             accounts = state.accounts,
-            onSave = { id, merchant, amount, date, catId, notes, isTrans, isIgn, mha, acctId ->
+            onSave = { id, merchant, amount, date, catId, notes, isTrans, isIgn, mha, _ ->
                 onAction(
                     DashboardAction.SaveReviewTransactionEdit(
                         id = id,
@@ -210,13 +206,12 @@ fun TransactionReviewSheet(
                         notes = notes,
                         isTransfer = isTrans,
                         isIgnored = isIgn,
-                        mhaEligible = mha,
-                        accountId = acctId
+                        mhaEligible = mha
                     )
                 )
             },
             onResetToOriginal = { id -> onAction(DashboardAction.ResetReviewTransactionToOriginal(id)) },
-            onDelete = { id -> pendingDeleteId = id },
+            onDelete = { id -> onAction(DashboardAction.RequestDeleteReviewTransaction(id)) },
             onDismiss = { onAction(DashboardAction.CloseReviewTransactionEditor) },
             onCreateRule = {
                 onAction(DashboardAction.CloseReviewTransactionEditor)
@@ -226,17 +221,14 @@ fun TransactionReviewSheet(
         )
     }
 
-    pendingDeleteId?.let { deleteId ->
+    state.pendingDeleteTransactionId?.let { deleteId ->
         OrbitConfirmationDialog(
             title = "Delete Transaction?",
             message = "Are you sure you want to permanently delete this transaction?",
             confirmText = "Delete",
             isDestructive = true,
-            onConfirm = {
-                pendingDeleteId = null
-                onAction(DashboardAction.DeleteReviewTransaction(deleteId))
-            },
-            onDismiss = { pendingDeleteId = null }
+            onConfirm = { onAction(DashboardAction.DeleteReviewTransaction(deleteId)) },
+            onDismiss = { onAction(DashboardAction.CancelDeleteReviewTransaction) }
         )
     }
 }

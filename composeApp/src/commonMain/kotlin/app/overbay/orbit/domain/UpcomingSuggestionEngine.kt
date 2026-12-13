@@ -11,7 +11,6 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.roundToLong
 
 object UpcomingSuggestionEngine {
 
@@ -42,10 +41,10 @@ object UpcomingSuggestionEngine {
         "nytimes", "new york times", "wsj", "washington post", "xbox", "playstation",
         "nintendo", "steam", "ea play", "paramount", "peacock", "max.com", "hbo",
         "crunchyroll", "espn+", "fubo", "sling", "siriusxm", "peloton", "planet fitness",
-        "ymca", "orangetheory", "la fitness", "equinox", "costco", "sams club", "walmart+",
-        "instacart", "dashpass", "uber one", "ring", "nest aware", "simplisafe", "linkedin",
-        "canva", "figma", "notion", "linear", "slack", "zoom", "squarespace", "cloudflare",
-        "digitalocean", "vercel", "heroku", "backblaze", "ynab", "monarch"
+        "ymca", "orangetheory", "la fitness", "equinox", "costco membership", "sams club membership",
+        "walmart+", "instacart+", "instacart express", "dashpass", "uber one", "ring", "nest aware",
+        "simplisafe", "linkedin", "canva", "figma", "notion", "linear", "slack", "zoom",
+        "squarespace", "cloudflare", "digitalocean", "vercel", "heroku", "backblaze", "ynab", "monarch"
     )
     private val BILL_MERCHANT_HINTS = listOf(
         "at&t", "att", "verizon", "t-mobile", "tmobile", "mint mobile", "visible", "cricket",
@@ -58,7 +57,7 @@ object UpcomingSuggestionEngine {
         "republic services", "waste management", "rocket mortgage", "pennymac", "mr cooper",
         "loandepot", "freedom mortgage", "sofi", "nelnet", "mohela", "aidvantage", "navient",
         "sallie mae", "hoa", "apartment", "property mgmt", "leasing", "water dept",
-        "municipal", "electric", "power", "energy", "insurance", "mortgage", "rent"
+        "municipal", "electric", "power", "energy", "insurance", "mortgage", "rent payment", "monthly rent"
     )
     private val SUBSCRIPTION_CAT_HINTS = listOf(
         "subscription", "subscriptions", "streaming", "software", "saas", "cloud",
@@ -118,6 +117,24 @@ object UpcomingSuggestionEngine {
             normalizedBlocked.contains("$rawLower|${direction.lowercase()}")
     }
 
+    private fun containsHint(text: String, hint: String): Boolean {
+        if (text.isEmpty() || hint.isEmpty()) return false
+        val checkLeft = hint.first().isLetterOrDigit()
+        val checkRight = hint.last().isLetterOrDigit()
+        var idx = text.indexOf(hint)
+        while (idx != -1) {
+            val leftOk = !checkLeft || idx == 0 || !text[idx - 1].isLetterOrDigit()
+            val end = idx + hint.length
+            val rightOk = !checkRight || end == text.length || !text[end].isLetterOrDigit()
+            if (leftOk && rightOk) return true
+            idx = text.indexOf(hint, idx + 1)
+        }
+        return false
+    }
+
+    private fun matchesAnyHint(text: String, hints: Iterable<String>): Boolean =
+        hints.any { containsHint(text, it) }
+
     fun classifyKind(
         merchant: String,
         direction: String = "expense",
@@ -127,28 +144,25 @@ object UpcomingSuggestionEngine {
         frequency: RecurrenceFrequency = RecurrenceFrequency.MONTHLY,
         amountDeviationRatio: Double = 0.0
     ): UpcomingKind {
+        if (direction.equals("income", ignoreCase = true)) {
+            return UpcomingKind.INCOME
+        }
         val merchantLower = merchant.lowercase()
         val descLower = description.lowercase()
         val catLower = categoryName.lowercase()
         val combined = "$merchantLower $descLower"
 
-        if (direction.equals("income", ignoreCase = true) ||
-            UpcomingScheduleHelper.INCOME_CATEGORY_HINTS.any { catLower.contains(it) } ||
-            INCOME_KEYWORDS.any { combined.contains(it) }
-        ) {
-            return UpcomingKind.INCOME
-        }
-        if (UpcomingScheduleHelper.GIVING_HINTS.any { combined.contains(it) } ||
-            UpcomingScheduleHelper.GIVING_CATEGORY_HINTS.any { catLower.contains(it) }
+        if (matchesAnyHint(combined, UpcomingScheduleHelper.GIVING_HINTS) ||
+            matchesAnyHint(catLower, UpcomingScheduleHelper.GIVING_CATEGORY_HINTS)
         ) {
             return UpcomingKind.GIVING
         }
-        if (SUBSCRIPTION_CAT_HINTS.any { catLower.contains(it) }) return UpcomingKind.SUBSCRIPTION
-        if (BILL_CAT_HINTS.any { catLower.contains(it) }) return UpcomingKind.BILL
-        if (SUBSCRIPTION_MERCHANT_HINTS.any { combined.contains(it) }) return UpcomingKind.SUBSCRIPTION
-        if (BILL_MERCHANT_HINTS.any { combined.contains(it) }) return UpcomingKind.BILL
-        if (SUBSCRIPTION_DESC_HINTS.any { descLower.contains(it) }) return UpcomingKind.SUBSCRIPTION
-        if (BILL_DESC_HINTS.any { descLower.contains(it) }) return UpcomingKind.BILL
+        if (matchesAnyHint(catLower, SUBSCRIPTION_CAT_HINTS)) return UpcomingKind.SUBSCRIPTION
+        if (matchesAnyHint(catLower, BILL_CAT_HINTS)) return UpcomingKind.BILL
+        if (matchesAnyHint(combined, SUBSCRIPTION_MERCHANT_HINTS)) return UpcomingKind.SUBSCRIPTION
+        if (matchesAnyHint(combined, BILL_MERCHANT_HINTS)) return UpcomingKind.BILL
+        if (matchesAnyHint(descLower, SUBSCRIPTION_DESC_HINTS)) return UpcomingKind.SUBSCRIPTION
+        if (matchesAnyHint(descLower, BILL_DESC_HINTS)) return UpcomingKind.BILL
 
         if (amountCents in 100L..35_00L &&
             amountDeviationRatio <= 0.03 &&
@@ -340,29 +354,30 @@ object UpcomingSuggestionEngine {
         val categoryName = category?.name ?: tx.categoryName.orEmpty()
         val catLower = categoryName.lowercase()
         val combined = "${displayMerchant.lowercase()} ${tx.originalMerchant.lowercase()} ${tx.originalDescription.orEmpty().lowercase()}"
-        val isNoisyCategory = UpcomingScheduleHelper.GROCERIES_CATEGORY_HINTS.any { catLower.contains(it) } ||
-            UpcomingScheduleHelper.DINING_CATEGORY_HINTS.any { catLower.contains(it) } ||
-            UpcomingScheduleHelper.SHOPPING_CATEGORY_HINTS.any { catLower.contains(it) }
+        val isNoisyCategory = matchesAnyHint(catLower, UpcomingScheduleHelper.GROCERIES_CATEGORY_HINTS) ||
+            matchesAnyHint(catLower, UpcomingScheduleHelper.DINING_CATEGORY_HINTS) ||
+            matchesAnyHint(catLower, UpcomingScheduleHelper.SHOPPING_CATEGORY_HINTS)
 
-        val knownSub = SUBSCRIPTION_MERCHANT_HINTS.any { combined.contains(it) }
-        val knownBill = BILL_MERCHANT_HINTS.any { combined.contains(it) }
-        val isPayroll = INCOME_KEYWORDS.any { combined.contains(it) }
-        val isIncomeCat = UpcomingScheduleHelper.INCOME_CATEGORY_HINTS.any { catLower.contains(it) }
-        val isBillCat = BILL_CAT_HINTS.any { catLower.contains(it) }
-        val isGivingSignal = UpcomingScheduleHelper.GIVING_HINTS.any { combined.contains(it) } ||
-            UpcomingScheduleHelper.GIVING_CATEGORY_HINTS.any { catLower.contains(it) }
-        val hasBillDesc = BILL_DESC_HINTS.any { combined.contains(it) }
+        val knownSub = matchesAnyHint(combined, SUBSCRIPTION_MERCHANT_HINTS)
+        val knownBill = matchesAnyHint(combined, BILL_MERCHANT_HINTS)
+        val isPayroll = matchesAnyHint(combined, INCOME_KEYWORDS)
+        val isIncomeCat = matchesAnyHint(catLower, UpcomingScheduleHelper.INCOME_CATEGORY_HINTS)
+        val isBillCat = matchesAnyHint(catLower, BILL_CAT_HINTS)
+        val isGivingSignal = matchesAnyHint(combined, UpcomingScheduleHelper.GIVING_HINTS) ||
+            matchesAnyHint(catLower, UpcomingScheduleHelper.GIVING_CATEGORY_HINTS)
+        val hasBillDesc = matchesAnyHint(combined, BILL_DESC_HINTS)
+        val isIncomeDir = direction.equals("income", ignoreCase = true)
 
         if (isNoisyCategory && !knownSub) return null
 
         val matched: Triple<UpcomingKind, RecurrenceFrequency, Pair<Int, String>> = when {
-            knownSub -> Triple(UpcomingKind.SUBSCRIPTION, RecurrenceFrequency.MONTHLY, 58 to "Known subscription · 1 recent charge")
-            direction == "income" && (isPayroll || isIncomeCat) && amountCents >= 100_00L -> {
+            !isIncomeDir && knownSub -> Triple(UpcomingKind.SUBSCRIPTION, RecurrenceFrequency.MONTHLY, 58 to "Known subscription · 1 recent charge")
+            isIncomeDir && (isPayroll || isIncomeCat) && amountCents >= 100_00L -> {
                 val freq = if (isPayroll) RecurrenceFrequency.BIWEEKLY else RecurrenceFrequency.MONTHLY
                 Triple(UpcomingKind.INCOME, freq, 56 to "Income deposit detected · 1 recent hit")
             }
-            knownBill || (isBillCat && hasBillDesc) -> Triple(UpcomingKind.BILL, RecurrenceFrequency.MONTHLY, 54 to "Recurring bill detected · 1 recent charge")
-            isGivingSignal -> Triple(UpcomingKind.GIVING, RecurrenceFrequency.MONTHLY, 52 to "Giving detected · 1 recent gift")
+            !isIncomeDir && (knownBill || (isBillCat && hasBillDesc)) -> Triple(UpcomingKind.BILL, RecurrenceFrequency.MONTHLY, 54 to "Recurring bill detected · 1 recent charge")
+            !isIncomeDir && isGivingSignal -> Triple(UpcomingKind.GIVING, RecurrenceFrequency.MONTHLY, 52 to "Giving detected · 1 recent gift")
             else -> return null
         }
 
@@ -412,16 +427,16 @@ object UpcomingSuggestionEngine {
     ): Int {
         val catLower = categoryName.lowercase()
         val combined = "${merchant.lowercase()} ${description.lowercase()}"
-        val knownSub = SUBSCRIPTION_MERCHANT_HINTS.any { combined.contains(it) }
+        val knownSub = matchesAnyHint(combined, SUBSCRIPTION_MERCHANT_HINTS)
 
         val signalScore = when {
             kind == UpcomingKind.INCOME -> 25
             kind == UpcomingKind.GIVING -> 24
-            UpcomingScheduleHelper.DINING_CATEGORY_HINTS.any { catLower.contains(it) } && !knownSub -> -28
-            UpcomingScheduleHelper.GROCERIES_CATEGORY_HINTS.any { catLower.contains(it) } && !knownSub -> -25
-            UpcomingScheduleHelper.SHOPPING_CATEGORY_HINTS.any { catLower.contains(it) } && !knownSub -> -22
-            kind == UpcomingKind.BILL && (BILL_CAT_HINTS.any { catLower.contains(it) } || BILL_MERCHANT_HINTS.any { combined.contains(it) }) -> 22
-            kind == UpcomingKind.SUBSCRIPTION && (SUBSCRIPTION_CAT_HINTS.any { catLower.contains(it) } || knownSub) -> 20
+            matchesAnyHint(catLower, UpcomingScheduleHelper.DINING_CATEGORY_HINTS) && !knownSub -> -28
+            matchesAnyHint(catLower, UpcomingScheduleHelper.GROCERIES_CATEGORY_HINTS) && !knownSub -> -25
+            matchesAnyHint(catLower, UpcomingScheduleHelper.SHOPPING_CATEGORY_HINTS) && !knownSub -> -22
+            kind == UpcomingKind.BILL && (matchesAnyHint(catLower, BILL_CAT_HINTS) || matchesAnyHint(combined, BILL_MERCHANT_HINTS)) -> 22
+            kind == UpcomingKind.SUBSCRIPTION && (matchesAnyHint(catLower, SUBSCRIPTION_CAT_HINTS) || knownSub) -> 20
             else -> 4
         }
 
@@ -549,34 +564,24 @@ object UpcomingSuggestionEngine {
         return lowHalf >= 1 && midOrHigh >= 1 && (days.max() - days.min() >= 10)
     }
 
-    private fun cleanDisplayName(raw: String): String {
-        val cleaned = cleanMerchantNameForLogo(raw)
-        return cleaned.ifBlank { raw.trim() }
-    }
+    private fun cleanDisplayName(raw: String): String = cleanMerchantNameForLogo(raw).ifBlank { raw.trim() }
 
-    private fun confidenceTier(score: Int): String = when {
-        score >= 70 -> "HIGH"
-        score >= 50 -> "MEDIUM"
-        else -> "LOW"
-    }
+    private fun confidenceTier(score: Int): String = when { score >= 70 -> "HIGH"; score >= 50 -> "MEDIUM"; else -> "LOW" }
 
     private fun medianDouble(values: List<Int>): Double {
-        val sorted = values.sorted()
-        val mid = sorted.size / 2
-        return if (sorted.size % 2 == 1) sorted[mid].toDouble() else (sorted[mid - 1] + sorted[mid]) / 2.0
+        val s = values.sorted(); val m = s.size / 2
+        return if (s.size % 2 == 1) s[m].toDouble() else (s[m - 1] + s[m]) / 2.0
     }
 
     private fun medianDoubleValues(values: List<Double>): Double {
         if (values.isEmpty()) return 0.0
-        val sorted = values.sorted()
-        val mid = sorted.size / 2
-        return if (sorted.size % 2 == 1) sorted[mid] else (sorted[mid - 1] + sorted[mid]) / 2.0
+        val s = values.sorted(); val m = s.size / 2
+        return if (s.size % 2 == 1) s[m] else (s[m - 1] + s[m]) / 2.0
     }
 
     private fun medianCents(values: List<Long>): Long {
-        val sorted = values.sorted()
-        val mid = sorted.size / 2
-        return if (sorted.size % 2 == 1) sorted[mid] else (sorted[mid - 1] + sorted[mid]) / 2L
+        val s = values.sorted(); val m = s.size / 2
+        return if (s.size % 2 == 1) s[m] else (s[m - 1] + s[m]) / 2L
     }
 
     private fun daysBetweenAbs(date1: String, date2: String): Int {

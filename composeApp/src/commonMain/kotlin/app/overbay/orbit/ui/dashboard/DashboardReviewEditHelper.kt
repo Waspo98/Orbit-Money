@@ -97,6 +97,7 @@ internal object DashboardReviewEditHelper {
             isCategoryPickerOpen = false,
             pendingConfirmCategoryId = null,
             editingTransactionId = null,
+            pendingDeleteTransactionId = null,
             ruleDraftTransaction = state.ruleDraftTransaction?.takeUnless { it.id == transactionId }
         )
     }

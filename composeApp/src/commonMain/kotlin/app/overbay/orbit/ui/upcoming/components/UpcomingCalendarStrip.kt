@@ -22,6 +22,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,19 +49,23 @@ fun UpcomingCalendarStrip(
     val todayIso = LocalDateUtils.todayIsoDate()
     val todayParsed = LocalDateUtils.parseIsoDate(todayIso) ?: return
 
-    // Next 14 days
-    val dates = (0..13).map { dayOffset ->
-        LocalDateUtils.formatIsoDate(LocalDateUtils.addDays(todayParsed, dayOffset))
+    val dates = remember(todayIso) {
+        (0..13).map { dayOffset ->
+            LocalDateUtils.formatIsoDate(LocalDateUtils.addDays(todayParsed, dayOffset))
+        }
     }
     val endDateIso = dates.last()
     val colors = OrbitTheme.colors
 
-    val incomeDates = mutableSetOf<String>()
-    val expenseDates = mutableSetOf<String>()
-    items.forEach { item ->
-        val isInc = item.direction.equals("income", ignoreCase = true) || item.kind == UpcomingKind.INCOME
-        val projected = UpcomingEngine.generateDates(item, todayIso, endDateIso)
-        if (isInc) incomeDates.addAll(projected) else expenseDates.addAll(projected)
+    val (incomeDates, expenseDates) = remember(items, todayIso, endDateIso) {
+        val inc = mutableSetOf<String>()
+        val exp = mutableSetOf<String>()
+        items.forEach { item ->
+            val isInc = item.direction.equals("income", ignoreCase = true) || item.kind == UpcomingKind.INCOME
+            val projected = UpcomingEngine.generateDates(item, todayIso, endDateIso)
+            if (isInc) inc.addAll(projected) else exp.addAll(projected)
+        }
+        inc to exp
     }
 
     Row(

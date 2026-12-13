@@ -14,6 +14,12 @@ import app.overbay.orbit.domain.MatchedTransactionHistory
 import app.overbay.orbit.domain.ProjectedAmountResult
 import app.overbay.orbit.domain.UpcomingCashFlowSummary
 
+data class UpcomingSnackbarEvent(
+    val id: Long,
+    val message: String,
+    val canUndo: Boolean = false
+)
+
 enum class UpcomingFilter(val label: String) {
     ALL("All"),
     SUGGESTIONS("Suggestions"),
@@ -65,10 +71,11 @@ data class UpcomingUiState(
     val highConfidenceCandidateCount: Int = 0,
     val showSuggestionsSheet: Boolean = false,
     val isSuggestionsBannerDismissed: Boolean = false,
-    val snackbarMessage: String? = null,
+    val snackbarEvent: UpcomingSnackbarEvent? = null,
     val lastAcceptedItemIds: List<Long> = emptyList(),
     val isLoading: Boolean = false
 ) {
+    val snackbarMessage: String? get() = snackbarEvent?.message
     val filterOption: UpcomingFilter get() = selectedFilter
     val activeItems get() = items.filter { it.status == UpcomingStatus.ACTIVE }
     val inspectingItem: UpcomingItem?

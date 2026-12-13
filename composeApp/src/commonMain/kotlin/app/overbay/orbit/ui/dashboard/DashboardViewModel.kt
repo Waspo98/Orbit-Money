@@ -424,18 +424,17 @@ class DashboardViewModel(
 
     fun openReviewTransactionEditor() {
         val current = _reviewState.value.currentTxn ?: return
-        _reviewState.value = _reviewState.value.copy(editingTransactionId = current.id, ruleDraftTransaction = null)
+        _reviewState.value = _reviewState.value.copy(editingTransactionId = current.id, pendingDeleteTransactionId = null, ruleDraftTransaction = null)
     }
-
-    fun closeReviewTransactionEditor() { _reviewState.value = _reviewState.value.copy(editingTransactionId = null) }
+    fun closeReviewTransactionEditor() { _reviewState.value = _reviewState.value.copy(editingTransactionId = null, pendingDeleteTransactionId = null) }
+    fun requestDeleteReviewTransaction(id: Long) { _reviewState.value = _reviewState.value.copy(pendingDeleteTransactionId = id) }
+    fun cancelDeleteReviewTransaction() { _reviewState.value = _reviewState.value.copy(pendingDeleteTransactionId = null) }
 
     fun saveReviewTransactionEdit(edit: DashboardAction.SaveReviewTransactionEdit) {
         val snap = repository.snapshot.value
         val existing = snap.transactions.find { it.id == edit.id } ?: return
         val updated = DashboardReviewEditHelper.applyUserEdit(existing, edit)
-        _reviewState.value = DashboardReviewEditHelper.withUpdatedTransaction(
-            _reviewState.value, updated, snap.categories, snap.accounts
-        )
+        _reviewState.value = DashboardReviewEditHelper.withUpdatedTransaction(_reviewState.value, updated, snap.categories, snap.accounts)
         viewModelScope.launch(computeDispatcher) { repository.saveTransaction(updated) }
     }
 
@@ -445,9 +444,7 @@ class DashboardViewModel(
             repository.resetTransaction(id)
             val snap = repository.snapshot.value
             val refreshed = snap.transactions.find { it.id == id } ?: return@launch
-            _reviewState.value = DashboardReviewEditHelper.withUpdatedTransaction(
-                _reviewState.value, refreshed, snap.categories, snap.accounts
-            )
+            _reviewState.value = DashboardReviewEditHelper.withUpdatedTransaction(_reviewState.value, refreshed, snap.categories, snap.accounts)
         }
     }
 
@@ -519,10 +516,10 @@ class DashboardViewModel(
             DashboardAction.CloseReviewTransactionEditor -> closeReviewTransactionEditor()
             is DashboardAction.SaveReviewTransactionEdit -> saveReviewTransactionEdit(action)
             is DashboardAction.ResetReviewTransactionToOriginal -> resetReviewTransactionToOriginal(action.id)
+            is DashboardAction.RequestDeleteReviewTransaction -> requestDeleteReviewTransaction(action.id)
+            DashboardAction.CancelDeleteReviewTransaction -> cancelDeleteReviewTransaction()
             is DashboardAction.DeleteReviewTransaction -> deleteReviewTransaction(action.id)
-            is DashboardAction.ToggleExpandRecentTransaction -> _recentTxnOverlay.value = _recentTxnOverlay.value.copy(
-                expandedTransactionId = if (_recentTxnOverlay.value.expandedTransactionId == action.transactionId) null else action.transactionId
-            )
+            is DashboardAction.ToggleExpandRecentTransaction -> _recentTxnOverlay.value = _recentTxnOverlay.value.copy(expandedTransactionId = if (_recentTxnOverlay.value.expandedTransactionId == action.transactionId) null else action.transactionId)
             is DashboardAction.OpenRecentCategoryPicker -> _recentTxnOverlay.value = _recentTxnOverlay.value.copy(categoryPickerTransactionId = action.transactionId)
             DashboardAction.CloseRecentCategoryPicker -> _recentTxnOverlay.value = _recentTxnOverlay.value.copy(categoryPickerTransactionId = null)
             is DashboardAction.SetRecentTransactionCategory -> setRecentTransactionCategory(action.transactionId, action.categoryId)
@@ -531,15 +528,11 @@ class DashboardViewModel(
             is DashboardAction.SaveRecentRule -> saveRecentRule(action.rule)
             is DashboardAction.ToggleTransactionTransfer -> viewModelScope.launch(computeDispatcher) { repository.batchMarkTransfer(setOf(action.transactionId), action.isTransfer) }
             is DashboardAction.ToggleTransactionIgnored -> {
-                if (action.isIgnored && _recentTxnOverlay.value.expandedTransactionId == action.transactionId) {
-                    _recentTxnOverlay.value = _recentTxnOverlay.value.copy(expandedTransactionId = null)
-                }
+                if (action.isIgnored && _recentTxnOverlay.value.expandedTransactionId == action.transactionId) _recentTxnOverlay.value = _recentTxnOverlay.value.copy(expandedTransactionId = null)
                 viewModelScope.launch(computeDispatcher) { repository.setTransactionIgnored(action.transactionId, action.isIgnored) }
             }
             is DashboardAction.ToggleTransactionMha -> viewModelScope.launch(computeDispatcher) { repository.batchSetMhaEligible(setOf(action.transactionId), action.isEligible) }
-            is DashboardAction.RequestRecentTransactionConfirm -> _recentTxnOverlay.value = _recentTxnOverlay.value.copy(
-                pendingConfirm = RecentTransactionPendingConfirm(action.transactionId, action.merchant, action.kind)
-            )
+            is DashboardAction.RequestRecentTransactionConfirm -> _recentTxnOverlay.value = _recentTxnOverlay.value.copy(pendingConfirm = RecentTransactionPendingConfirm(action.transactionId, action.merchant, action.kind))
             DashboardAction.DismissRecentTransactionConfirm -> _recentTxnOverlay.value = _recentTxnOverlay.value.copy(pendingConfirm = null)
             DashboardAction.ConfirmRecentTransactionAction -> confirmRecentTransactionAction()
             DashboardAction.DismissRecentTransactionError -> _recentTxnOverlay.value = _recentTxnOverlay.value.copy(actionErrorMessage = null)

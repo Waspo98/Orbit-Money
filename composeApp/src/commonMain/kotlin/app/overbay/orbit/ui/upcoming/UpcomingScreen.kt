@@ -74,18 +74,18 @@ fun UpcomingScreen(
     val isTwoPane = posture.supportsTwoPane
     val isDetailOpen = isTwoPane && (state.inspectingItem != null || state.showEditorSheet)
 
-    LaunchedEffect(state.snackbarMessage) {
-        val message = state.snackbarMessage ?: return@LaunchedEffect
-        val actionLabel = if (state.lastAcceptedItemIds.isNotEmpty()) "Undo" else null
+    LaunchedEffect(state.snackbarEvent) {
+        val event = state.snackbarEvent ?: return@LaunchedEffect
+        snackbarHostState.currentSnackbarData?.dismiss()
         val result = snackbarHostState.showSnackbar(
-            message = message,
-            actionLabel = actionLabel,
+            message = event.message,
+            actionLabel = if (event.canUndo) "Undo" else null,
             duration = SnackbarDuration.Short
         )
         if (result == SnackbarResult.ActionPerformed) {
             viewModel.undoLastAccepted()
         } else {
-            viewModel.clearSnackbar()
+            viewModel.clearSnackbar(event.id)
         }
     }
 

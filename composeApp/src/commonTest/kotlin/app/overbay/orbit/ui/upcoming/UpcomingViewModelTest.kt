@@ -492,4 +492,52 @@ class UpcomingViewModelTest {
         assertEquals(3, preview3M.matchingTransactions.size)
         assertEquals(120_00L, preview3M.estimatedAverageCents) // avg of 110, 120, 130
     }
+
+    @Test
+    fun testSelectedDateFilter_matchesProjectedOccurrencesAndBulkAcceptKeepsSheetOpenWhenOthersRemain() = runTest(testDispatcher) {
+        val today = LocalDateUtils.todayLocalDate()
+        val todayIso = LocalDateUtils.formatIsoDate(today)
+        val nextWeekIso = LocalDateUtils.formatIsoDate(LocalDateUtils.addDays(today, 7))
+        repository.saveUpcoming(
+            UpcomingItem(
+                id = 61L,
+                name = "Weekly Lawn Care",
+                amountCents = 45_00L,
+                kind = UpcomingKind.BILL,
+                direction = "expense",
+                frequencyType = RecurrenceFrequency.WEEKLY,
+                nextDate = todayIso
+            )
+        )
+
+        val m3 = LocalDateUtils.formatIsoDate(LocalDateUtils.addMonthsClamped(today, -3))
+        val m2 = LocalDateUtils.formatIsoDate(LocalDateUtils.addMonthsClamped(today, -2))
+        val m1 = LocalDateUtils.formatIsoDate(LocalDateUtils.addMonthsClamped(today, -1))
+        repository.saveTransaction(Transaction(id = 851L, accountId = 1L, originalDate = m3, originalMerchant = "Spotify USA", originalAmountCents = -12_99L))
+        repository.saveTransaction(Transaction(id = 852L, accountId = 1L, originalDate = m2, originalMerchant = "Spotify USA", originalAmountCents = -12_99L))
+        repository.saveTransaction(Transaction(id = 853L, accountId = 1L, originalDate = m1, originalMerchant = "Spotify USA", originalAmountCents = -12_99L))
+        repository.saveTransaction(Transaction(id = 854L, accountId = 1L, originalDate = todayIso, originalMerchant = "Hulu", originalAmountCents = -14_99L))
+
+        val collectJob = launch(testDispatcher) { viewModel.uiState.collect {} }
+        testScheduler.advanceUntilIdle()
+
+        // Tapping a projected date (+7 days) should still display the weekly item
+        viewModel.setSelectedDateFilter(nextWeekIso)
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, viewModel.uiState.value.items.size)
+        assertEquals("Weekly Lawn Care", viewModel.uiState.value.items.first().name)
+        viewModel.setSelectedDateFilter(null)
+
+        // Bulk accept with a remaining non-high-confidence candidate must keep Suggestions sheet open
+        viewModel.openSuggestionsSheet()
+        testScheduler.advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.showSuggestionsSheet)
+        assertEquals(2, viewModel.uiState.value.candidates.size)
+        viewModel.acceptHighConfidenceCandidates()
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, viewModel.uiState.value.candidates.size)
+        assertTrue(viewModel.uiState.value.showSuggestionsSheet)
+
+        collectJob.cancel()
+    }
 }

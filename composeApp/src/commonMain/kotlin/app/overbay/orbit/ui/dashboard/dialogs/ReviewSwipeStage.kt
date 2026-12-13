@@ -376,28 +376,19 @@ internal fun ReviewSwipeStage(
     HorizontalDivider(color = colors.cardBorder)
     Spacer(modifier = Modifier.height(12.dp))
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedButton(
             onClick = { haptics.tick(); onAction(DashboardAction.OpenReviewTransactionEditor) },
-            enabled = !isExiting,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+            enabled = !isExiting, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).heightIn(min = 48.dp)
         ) { Text("Edit Transaction", fontWeight = FontWeight.SemiBold, maxLines = 1) }
         OutlinedButton(
             onClick = { haptics.tick(); onAction(DashboardAction.OpenReviewRuleCreator) },
-            enabled = !isExiting,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+            enabled = !isExiting, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).heightIn(min = 48.dp)
         ) { Text("Create A Rule", fontWeight = FontWeight.SemiBold, maxLines = 1) }
     }
     Spacer(modifier = Modifier.height(10.dp))
     OutlinedButton(
         onClick = { haptics.tick(); onAction(DashboardAction.SkipReviewTransaction) },
-        enabled = !isExiting,
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        enabled = !isExiting, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
     ) { Text("Skip For Now", fontWeight = FontWeight.SemiBold) }
 }

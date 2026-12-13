@@ -332,6 +332,7 @@ data class CategorizeReviewState(
     val pendingConfirmCategoryId: Long? = null,
     val ruleDraftTransaction: ReviewQueueCandidate? = null,
     val editingTransactionId: Long? = null,
+    val pendingDeleteTransactionId: Long? = null,
     val mhaEnabled: Boolean = false,
     val categories: List<Category> = emptyList(),
     val accounts: List<Account> = emptyList(),

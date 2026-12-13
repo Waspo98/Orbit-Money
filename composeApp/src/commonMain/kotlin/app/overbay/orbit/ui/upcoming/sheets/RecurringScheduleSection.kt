@@ -98,7 +98,10 @@ fun RecurringAmountStrategySection(
         AmountStrategy.FIXED to "Fixed Amount",
         AmountStrategy.HISTORY_AVERAGE to "History Average"
     )
-    val lookbackWindows = listOf(3, 6, 9, 12, 18, 24)
+    val lookbackWindows = remember(lookbackMonths) {
+        val base = listOf(3, 6, 9, 12, 18, 24)
+        if (lookbackMonths in base || lookbackMonths <= 0) base else (base + lookbackMonths).sorted()
+    }
 
     Column(modifier = modifier.fillMaxWidth()) {
         Text(

@@ -357,4 +357,46 @@ class UpcomingEngineTest {
         )
         assertEquals(0, recon.matchedCount)
     }
+
+    @Test
+    fun testSuggestionEngine_neverFlipsExpensesToIncomeAndAvoidsSubstringFalsePositives() {
+        // Expense matching payroll/income keywords must stay expense (never INCOME)
+        val gustoExpenseKind = UpcomingSuggestionEngine.classifyKind(
+            merchant = "Gusto Payroll Services",
+            direction = "expense",
+            description = "PAYROLL FEE"
+        )
+        assertEquals(UpcomingKind.BILL, gustoExpenseKind)
+
+        // Single-hit discovery must not match word-internal substrings or warehouse grocery trips
+        val categories = mapOf(
+            1L to app.overbay.orbit.data.model.Category(id = 1L, name = "Dining"),
+            2L to app.overbay.orbit.data.model.Category(id = 2L, name = "Groceries"),
+            3L to app.overbay.orbit.data.model.Category(id = 3L, name = "Apparel")
+        )
+        val txns = listOf(
+            Transaction(id = 1101L, accountId = 1L, originalDate = "2026-04-10", originalMerchant = "Spring Creek BBQ", originalAmountCents = -38_00L, originalCategoryId = 1L),
+            Transaction(id = 1102L, accountId = 1L, originalDate = "2026-04-11", originalMerchant = "Seattle Coffee Roasters", originalAmountCents = -7_50L, originalCategoryId = 1L),
+            Transaction(id = 1103L, accountId = 1L, originalDate = "2026-04-12", originalMerchant = "Costco Wholesale #102", originalAmountCents = -285_40L, originalCategoryId = 2L),
+            Transaction(id = 1104L, accountId = 1L, originalDate = "2026-04-13", originalMerchant = "Enterprise Rent-A-Car", originalAmountCents = -190_00L),
+            Transaction(id = 1105L, accountId = 1L, originalDate = "2026-04-14", originalMerchant = "Whole Foods Catering", originalAmountCents = -120_00L, originalCategoryId = 2L),
+            Transaction(id = 1106L, accountId = 1L, originalDate = "2026-04-15", originalMerchant = "Ring.com Protect Plan", originalAmountCents = -10_00L),
+            Transaction(id = 1107L, accountId = 1L, originalDate = "2026-04-16", originalMerchant = "Netflix", originalAmountCents = 15_99L) // refund credit must not become expense subscription
+        )
+        val candidates = UpcomingEngine.detectRecurringCandidates(
+            transactions = txns,
+            todayDate = "2026-04-20",
+            categoryMap = categories
+        )
+        assertNull(candidates.find { it.merchant.contains("spring", ignoreCase = true) })
+        assertNull(candidates.find { it.merchant.contains("seattle", ignoreCase = true) })
+        assertNull(candidates.find { it.merchant.contains("costco", ignoreCase = true) })
+        assertNull(candidates.find { it.merchant.contains("enterprise", ignoreCase = true) })
+        assertNull(candidates.find { it.merchant.contains("catering", ignoreCase = true) })
+        assertNull(candidates.find { it.merchant.contains("netflix", ignoreCase = true) })
+        val ring = candidates.find { it.merchant.contains("ring", ignoreCase = true) }
+        assertNotNull(ring)
+        assertEquals(UpcomingKind.SUBSCRIPTION, ring.kind)
+        assertEquals("expense", ring.direction)
+    }
 }

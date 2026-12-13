@@ -17,6 +17,8 @@ import { summarizeHistorySamples } from '../lib/upcomingProjection.js';
 import {
   canonicalMerchantKey,
   classifySuggestionKind,
+  formatSuggestionReason,
+  inferSuggestionFrequency,
   scoreUpcomingSuggestion
 } from '../lib/upcomingSuggestionConfidence.js';
 import {
@@ -214,28 +216,6 @@ function existingMerchantKeys(householdId) {
   return keys;
 }
 
-function inferFrequency(averageInterval) {
-  if (averageInterval >= 5 && averageInterval <= 9) return { frequency_type: 'weekly', frequency_interval: 1, frequency_unit: 'weeks' };
-  if (averageInterval >= 12 && averageInterval <= 18) return { frequency_type: 'biweekly', frequency_interval: 2, frequency_unit: 'weeks' };
-  if (averageInterval >= 24 && averageInterval <= 38) return { frequency_type: 'monthly', frequency_interval: 1, frequency_unit: 'months' };
-  if (averageInterval >= 50 && averageInterval <= 75) return { frequency_type: 'bimonthly', frequency_interval: 2, frequency_unit: 'months' };
-  if (averageInterval >= 82 && averageInterval <= 99) return { frequency_type: 'custom', frequency_interval: 3, frequency_unit: 'months' };
-  if (averageInterval >= 330 && averageInterval <= 400) return { frequency_type: 'yearly', frequency_interval: 1, frequency_unit: 'months' };
-  return { frequency_type: 'custom', frequency_interval: Math.round(averageInterval), frequency_unit: 'days' };
-}
-
-function formatSuggestionReason(frequency, count) {
-  if (frequency.frequency_type === 'weekly') return `Weekly · ${count} hits`;
-  if (frequency.frequency_type === 'biweekly') return `Biweekly · ${count} hits`;
-  if (frequency.frequency_type === 'bimonthly') return `Every 2 months · ${count} hits`;
-  if (frequency.frequency_type === 'custom' && frequency.frequency_interval === 3 && frequency.frequency_unit === 'months') {
-    return `Quarterly · ${count} hits`;
-  }
-  if (frequency.frequency_type === 'yearly') return `Yearly · ${count} hits`;
-  if (frequency.frequency_type === 'monthly') return `Monthly · ${count} hits`;
-  return `Recurring · ${count} hits`;
-}
-
 function buildSuggestions(householdId) {
   const rows = db
     .prepare(
@@ -288,7 +268,7 @@ function buildSuggestions(householdId) {
       if (averageInterval < 5 || averageInterval > 400) return null;
 
       const latest = items[items.length - 1];
-      const frequency = inferFrequency(averageInterval);
+      const frequency = inferSuggestionFrequency(averageInterval);
       const nextDate = advanceToUpcoming(addInterval(latest.date, frequency), frequency);
       const amount = items.reduce((sum, item) => sum + Math.abs(Number(item.amount) || 0), 0) / items.length;
       const confidence = scoreUpcomingSuggestion({

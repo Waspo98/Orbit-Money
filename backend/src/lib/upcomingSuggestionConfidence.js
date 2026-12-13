@@ -65,7 +65,7 @@ const SUBSCRIPTION_MERCHANT_HINTS = [
   'github', 'dropbox', '1password', 'bitwarden', 'proton', 'nordvpn', 'expressvpn', 'patreon',
   'substack', 'nytimes', 'wsj', 'xbox', 'playstation', 'nintendo', 'steam', 'paramount',
   'peacock', 'max.com', 'hbo', 'crunchyroll', 'espn+', 'siriusxm', 'peloton', 'planet fitness',
-  'costco', 'walmart+', 'dashpass', 'uber one', 'ring', 'nest aware', 'simplisafe', 'canva', 'notion'
+  'costco membership', 'walmart+', 'dashpass', 'uber one', 'ring', 'nest aware', 'simplisafe', 'canva', 'notion'
 ];
 const BILL_MERCHANT_HINTS = [
   'at&t', 'att', 'verizon', 't-mobile', 'tmobile', 'comcast', 'xfinity', 'spectrum', 'cox',
@@ -73,7 +73,7 @@ const BILL_MERCHANT_HINTS = [
   'usaa', 'liberty mutual', 'lemonade', 'duke energy', 'pg&e', 'pge', 'coned', 'dominion energy',
   'entergy', 'xcel energy', 'republic services', 'waste management', 'rocket mortgage',
   'pennymac', 'mr cooper', 'sofi', 'nelnet', 'mohela', 'hoa', 'electric', 'power', 'energy',
-  'insurance', 'mortgage', 'rent', 'water dept', 'municipal'
+  'insurance', 'mortgage', 'apartment', 'rent payment', 'monthly rent', 'water dept', 'municipal'
 ];
 const SUBSCRIPTION_CAT_HINTS = [
   'subscription', 'subscriptions', 'streaming', 'software', 'saas', 'cloud',
@@ -113,12 +113,34 @@ export function canonicalMerchantKey(raw) {
   return String(raw || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+export function inferSuggestionFrequency(averageInterval) {
+  if (averageInterval >= 5 && averageInterval <= 9) return { frequency_type: 'weekly', frequency_interval: 1, frequency_unit: 'weeks' };
+  if (averageInterval >= 12 && averageInterval <= 18) return { frequency_type: 'biweekly', frequency_interval: 2, frequency_unit: 'weeks' };
+  if (averageInterval >= 24 && averageInterval <= 38) return { frequency_type: 'monthly', frequency_interval: 1, frequency_unit: 'months' };
+  if (averageInterval >= 50 && averageInterval <= 75) return { frequency_type: 'bimonthly', frequency_interval: 2, frequency_unit: 'months' };
+  if (averageInterval >= 82 && averageInterval <= 99) return { frequency_type: 'custom', frequency_interval: 3, frequency_unit: 'months' };
+  if (averageInterval >= 330 && averageInterval <= 400) return { frequency_type: 'yearly', frequency_interval: 1, frequency_unit: 'months' };
+  return { frequency_type: 'custom', frequency_interval: Math.round(averageInterval), frequency_unit: 'days' };
+}
+
+export function formatSuggestionReason(frequency, count) {
+  if (frequency.frequency_type === 'weekly') return `Weekly · ${count} hits`;
+  if (frequency.frequency_type === 'biweekly') return `Biweekly · ${count} hits`;
+  if (frequency.frequency_type === 'bimonthly') return `Every 2 months · ${count} hits`;
+  if (frequency.frequency_type === 'custom' && frequency.frequency_interval === 3 && frequency.frequency_unit === 'months') {
+    return `Quarterly · ${count} hits`;
+  }
+  if (frequency.frequency_type === 'yearly') return `Yearly · ${count} hits`;
+  if (frequency.frequency_type === 'monthly') return `Monthly · ${count} hits`;
+  return `Recurring · ${count} hits`;
+}
+
 export function classifySuggestionKind({ merchant = '', direction = 'expense', categoryName = '', description = '' }) {
-  const catLower = String(categoryName || '').toLowerCase();
-  const combined = `${String(merchant || '').toLowerCase()} ${String(description || '').toLowerCase()}`;
-  if (direction === 'income' || includesAny(catLower, INCOME_CATEGORY_HINTS) || includesAny(combined, INCOME_MERCHANT_HINTS)) {
+  if (String(direction || '').toLowerCase() === 'income') {
     return 'income';
   }
+  const catLower = String(categoryName || '').toLowerCase();
+  const combined = `${String(merchant || '').toLowerCase()} ${String(description || '').toLowerCase()}`;
   if (includesAny(combined, GIVING_CATEGORY_HINTS) || includesAny(catLower, GIVING_CATEGORY_HINTS)) {
     return 'giving';
   }
@@ -141,8 +163,27 @@ function normalizeCategory(value) {
     .replace(/\s+/g, ' ');
 }
 
+function isWordChar(code) {
+  return (code >= 48 && code <= 57) || (code >= 97 && code <= 122);
+}
+
+function containsHint(text, hint) {
+  if (!text || !hint) return false;
+  const checkLeft = isWordChar(hint.charCodeAt(0));
+  const checkRight = isWordChar(hint.charCodeAt(hint.length - 1));
+  let idx = text.indexOf(hint);
+  while (idx !== -1) {
+    const leftOk = !checkLeft || idx === 0 || !isWordChar(text.charCodeAt(idx - 1));
+    const end = idx + hint.length;
+    const rightOk = !checkRight || end === text.length || !isWordChar(text.charCodeAt(end));
+    if (leftOk && rightOk) return true;
+    idx = text.indexOf(hint, idx + 1);
+  }
+  return false;
+}
+
 function includesAny(text, hints) {
-  return hints.some((hint) => text.includes(hint));
+  return hints.some((hint) => containsHint(text, hint));
 }
 
 export function categoryConfidenceScore(categoryName, direction) {

@@ -47,8 +47,7 @@ class SyncSnackbarAndReviewEditTest {
             notes = "Weekly groceries",
             isTransfer = false,
             isIgnored = false,
-            mhaEligible = null,
-            accountId = 1L
+            mhaEligible = null
         )
 
         val updated = DashboardReviewEditHelper.applyUserEdit(original, edit)

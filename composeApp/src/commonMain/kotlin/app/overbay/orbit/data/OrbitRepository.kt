@@ -573,36 +573,22 @@ class OrbitRepository(
             val diffTx = fresh.transactions.count { it.id !in prevTxIds }
             val diffAcct = fresh.accounts.count { it.id !in prevAcctIds }
             commitSnapshot(fresh, immediate = true)
-            if (_storageMode.value == StorageMode.SELF_HOSTED) {
-                refreshSimpleFinStatus()
-            }
-            rawResult.copy(
-                newTransactionsCount = maxOf(rawResult.newTransactionsCount, diffTx),
-                newAccountsCount = maxOf(rawResult.newAccountsCount, diffAcct)
-            )
-        } else {
-            rawResult
-        }
+            if (_storageMode.value == StorageMode.SELF_HOSTED) refreshSimpleFinStatus()
+            rawResult.copy(newTransactionsCount = maxOf(rawResult.newTransactionsCount, diffTx), newAccountsCount = maxOf(rawResult.newAccountsCount, diffAcct))
+        } else rawResult
         _syncStatus.value = result
         return result
     }
 
     suspend fun reportMerchantLogoStatus(merchantKey: String, status: String) = reportMerchantLogoStatusImpl(merchantKey, status)
     suspend fun searchMerchantLogos(transactionId: Long, query: String): Result<MerchantLogoSearchResponseDto> = searchMerchantLogosImpl(transactionId, query)
-    suspend fun overrideMerchantLogo(
-        transactionId: Long,
-        logoUrl: String? = null,
-        useCategoryIcon: Boolean = false,
-        scope: LogoOverrideScope? = null
-    ): Result<MerchantLogo> = overrideMerchantLogoImpl(transactionId, logoUrl, useCategoryIcon, scope)
+    suspend fun overrideMerchantLogo(transactionId: Long, logoUrl: String? = null, useCategoryIcon: Boolean = false, scope: LogoOverrideScope? = null): Result<MerchantLogo> =
+        overrideMerchantLogoImpl(transactionId, logoUrl, useCategoryIcon, scope)
     fun exportBackupJson(): String = exportBackupJsonImpl()
-    suspend fun restoreBackupJson(
-        jsonString: String,
-        overridePreferences: ((OrbitPreferences) -> OrbitPreferences)? = null
-    ): Result<Unit> = restoreBackupJsonImpl(jsonString, overridePreferences)
+    suspend fun restoreBackupJson(jsonString: String, overridePreferences: ((OrbitPreferences) -> OrbitPreferences)? = null): Result<Unit> =
+        restoreBackupJsonImpl(jsonString, overridePreferences)
     suspend fun loadDemoData(snapshot: OrbitWorkspaceSnapshot) = loadDemoDataImpl(snapshot)
     suspend fun updateMhaTaxProfile(profile: MhaTaxProfile) = updateMhaTaxProfileImpl(profile)
-    suspend fun updateHouseholdInfo(household: HouseholdInfo) = updateHouseholdInfoImpl(household)
     suspend fun saveHouseholdMember(member: HouseholdMember, effectiveDate: String? = null) = saveHouseholdMemberImpl(member, effectiveDate)
     suspend fun deleteHouseholdMember(id: Long) = deleteHouseholdMemberImpl(id)
     suspend fun saveHouseholdShare(share: HouseholdShare) = saveHouseholdShareImpl(share)

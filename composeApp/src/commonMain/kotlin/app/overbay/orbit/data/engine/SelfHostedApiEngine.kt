@@ -191,7 +191,6 @@ class SelfHostedApiEngine(
             dashboardFocusedGoalId = remotePrefs?.prefOr("dashboardFocusedGoalId", currentPrefs.dashboardFocusedGoalId),
             dashboardRetirementAge = remotePrefs?.prefOr("dashboardRetirementAge", currentPrefs.dashboardRetirementAge) ?: currentPrefs.dashboardRetirementAge,
             dashboardRetirementPreset = remotePrefs?.prefOr("dashboardRetirementPreset", currentPrefs.dashboardRetirementPreset) ?: currentPrefs.dashboardRetirementPreset,
-            accountGroupWideSpans = remotePrefs?.prefOr("accountGroupWideSpans", currentPrefs.accountGroupWideSpans) ?: currentPrefs.accountGroupWideSpans,
             dismissedRecurringKeys = remotePrefs?.prefOr("dismissedRecurringKeys", currentPrefs.dismissedRecurringKeys) ?: currentPrefs.dismissedRecurringKeys,
             mutedSimpleFinAccounts = remotePrefs?.prefOr("mutedSimpleFinAccounts", currentPrefs.mutedSimpleFinAccounts) ?: currentPrefs.mutedSimpleFinAccounts,
             dismissedClosurePrompts = remotePrefs?.prefOr("dismissedClosurePrompts", currentPrefs.dismissedClosurePrompts) ?: currentPrefs.dismissedClosurePrompts,
@@ -500,7 +499,6 @@ class SelfHostedApiEngine(
             map["notificationPreferences"] = json.encodeToJsonElement(preferences.notificationPreferences)
             map["transactionPinnedActions"] = json.encodeToJsonElement(preferences.transactionPinnedActions)
             map["transactionActionOrder"] = json.encodeToJsonElement(preferences.transactionActionOrder)
-            map["accountGroupWideSpans"] = json.encodeToJsonElement(preferences.accountGroupWideSpans)
             apiClient.putRemotePreferences(map)
         }
         return Result.success(preferences)

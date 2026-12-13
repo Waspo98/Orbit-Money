@@ -47,10 +47,11 @@ sealed interface DashboardAction {
         val notes: String?,
         val isTransfer: Boolean,
         val isIgnored: Boolean,
-        val mhaEligible: Boolean?,
-        val accountId: Long?
+        val mhaEligible: Boolean?
     ) : DashboardAction
     data class ResetReviewTransactionToOriginal(val id: Long) : DashboardAction
+    data class RequestDeleteReviewTransaction(val id: Long) : DashboardAction
+    data object CancelDeleteReviewTransaction : DashboardAction
     data class DeleteReviewTransaction(val id: Long) : DashboardAction
 
     // Recent Transaction Quick Actions & Overlays

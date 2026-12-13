@@ -118,7 +118,6 @@ data class OrbitPreferences(
     val dashboardRetirementPreset: String = "BALANCED",
     val googleDriveClientId: String = "",
     val simpleFinCutoverDate: String? = null,
-    val accountGroupWideSpans: Map<String, Int> = emptyMap(),
     val dismissedRecurringKeys: List<String> = emptyList(),
     val mutedSimpleFinAccounts: List<String> = emptyList(),
     val dismissedClosurePrompts: Map<String, String> = emptyMap(),

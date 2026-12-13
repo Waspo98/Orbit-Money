@@ -71,8 +71,6 @@ internal suspend fun OrbitRepository.restoreBackupJsonImpl(
 
 internal suspend fun OrbitRepository.loadDemoDataImpl(snapshot: OrbitWorkspaceSnapshot) = commitSnapshot(snapshot)
 
-internal suspend fun OrbitRepository.updateHouseholdInfoImpl(household: HouseholdInfo) = commitSnapshot(snapshot.value.copy(household = household))
-
 internal suspend fun OrbitRepository.saveHouseholdShareImpl(share: HouseholdShare) = commitSnapshot(snapshot.value.copy(shares = snapshot.value.shares + share))
 
 internal suspend fun OrbitRepository.deleteHouseholdShareImpl(id: Long) = commitSnapshot(snapshot.value.copy(shares = snapshot.value.shares.filterNot { it.id == id }))

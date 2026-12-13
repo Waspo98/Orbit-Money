@@ -78,4 +78,11 @@ test('classifySuggestionKind detects income, giving, subscription, and bill', ()
   assert.equal(classifySuggestionKind({ merchant: 'Grace Community Church', direction: 'expense' }), 'giving');
   assert.equal(classifySuggestionKind({ merchant: 'Spotify USA', direction: 'expense' }), 'subscription');
   assert.equal(classifySuggestionKind({ merchant: 'Duke Energy', direction: 'expense', categoryName: 'Utilities' }), 'bill');
+  // Expenses with income-like keywords must never flip to income
+  assert.equal(classifySuggestionKind({ merchant: 'Gusto Payroll Fee', direction: 'expense' }), 'bill');
+  assert.equal(classifySuggestionKind({ merchant: 'ADP Services', direction: 'expense', categoryName: 'Income Tax' }), 'bill');
+  // Short hints must respect word boundaries (no substring false positives)
+  assert.equal(classifySuggestionKind({ merchant: 'Spring Creek BBQ', direction: 'expense' }), 'bill');
+  assert.equal(classifySuggestionKind({ merchant: 'Ring.com Protect', direction: 'expense' }), 'subscription');
+  assert.equal(classifySuggestionKind({ merchant: 'Target', direction: 'expense', categoryName: 'Apparel' }), 'bill');
 });

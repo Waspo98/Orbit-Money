@@ -59,8 +59,10 @@ class UpcomingViewModel(
     private val _showAddFromTxModal = MutableStateFlow(false)
     private val _showSuggestionsSheet = MutableStateFlow(false)
     private val _isSuggestionsBannerDismissed = MutableStateFlow(false)
-    private val _snackbarMessage = MutableStateFlow<String?>(null)
+    private val _snackbarEvent = MutableStateFlow<UpcomingSnackbarEvent?>(null)
     private val _lastAcceptedItemIds = MutableStateFlow<List<Long>>(emptyList())
+    private val _inFlightAcceptKeys = MutableStateFlow<Set<String>>(emptySet())
+    private var nextSnackbarEventId = 0L
 
     private val dataFlow = combine(
         repository.upcomingItems,
@@ -167,7 +169,7 @@ class UpcomingViewModel(
     private val suggestionsUiFlow = combine(
         _showSuggestionsSheet,
         _isSuggestionsBannerDismissed,
-        _snackbarMessage,
+        _snackbarEvent,
         _lastAcceptedItemIds
     ) { showSheet, bannerDismissed, snackbar, lastIds ->
         UpcomingSuggestionsUiBundle(showSheet, bannerDismissed, snackbar, lastIds)
@@ -213,8 +215,10 @@ class UpcomingViewModel(
                 UpcomingFilter.SUGGESTIONS -> true
             }
             if (!matchesFilter) return@filter false
-            if (control.date != null && item.nextDate != control.date) {
-                return@filter false
+            if (control.date != null) {
+                val matchesDate = item.nextDate == control.date ||
+                    UpcomingEngine.generateDates(item, control.date, control.date).contains(control.date)
+                if (!matchesDate) return@filter false
             }
             true
         }.sortedBy { it.nextDate }
@@ -267,7 +271,7 @@ class UpcomingViewModel(
             highConfidenceCandidateCount = core.mergedSuggestions.count { it.confidenceScore >= 70 && !it.isSingleHitDiscovery },
             showSuggestionsSheet = suggestionsUi.showSuggestionsSheet,
             isSuggestionsBannerDismissed = suggestionsUi.isSuggestionsBannerDismissed,
-            snackbarMessage = suggestionsUi.snackbarMessage,
+            snackbarEvent = suggestionsUi.snackbarEvent,
             lastAcceptedItemIds = suggestionsUi.lastAcceptedItemIds,
             isLoading = false
         )
@@ -444,55 +448,71 @@ class UpcomingViewModel(
     }
 
     fun acceptCandidate(candidate: RecurringCandidate) {
+        val key = candidate.key.ifBlank { UpcomingSuggestionEngine.canonicalSuggestionKey(candidate.merchant, candidate.direction) }
+        if (!claimAcceptKey(key)) return
         viewModelScope.launch(computeDispatcher) {
-            val prevIds = repository.upcomingItems.value.mapTo(HashSet()) { it.id }
-            repository.saveUpcoming(UpcomingScheduleHelper.toUpcomingItem(candidate))
-            _lastAcceptedItemIds.value = repository.upcomingItems.value.filter { it.id !in prevIds }.map { it.id }
-            _snackbarMessage.value = "Tracked ${candidate.merchant}"
+            try {
+                val prevIds = repository.upcomingItems.value.mapTo(HashSet()) { it.id }
+                repository.saveUpcoming(UpcomingScheduleHelper.toUpcomingItem(candidate))
+                val addedIds = repository.upcomingItems.value.filter { it.id !in prevIds }.map { it.id }
+                _lastAcceptedItemIds.value = addedIds
+                emitSnackbar("Tracked ${candidate.merchant}", canUndo = addedIds.isNotEmpty())
+            } finally {
+                _inFlightAcceptKeys.value = _inFlightAcceptKeys.value - key
+            }
         }
     }
 
     fun acceptHighConfidenceCandidates() {
-        val highConfidence = uiState.value.candidates.filter { it.confidenceScore >= 70 && !it.isSingleHitDiscovery }
-        if (highConfidence.isEmpty()) return
-        viewModelScope.launch(computeDispatcher) {
-            val prevIds = repository.upcomingItems.value.mapTo(HashSet()) { it.id }
-            for (candidate in highConfidence) {
-                repository.saveUpcoming(UpcomingScheduleHelper.toUpcomingItem(candidate))
-            }
-            _lastAcceptedItemIds.value = repository.upcomingItems.value.filter { it.id !in prevIds }.map { it.id }
-            _snackbarMessage.value = "Tracked ${highConfidence.size} recurring item${if (highConfidence.size == 1) "" else "s"}"
-            if (uiState.value.candidates.size <= highConfidence.size) _showSuggestionsSheet.value = false
+        val allBefore = uiState.value.candidates
+        val high = allBefore.filter { it.confidenceScore >= 70 && !it.isSingleHitDiscovery }
+        if (high.isEmpty()) return
+        val claimed = high.mapNotNull { c ->
+            val key = c.key.ifBlank { UpcomingSuggestionEngine.canonicalSuggestionKey(c.merchant, c.direction) }
+            if (claimAcceptKey(key)) c to key else null
         }
+        if (claimed.isEmpty()) return
+        viewModelScope.launch(computeDispatcher) {
+            try {
+                val prevIds = repository.upcomingItems.value.mapTo(HashSet()) { it.id }
+                claimed.forEach { (c, _) -> repository.saveUpcoming(UpcomingScheduleHelper.toUpcomingItem(c)) }
+                val addedIds = repository.upcomingItems.value.filter { it.id !in prevIds }.map { it.id }
+                _lastAcceptedItemIds.value = addedIds
+                emitSnackbar("Tracked ${claimed.size} recurring item${if (claimed.size == 1) "" else "s"}", canUndo = addedIds.isNotEmpty())
+                if (allBefore.size <= claimed.size) _showSuggestionsSheet.value = false
+            } finally {
+                _inFlightAcceptKeys.value = _inFlightAcceptKeys.value - claimed.map { it.second }.toSet()
+            }
+        }
+    }
+
+    private fun claimAcceptKey(key: String): Boolean {
+        while (true) {
+            val cur = _inFlightAcceptKeys.value
+            if (key in cur) return false
+            if (_inFlightAcceptKeys.compareAndSet(cur, cur + key)) return true
+        }
+    }
+
+    private fun emitSnackbar(message: String, canUndo: Boolean = false) {
+        nextSnackbarEventId += 1L
+        _snackbarEvent.value = UpcomingSnackbarEvent(id = nextSnackbarEventId, message = message, canUndo = canUndo)
     }
 
     fun undoLastAccepted() {
         val ids = _lastAcceptedItemIds.value
         if (ids.isEmpty()) return
         viewModelScope.launch(computeDispatcher) {
-            for (id in ids) {
-                repository.deleteUpcoming(id)
-            }
+            ids.forEach { repository.deleteUpcoming(it) }
             _lastAcceptedItemIds.value = emptyList()
-            _snackbarMessage.value = null
+            _snackbarEvent.value = null
         }
     }
 
-    fun clearSnackbar() {
-        _snackbarMessage.value = null
-    }
-
-    fun openSuggestionsSheet() {
-        _showSuggestionsSheet.value = true
-    }
-
-    fun closeSuggestionsSheet() {
-        _showSuggestionsSheet.value = false
-    }
-
-    fun dismissSuggestionsBanner() {
-        _isSuggestionsBannerDismissed.value = true
-    }
+    fun clearSnackbar(eventId: Long? = null) { if (eventId == null || _snackbarEvent.value?.id == eventId) _snackbarEvent.value = null }
+    fun openSuggestionsSheet() { _showSuggestionsSheet.value = true }
+    fun closeSuggestionsSheet() { _showSuggestionsSheet.value = false }
+    fun dismissSuggestionsBanner() { _isSuggestionsBannerDismissed.value = true }
 
     fun dismissCandidate(candidate: RecurringCandidate) {
         val key = candidate.key.ifBlank {
@@ -561,35 +581,7 @@ class UpcomingViewModel(
     )
 }
 
-private data class UpcomingDataBundle(
-    val items: List<UpcomingItem>,
-    val transactions: List<Transaction>,
-    val categories: List<Category>,
-    val accounts: List<Account>
-)
-
-private data class UpcomingComputedCore(
-    val data: UpcomingDataBundle,
-    val categoryMap: Map<Long, Category>,
-    val accountMap: Map<Long, Account>,
-    val effectiveOccurrences: List<ProjectedOccurrence>,
-    val mergedSuggestions: List<RecurringCandidate>,
-    val projectedAmounts: Map<Long, ProjectedAmountResult>,
-    val cashFlow: UpcomingCashFlowSummary,
-    val recentTxns: List<Transaction>
-)
-
-private data class UpcomingControlBundle(
-    val filter: UpcomingFilter,
-    val date: String?,
-    val editing: UpcomingItem?,
-    val showSheet: Boolean,
-    val reconciling: UpcomingItem?
-)
-
-private data class UpcomingSuggestionsUiBundle(
-    val showSuggestionsSheet: Boolean,
-    val isSuggestionsBannerDismissed: Boolean,
-    val snackbarMessage: String?,
-    val lastAcceptedItemIds: List<Long>
-)
+private data class UpcomingDataBundle(val items: List<UpcomingItem>, val transactions: List<Transaction>, val categories: List<Category>, val accounts: List<Account>)
+private data class UpcomingComputedCore(val data: UpcomingDataBundle, val categoryMap: Map<Long, Category>, val accountMap: Map<Long, Account>, val effectiveOccurrences: List<ProjectedOccurrence>, val mergedSuggestions: List<RecurringCandidate>, val projectedAmounts: Map<Long, ProjectedAmountResult>, val cashFlow: UpcomingCashFlowSummary, val recentTxns: List<Transaction>)
+private data class UpcomingControlBundle(val filter: UpcomingFilter, val date: String?, val editing: UpcomingItem?, val showSheet: Boolean, val reconciling: UpcomingItem?)
+private data class UpcomingSuggestionsUiBundle(val showSuggestionsSheet: Boolean, val isSuggestionsBannerDismissed: Boolean, val snackbarEvent: UpcomingSnackbarEvent?, val lastAcceptedItemIds: List<Long>)
