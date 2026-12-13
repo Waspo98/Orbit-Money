@@ -4,29 +4,30 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,12 +54,11 @@ import app.overbay.orbit.ui.upcoming.components.UpcomingCalendarStrip
 import app.overbay.orbit.ui.upcoming.components.UpcomingCashFlowCard
 import app.overbay.orbit.ui.upcoming.components.UpcomingDetailInspectorPane
 import app.overbay.orbit.ui.upcoming.components.UpcomingFilterStrip
+import app.overbay.orbit.ui.upcoming.components.UpcomingSuggestionsBanner
 import app.overbay.orbit.ui.upcoming.components.UpcomingSummaryStatsGrid
 import app.overbay.orbit.ui.upcoming.components.upcomingTimelineItems
-import app.overbay.orbit.ui.upcoming.sheets.AddFromTransactionSheet
-import app.overbay.orbit.ui.upcoming.sheets.ReconcileOccurrenceDialog
-import app.overbay.orbit.ui.upcoming.sheets.RecurringHistoryModal
 import app.overbay.orbit.ui.upcoming.sheets.RecurringItemEditorSheet
+import app.overbay.orbit.ui.upcoming.sheets.UpcomingModalsHost
 import app.overbay.orbit.util.LocalDevicePosture
 
 @Composable
@@ -70,13 +70,30 @@ fun UpcomingScreen(
     val state by viewModel.uiState.collectAsState()
     val posture = LocalDevicePosture.current
     val heroScrollState = rememberHeroScrollState()
+    val snackbarHostState = remember { SnackbarHostState() }
     val isTwoPane = posture.supportsTwoPane
     val isDetailOpen = isTwoPane && (state.inspectingItem != null || state.showEditorSheet)
+
+    LaunchedEffect(state.snackbarMessage) {
+        val message = state.snackbarMessage ?: return@LaunchedEffect
+        val actionLabel = if (state.lastAcceptedItemIds.isNotEmpty()) "Undo" else null
+        val result = snackbarHostState.showSnackbar(
+            message = message,
+            actionLabel = actionLabel,
+            duration = SnackbarDuration.Short
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            viewModel.undoLastAccepted()
+        } else {
+            viewModel.clearSnackbar()
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             floatingActionButton = {
                 if (!state.isLoading) {
                     OrbitFloatingActionButton(
@@ -183,6 +200,27 @@ fun UpcomingScreen(
                                                 }
                                             )
                                         }
+
+                                        HorizontalDivider()
+                                        DropdownMenuItem(
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Default.Add,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            },
+                                            text = {
+                                                Text(
+                                                    text = "Add From Transaction",
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                            },
+                                            onClick = {
+                                                filterMenuExpanded = false
+                                                viewModel.openAddFromTxModal()
+                                            }
+                                        )
                                     }
                                 }
                             }
@@ -212,6 +250,8 @@ fun UpcomingScreen(
                                     givingCents = state.upcomingGivingCents,
                                     billsCents = state.upcomingBillsCents,
                                     subscriptionsCents = state.upcomingSubscriptionsCents,
+                                    selectedFilter = state.selectedFilter,
+                                    onFilterSelected = { viewModel.setFilter(it) },
                                     modifier = Modifier.padding(bottom = 2.dp)
                                 )
                             }
@@ -224,6 +264,21 @@ fun UpcomingScreen(
                                     onPeriodChanged = { viewModel.setCashFlowPeriod(it) },
                                     modifier = Modifier.padding(bottom = 2.dp)
                                 )
+                            }
+
+                            // Prominent Smart Suggestions Discovery Banner
+                            if (state.candidates.isNotEmpty() && !state.isSuggestionsBannerDismissed && state.selectedFilter != UpcomingFilter.SUGGESTIONS) {
+                                item(key = "upcoming_suggestions_banner", contentType = "suggestions_banner") {
+                                    UpcomingSuggestionsBanner(
+                                        candidates = state.candidates,
+                                        candidatesByKind = state.candidatesByKind,
+                                        highConfidenceCount = state.highConfidenceCandidateCount,
+                                        onReviewAll = { viewModel.openSuggestionsSheet() },
+                                        onTrackHighConfidence = { viewModel.acceptHighConfidenceCandidates() },
+                                        onDismissBanner = { viewModel.dismissSuggestionsBanner() },
+                                        modifier = Modifier.padding(bottom = 2.dp)
+                                    )
+                                }
                             }
 
                             // Calendar Date Strip
@@ -255,38 +310,11 @@ fun UpcomingScreen(
                                 )
                             }
 
-                            // Action Bar: Add from Transaction
-                            if (state.selectedFilter != UpcomingFilter.SUGGESTIONS) {
-                                item(key = "upcoming_add_from_tx_bar", contentType = "action_bar") {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                                        horizontalArrangement = Arrangement.End,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        OutlinedButton(
-                                            onClick = { viewModel.openAddFromTxModal() },
-                                            shape = RoundedCornerShape(12.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Add,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(
-                                                text = "Add From Transaction",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
                             // Virtualized Recurring Timeline / Bento Lanes / Suggestions
                             upcomingTimelineItems(
                                 items = state.items,
                                 candidates = state.candidates,
+                                candidatesByKind = state.candidatesByKind,
                                 categoryMap = state.categoryMap,
                                 accountMap = state.accountMap,
                                 selectedFilter = state.selectedFilter,
@@ -300,8 +328,10 @@ fun UpcomingScreen(
                                 },
                                 onMarkPaid = { viewModel.openReconcileDialog(it) },
                                 onAddClick = { viewModel.openAddUpcoming(it) },
+                                onQuickAcceptCandidate = { viewModel.acceptCandidate(it) },
                                 onReviewCandidate = { viewModel.reviewCandidate(it) },
-                                onDismissCandidate = { viewModel.dismissCandidate(it) },
+                                onDismissCandidate = { candidate -> viewModel.dismissCandidate(candidate) },
+                                onOpenSuggestionsSheet = { viewModel.openSuggestionsSheet() },
                                 projectedAmounts = state.projectedAmounts,
                                 inspectingItemId = if (isTwoPane) state.inspectingItemId else null
                             )
@@ -343,45 +373,5 @@ fun UpcomingScreen(
         }
     }
 
-    // Reconcile Occurrence Dialog
-    val reconcilingItem = state.reconcilingItem
-    if (state.showReconcileDialog && reconcilingItem != null) {
-        ReconcileOccurrenceDialog(
-            item = reconcilingItem,
-            recentTransactions = state.recentTransactions,
-            onMarkPaid = { id, date, matchedTxnId ->
-                viewModel.reconcileOccurrencePaid(id, date, matchedTxnId)
-            },
-            onSkipMissed = { id, date ->
-                viewModel.reconcileOccurrenceMissed(id, date)
-            },
-            onResetPending = { id ->
-                viewModel.reconcileOccurrenceReset(id)
-            },
-            onDismiss = { viewModel.closeReconcileDialog() }
-        )
-    }
-
-    // Add From Transaction Modal Sheet
-    if (state.showAddFromTxModal) {
-        AddFromTransactionSheet(
-            transactions = state.recentTransactions,
-            categoryMap = state.categoryMap,
-            accountMap = state.accountMap,
-            onSelectTransaction = { viewModel.createFromTransaction(it) },
-            onDismiss = { viewModel.closeAddFromTxModal() }
-        )
-    }
-
-    // Past History Modal Sheet
-    val histItem = state.historyItem
-    if (state.showHistoryModal && histItem != null) {
-        RecurringHistoryModal(
-            item = histItem,
-            matches = state.matchingHistory,
-            categoryMap = state.categoryMap,
-            accountMap = state.accountMap,
-            onDismiss = { viewModel.closeHistoryModal() }
-        )
-    }
+    UpcomingModalsHost(state = state, viewModel = viewModel)
 }

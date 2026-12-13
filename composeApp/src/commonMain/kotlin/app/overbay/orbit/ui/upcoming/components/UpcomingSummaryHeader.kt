@@ -36,9 +36,12 @@ fun UpcomingSummaryStatsGrid(
     givingCents: Cents,
     billsCents: Cents,
     subscriptionsCents: Cents,
+    selectedFilter: UpcomingFilter = UpcomingFilter.ALL,
+    onFilterSelected: (UpcomingFilter) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = OrbitTheme.colors
+    val haptics = LocalOrbitHaptics.current
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -53,6 +56,11 @@ fun UpcomingSummaryStatsGrid(
                 cents = incomeCents,
                 color = colors.income,
                 prefix = "+",
+                isSelected = selectedFilter == UpcomingFilter.INCOME,
+                onClick = {
+                    haptics.tick()
+                    onFilterSelected(if (selectedFilter == UpcomingFilter.INCOME) UpcomingFilter.ALL else UpcomingFilter.INCOME)
+                },
                 modifier = Modifier.weight(1f)
             )
             UpcomingStatCard(
@@ -60,6 +68,11 @@ fun UpcomingSummaryStatsGrid(
                 cents = givingCents,
                 color = MaterialTheme.colorScheme.tertiary,
                 prefix = "-",
+                isSelected = selectedFilter == UpcomingFilter.GIVING,
+                onClick = {
+                    haptics.tick()
+                    onFilterSelected(if (selectedFilter == UpcomingFilter.GIVING) UpcomingFilter.ALL else UpcomingFilter.GIVING)
+                },
                 modifier = Modifier.weight(1f)
             )
         }
@@ -72,6 +85,11 @@ fun UpcomingSummaryStatsGrid(
                 cents = billsCents,
                 color = colors.expense,
                 prefix = "-",
+                isSelected = selectedFilter == UpcomingFilter.BILLS,
+                onClick = {
+                    haptics.tick()
+                    onFilterSelected(if (selectedFilter == UpcomingFilter.BILLS) UpcomingFilter.ALL else UpcomingFilter.BILLS)
+                },
                 modifier = Modifier.weight(1f)
             )
             UpcomingStatCard(
@@ -79,6 +97,11 @@ fun UpcomingSummaryStatsGrid(
                 cents = subscriptionsCents,
                 color = MaterialTheme.colorScheme.secondary,
                 prefix = "-",
+                isSelected = selectedFilter == UpcomingFilter.SUBSCRIPTIONS,
+                onClick = {
+                    haptics.tick()
+                    onFilterSelected(if (selectedFilter == UpcomingFilter.SUBSCRIPTIONS) UpcomingFilter.ALL else UpcomingFilter.SUBSCRIPTIONS)
+                },
                 modifier = Modifier.weight(1f)
             )
         }
@@ -91,12 +114,18 @@ private fun UpcomingStatCard(
     cents: Cents,
     color: androidx.compose.ui.graphics.Color,
     prefix: String,
+    isSelected: Boolean = false,
+    onClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Surface(
+        onClick = onClick,
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            width = if (isSelected) 1.5.dp else 1.dp,
+            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+        ),
         modifier = modifier
     ) {
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
@@ -138,16 +167,25 @@ fun UpcomingFilterStrip(
     ) {
         UpcomingFilter.entries.forEach { filter ->
             val isSelected = selectedFilter == filter
+            val isHighlightedSuggestions = filter == UpcomingFilter.SUGGESTIONS && suggestionsCount > 0 && !isSelected
             Surface(
                 onClick = {
                     haptics.tick()
                     onFilterSelected(filter)
                 },
                 shape = CircleShape,
-                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                color = when {
+                    isSelected -> MaterialTheme.colorScheme.primaryContainer
+                    isHighlightedSuggestions -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+                    else -> MaterialTheme.colorScheme.surfaceContainerLow
+                },
                 border = BorderStroke(
                     1.dp,
-                    if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                    when {
+                        isSelected -> MaterialTheme.colorScheme.primary
+                        isHighlightedSuggestions -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
+                        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                    }
                 ),
                 modifier = Modifier.height(34.dp)
             ) {
@@ -158,22 +196,26 @@ fun UpcomingFilterStrip(
                     Text(
                         text = filter.label,
                         style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                        fontWeight = if (isSelected || isHighlightedSuggestions) FontWeight.Bold else FontWeight.Medium,
+                        color = when {
+                            isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
+                            isHighlightedSuggestions -> MaterialTheme.colorScheme.onSecondaryContainer
+                            else -> MaterialTheme.colorScheme.onSurface
+                        }
                     )
 
                     if (filter == UpcomingFilter.SUGGESTIONS && suggestionsCount > 0) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Surface(
                             shape = CircleShape,
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer
+                            color = MaterialTheme.colorScheme.primary
                         ) {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)) {
                                 Text(
                                     text = suggestionsCount.toString(),
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer
+                                    color = MaterialTheme.colorScheme.onPrimary
                                 )
                             }
                         }

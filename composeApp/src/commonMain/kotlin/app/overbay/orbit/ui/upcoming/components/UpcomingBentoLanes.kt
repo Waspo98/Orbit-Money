@@ -9,17 +9,25 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.overbay.orbit.data.model.Account
@@ -27,8 +35,6 @@ import app.overbay.orbit.data.model.Category
 import app.overbay.orbit.data.model.RecurringCandidate
 import app.overbay.orbit.data.model.UpcomingItem
 import app.overbay.orbit.data.model.UpcomingKind
-import app.overbay.orbit.data.model.labelWithEmoji
-import app.overbay.orbit.domain.LocalDateUtils
 import app.overbay.orbit.domain.MoneyUtils
 import app.overbay.orbit.domain.ProjectedAmountResult
 import app.overbay.orbit.domain.UpcomingScheduleHelper
@@ -36,10 +42,10 @@ import app.overbay.orbit.theme.OrbitTheme
 import app.overbay.orbit.theme.TabularNumStyle
 import app.overbay.orbit.ui.components.OrbitAccordionVisibility
 import app.overbay.orbit.ui.components.OrbitAnimatedEntryColumn
-import app.overbay.orbit.ui.components.OrbitBadge
 import app.overbay.orbit.ui.components.OrbitSectionCard
 import app.overbay.orbit.ui.components.rememberAnimatedExternalEntries
 import app.overbay.orbit.util.LocalOrbitHaptics
+import kotlin.math.abs
 
 data class LaneConfig(
     val title: String,
@@ -67,6 +73,11 @@ fun UpcomingLaneCard(
     onItemClick: (UpcomingItem) -> Unit,
     onMarkPaid: (UpcomingItem) -> Unit,
     onAddClick: (UpcomingKind) -> Unit,
+    suggestedCandidates: List<RecurringCandidate> = emptyList(),
+    onQuickAcceptCandidate: (RecurringCandidate) -> Unit = {},
+    onReviewCandidate: (RecurringCandidate) -> Unit = {},
+    onDismissCandidate: (RecurringCandidate) -> Unit = {},
+    onSeeMoreSuggestions: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = OrbitTheme.colors
@@ -94,7 +105,7 @@ fun UpcomingLaneCard(
             itemKey = { it.id }
         )
         Column(modifier = Modifier.fillMaxWidth()) {
-            OrbitAccordionVisibility(visible = items.isEmpty()) {
+            OrbitAccordionVisibility(visible = items.isEmpty() && suggestedCandidates.isEmpty()) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -133,93 +144,118 @@ fun UpcomingLaneCard(
                     onMarkPaid = { onMarkPaid(item) }
                 )
             }
+
+            if (suggestedCandidates.isNotEmpty()) {
+                if (items.isNotEmpty()) Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Suggested (${suggestedCandidates.size})",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(bottom = 6.dp)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    suggestedCandidates.take(3).forEach { candidate ->
+                        InlineSuggestedRow(
+                            candidate = candidate,
+                            onTrack = { onQuickAcceptCandidate(candidate) },
+                            onEdit = { onReviewCandidate(candidate) },
+                            onDismiss = { onDismissCandidate(candidate) }
+                        )
+                    }
+                }
+                if (suggestedCandidates.size > 3) {
+                    TextButton(
+                        onClick = onSeeMoreSuggestions,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.align(Alignment.End).height(30.dp)
+                    ) {
+                        Text(
+                            text = "View ${suggestedCandidates.size - 3} more",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-fun UpcomingCandidateRow(
+private fun InlineSuggestedRow(
     candidate: RecurringCandidate,
-    category: Category?,
-    accountName: String?,
-    onReview: () -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    onTrack: () -> Unit,
+    onEdit: () -> Unit,
+    onDismiss: () -> Unit
 ) {
     val haptics = LocalOrbitHaptics.current
-    val relDue = LocalDateUtils.formatRelativeDueLabel(candidate.nextProjectedDate)
+    val colors = OrbitTheme.colors
+    val isIncome = candidate.direction.equals("income", ignoreCase = true) || candidate.kind == UpcomingKind.INCOME
+    val amountColor = if (isIncome) colors.income else colors.expense
+    val prefix = if (isIncome) "+" else "-"
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-        modifier = modifier.fillMaxWidth()
+        onClick = onEdit,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = candidate.merchant,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    val catSuffix = category?.labelWithEmoji?.let { " • $it" } ?: ""
-                    Text(
-                        text = "${candidate.frequency.name.lowercase().replaceFirstChar { it.uppercase() }}$catSuffix • Due $relDue",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = MoneyUtils.formatCents(candidate.amountCents),
-                    style = TabularNumStyle.copy(fontWeight = FontWeight.Bold, fontSize = 16.sp),
-                    color = MaterialTheme.colorScheme.onSurface
+                    text = candidate.merchant,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = candidate.reason.ifBlank {
+                        candidate.frequency.name.lowercase().replaceFirstChar { it.uppercase() }
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
+            Spacer(modifier = Modifier.width(8.dp))
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OrbitBadge(
-                        text = "${candidate.confidenceScore}% Match",
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    OrbitBadge(
-                        text = "${candidate.transactionCount} hits",
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Text(
+                    text = "$prefix${MoneyUtils.formatCents(abs(candidate.amountCents), showCents = false)}",
+                    style = TabularNumStyle.copy(fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                    color = amountColor
+                )
+                OutlinedButton(
+                    onClick = { haptics.confirm(); onTrack() },
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.height(28.dp)
+                ) {
+                    Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(13.dp))
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Text("Track", style = MaterialTheme.typography.labelSmall)
                 }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(
-                        onClick = { haptics.tick(); onDismiss() },
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                        modifier = Modifier.height(30.dp)
-                    ) {
-                        Text("Dismiss", style = MaterialTheme.typography.labelSmall)
-                    }
-                    Button(
-                        onClick = { haptics.confirm(); onReview() },
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                        modifier = Modifier.height(30.dp)
-                    ) {
-                        Text("Review", style = MaterialTheme.typography.labelSmall)
-                    }
+                IconButton(
+                    onClick = { haptics.tick(); onDismiss() },
+                    modifier = Modifier.size(26.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Dismiss ${candidate.merchant}",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp)
+                    )
                 }
             }
         }

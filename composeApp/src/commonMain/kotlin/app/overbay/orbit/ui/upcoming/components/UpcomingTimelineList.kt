@@ -57,6 +57,7 @@ import kotlin.math.abs
 fun LazyListScope.upcomingTimelineItems(
     items: List<UpcomingItem>,
     candidates: List<RecurringCandidate>,
+    candidatesByKind: Map<UpcomingKind, List<RecurringCandidate>>,
     categoryMap: Map<Long, Category>,
     accountMap: Map<Long, Account>,
     selectedFilter: UpcomingFilter,
@@ -64,8 +65,10 @@ fun LazyListScope.upcomingTimelineItems(
     onItemClick: (UpcomingItem) -> Unit,
     onMarkPaid: (UpcomingItem) -> Unit,
     onAddClick: (UpcomingKind) -> Unit,
+    onQuickAcceptCandidate: (RecurringCandidate) -> Unit,
     onReviewCandidate: (RecurringCandidate) -> Unit,
-    onDismissCandidate: (String) -> Unit,
+    onDismissCandidate: (RecurringCandidate) -> Unit,
+    onOpenSuggestionsSheet: () -> Unit,
     projectedAmounts: Map<Long, ProjectedAmountResult> = emptyMap(),
     inspectingItemId: Long? = null
 ) {
@@ -87,15 +90,16 @@ fun LazyListScope.upcomingTimelineItems(
         } else {
             items(
                 items = candidates,
-                key = { "candidate_${it.merchant}" },
+                key = { "candidate_${it.key.ifBlank { "${it.merchant}_${it.direction}" }}" },
                 contentType = { "upcoming_candidate_row" }
             ) { candidate ->
                 UpcomingCandidateRow(
                     candidate = candidate,
                     category = candidate.suggestedCategoryId?.let { categoryMap[it] },
                     accountName = candidate.suggestedAccountId?.let { accountMap[it]?.name },
+                    onQuickAccept = { onQuickAcceptCandidate(candidate) },
                     onReview = { onReviewCandidate(candidate) },
-                    onDismiss = { onDismissCandidate(candidate.merchant) },
+                    onDismiss = { onDismissCandidate(candidate) },
                     modifier = Modifier.animateItem(
                         fadeInSpec = OrbitSprings.FloatEffectsDefault,
                         placementSpec = OrbitSprings.IntOffsetSpatialDefault,
@@ -133,6 +137,11 @@ fun LazyListScope.upcomingTimelineItems(
                     onItemClick = onItemClick,
                     onMarkPaid = onMarkPaid,
                     onAddClick = onAddClick,
+                    suggestedCandidates = candidatesByKind[lane.kind].orEmpty(),
+                    onQuickAcceptCandidate = onQuickAcceptCandidate,
+                    onReviewCandidate = onReviewCandidate,
+                    onDismissCandidate = onDismissCandidate,
+                    onSeeMoreSuggestions = onOpenSuggestionsSheet,
                     modifier = Modifier.animateItem(
                         fadeInSpec = OrbitSprings.FloatEffectsDefault,
                         placementSpec = OrbitSprings.IntOffsetSpatialDefault,
@@ -144,13 +153,26 @@ fun LazyListScope.upcomingTimelineItems(
         return
     }
 
-    if (items.isEmpty()) {
+    val filterKind = when (selectedFilter) {
+        UpcomingFilter.INCOME -> UpcomingKind.INCOME
+        UpcomingFilter.GIVING -> UpcomingKind.GIVING
+        UpcomingFilter.SUBSCRIPTIONS -> UpcomingKind.SUBSCRIPTION
+        UpcomingFilter.BILLS -> UpcomingKind.BILL
+        else -> null
+    }
+    val matchingSuggestions = if (selectedDateFilter == null && filterKind != null) {
+        candidatesByKind[filterKind].orEmpty()
+    } else {
+        emptyList()
+    }
+
+    if (items.isEmpty() && matchingSuggestions.isEmpty()) {
         item(key = "upcoming_empty_state", contentType = "empty_state") {
             EmptyStateCard(
                 title = "No Upcoming Items",
                 description = "Track recurring subscriptions, utility bills, and paychecks to forecast cashflow.",
                 actionButtonText = "+ Add Recurring Item",
-                onActionClick = { onAddClick(UpcomingKind.BILL) },
+                onActionClick = { onAddClick(filterKind ?: UpcomingKind.BILL) },
                 modifier = Modifier.animateItem(
                     fadeInSpec = OrbitSprings.FloatEffectsDefault,
                     placementSpec = OrbitSprings.IntOffsetSpatialDefault,
@@ -178,6 +200,37 @@ fun LazyListScope.upcomingTimelineItems(
                     fadeOutSpec = OrbitSprings.FloatEffectsFast
                 )
             )
+        }
+
+        if (matchingSuggestions.isNotEmpty()) {
+            item(key = "upcoming_filter_suggestions_header", contentType = "section_header") {
+                Text(
+                    text = "Suggested ${selectedFilter.label} (${matchingSuggestions.size})",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                )
+            }
+            items(
+                items = matchingSuggestions,
+                key = { "filter_candidate_${it.key.ifBlank { "${it.merchant}_${it.direction}" }}" },
+                contentType = { "upcoming_candidate_row" }
+            ) { candidate ->
+                UpcomingCandidateRow(
+                    candidate = candidate,
+                    category = candidate.suggestedCategoryId?.let { categoryMap[it] },
+                    accountName = candidate.suggestedAccountId?.let { accountMap[it]?.name },
+                    onQuickAccept = { onQuickAcceptCandidate(candidate) },
+                    onReview = { onReviewCandidate(candidate) },
+                    onDismiss = { onDismissCandidate(candidate) },
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = OrbitSprings.FloatEffectsDefault,
+                        placementSpec = OrbitSprings.IntOffsetSpatialDefault,
+                        fadeOutSpec = OrbitSprings.FloatEffectsFast
+                    )
+                )
+            }
         }
     }
 }

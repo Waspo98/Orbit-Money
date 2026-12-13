@@ -28,8 +28,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.overbay.orbit.data.model.UpcomingItem
+import app.overbay.orbit.data.model.UpcomingKind
 import app.overbay.orbit.domain.LocalDateUtils
+import app.overbay.orbit.domain.UpcomingEngine
 import app.overbay.orbit.theme.OrbitSprings
+import app.overbay.orbit.theme.OrbitTheme
 import app.overbay.orbit.ui.components.OrbitScaleBadgeVisibility
 import app.overbay.orbit.ui.components.orbitTactilePress
 import app.overbay.orbit.util.LocalOrbitHaptics
@@ -49,8 +52,16 @@ fun UpcomingCalendarStrip(
     val dates = (0..13).map { dayOffset ->
         LocalDateUtils.formatIsoDate(LocalDateUtils.addDays(todayParsed, dayOffset))
     }
+    val endDateIso = dates.last()
+    val colors = OrbitTheme.colors
 
-    val itemDates = items.map { it.nextDate }.toSet()
+    val incomeDates = mutableSetOf<String>()
+    val expenseDates = mutableSetOf<String>()
+    items.forEach { item ->
+        val isInc = item.direction.equals("income", ignoreCase = true) || item.kind == UpcomingKind.INCOME
+        val projected = UpcomingEngine.generateDates(item, todayIso, endDateIso)
+        if (isInc) incomeDates.addAll(projected) else expenseDates.addAll(projected)
+    }
 
     Row(
         modifier = modifier
@@ -61,7 +72,8 @@ fun UpcomingCalendarStrip(
         dates.forEach { dateIso ->
             val isSelected = selectedDate == dateIso
             val isToday = dateIso == todayIso
-            val hasItems = itemDates.contains(dateIso)
+            val hasIncome = incomeDates.contains(dateIso)
+            val hasExpense = expenseDates.contains(dateIso)
             val parsed = LocalDateUtils.parseIsoDate(dateIso)
 
             val dayOfWeek = parsed?.dayOfWeek?.name?.take(3) ?: ""
@@ -94,11 +106,6 @@ fun UpcomingCalendarStrip(
                 targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                 animationSpec = OrbitSprings.ColorEffectsFast,
                 label = "calendarNumTextColor"
-            )
-            val dotColor by animateColorAsState(
-                targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                animationSpec = OrbitSprings.ColorEffectsFast,
-                label = "calendarDotColor"
             )
 
             Surface(
@@ -140,16 +147,25 @@ fun UpcomingCalendarStrip(
 
                     Spacer(modifier = Modifier.height(4.dp))
 
-                    Box(
-                        modifier = Modifier.size(5.dp),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        modifier = Modifier.height(5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        OrbitScaleBadgeVisibility(visible = hasItems) {
+                        OrbitScaleBadgeVisibility(visible = hasIncome) {
                             Box(
                                 modifier = Modifier
                                     .size(5.dp)
                                     .clip(CircleShape)
-                                    .background(dotColor)
+                                    .background(colors.income)
+                            )
+                        }
+                        OrbitScaleBadgeVisibility(visible = hasExpense) {
+                            Box(
+                                modifier = Modifier
+                                    .size(5.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.expense)
                             )
                         }
                     }
