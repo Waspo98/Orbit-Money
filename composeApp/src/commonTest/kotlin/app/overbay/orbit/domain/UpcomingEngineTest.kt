@@ -273,4 +273,88 @@ class UpcomingEngineTest {
         assertEquals(901L, preview.matchingTransactions.first().id)
         assertEquals(9_00L, preview.estimatedAverageCents)
     }
+
+    @Test
+    fun testTextMatchScore_rejectsGenericOnlyTokenOverlap() {
+        // Distinct merchants sharing only generic descriptors must NOT match
+        assertEquals(0, UpcomingEngine.textMatchScore("PepsiCo Payroll", "InterVarsity Payroll"))
+        assertEquals(0, UpcomingEngine.textMatchScore("Duke Energy", "Atmos Energy"))
+        assertEquals(0, UpcomingEngine.textMatchScore("State Farm Insurance", "Geico Insurance"))
+        assertEquals(0, UpcomingEngine.textMatchScore("Direct Deposit PepsiCo Payroll", "Direct Deposit InterVarsity Payroll"))
+        assertEquals(0, UpcomingEngine.textMatchScore("PepsiCo Payroll", "Payroll"))
+        assertEquals(0, UpcomingEngine.textMatchScore("Rent", "Different Store"))
+        assertEquals(0, UpcomingEngine.textMatchScore("Apple Music", "Apple iCloud"))
+
+        // Legitimate brand/merchant variants must still match
+        assertEquals(60, UpcomingEngine.textMatchScore("PepsiCo Payroll", "PepsiCo Payroll"))
+        assertTrue(UpcomingEngine.textMatchScore("PepsiCo Payroll", "PepsiCo") >= UpcomingEngine.MIN_MERCHANT_SCORE)
+        assertTrue(UpcomingEngine.textMatchScore("Comcast Xfinity", "COMCAST CABLE COMM") >= 40)
+        assertTrue(UpcomingEngine.textMatchScore("City Electric", "City Electric Co") >= UpcomingEngine.MIN_MERCHANT_SCORE)
+        assertTrue(UpcomingEngine.textMatchScore("ACH DIRECT DEP ACME PAYROLL 20260401", "Acme Payroll") >= UpcomingEngine.MIN_MERCHANT_SCORE)
+        assertTrue(UpcomingEngine.textMatchScore("Rent", "Apartment Rent") >= UpcomingEngine.MIN_MERCHANT_SCORE)
+    }
+
+    @Test
+    fun testEstimatePreviewHistoryAndReconciliation_excludesOtherEmployerPayrollAndWrongDirection() {
+        val txns = listOf(
+            Transaction(id = 1001L, accountId = 1L, originalDate = "2026-12-11", originalMerchant = "PepsiCo Payroll", originalAmountCents = 2285_28L),
+            Transaction(id = 1002L, accountId = 1L, originalDate = "2026-11-30", originalMerchant = "InterVarsity Payroll", originalAmountCents = 3756_57L),
+            Transaction(id = 1003L, accountId = 1L, originalDate = "2026-11-27", originalMerchant = "PepsiCo Payroll", originalAmountCents = 2285_30L),
+            Transaction(id = 1004L, accountId = 1L, originalDate = "2026-11-20", originalMerchant = "PepsiCo Payroll", originalAmountCents = -50_00L)
+        )
+
+        val preview = UpcomingScheduleHelper.buildEstimatePreview(
+            merchant = "PepsiCo Payroll",
+            direction = "income",
+            amountStrategy = AmountStrategy.FIXED,
+            lookbackMonths = 6,
+            transactions = txns,
+            todayDate = "2026-12-13"
+        )
+        assertEquals(2, preview.totalMatchCount)
+        assertEquals(listOf(1001L, 1003L), preview.matchingTransactions.map { it.id })
+
+        val item = UpcomingItem(
+            id = 50L,
+            name = "PepsiCo Payroll",
+            merchant = "PepsiCo Payroll",
+            amountCents = 2285_29L,
+            kind = UpcomingKind.INCOME,
+            direction = "income",
+            nextDate = "2026-11-28",
+            accountId = 1L,
+            amountStrategy = AmountStrategy.HISTORY_AVERAGE,
+            amountLookbackMonths = 6
+        )
+
+        val projected = UpcomingScheduleHelper.computeProjectedAmount(item, txns, todayDate = "2026-12-13")
+        assertTrue(projected.isProjectedAverage)
+        assertEquals(2, projected.sampleCount)
+        assertEquals(2285_29L, projected.amountCents)
+
+        val history = UpcomingScheduleHelper.findMatchingTransactions(item, txns)
+        assertEquals(listOf(1001L, 1003L), history.map { it.transaction.id })
+
+        // Even if only InterVarsity Payroll exists within ±4 days with a similar amount, reconciliation must not match it
+        val similarAmountOtherEmployer = Transaction(
+            id = 1005L,
+            accountId = 1L,
+            originalDate = "2026-11-30",
+            originalMerchant = "InterVarsity Payroll",
+            originalAmountCents = 2300_00L
+        )
+        val wrongDirectionSameMerchant = Transaction(
+            id = 1006L,
+            accountId = 1L,
+            originalDate = "2026-11-28",
+            originalMerchant = "PepsiCo Payroll",
+            originalAmountCents = -2285_29L
+        )
+        val recon = UpcomingEngine.reconcileOccurrences(
+            items = listOf(item),
+            transactions = listOf(similarAmountOtherEmployer, wrongDirectionSameMerchant),
+            todayDate = "2026-12-13"
+        )
+        assertEquals(0, recon.matchedCount)
+    }
 }

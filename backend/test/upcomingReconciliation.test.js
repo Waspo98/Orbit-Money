@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import Database from 'better-sqlite3';
 
-import { reconcileUpcomingTransactions } from '../src/services/upcomingReconciliation.js';
+import { reconcileUpcomingTransactions, textMatchScore } from '../src/services/upcomingReconciliation.js';
 
 function makeDb() {
   const db = new Database(':memory:');
@@ -184,4 +184,40 @@ test('reconcileUpcomingTransactions can match a transaction after an occurrence 
   assert.equal(occurrence.status, 'matched');
   assert.equal(occurrence.matched_transaction_id, transactionId);
   assert.equal(occurrence.missed_at, null);
+});
+
+test('textMatchScore and reconciliation reject different merchants sharing only generic descriptors', () => {
+  assert.equal(textMatchScore('PepsiCo Payroll', 'InterVarsity Payroll'), 0);
+  assert.equal(textMatchScore('Direct Deposit PepsiCo Payroll', 'Direct Deposit InterVarsity Payroll'), 0);
+  assert.equal(textMatchScore('Duke Energy', 'Atmos Energy'), 0);
+  assert.equal(textMatchScore('PepsiCo Payroll', 'Payroll'), 0);
+  assert.equal(textMatchScore('Rent', 'Different Store'), 0);
+  assert.ok(textMatchScore('PepsiCo Payroll', 'PepsiCo') >= 35);
+  assert.ok(textMatchScore('Comcast Xfinity', 'COMCAST CABLE COMM') >= 35);
+  assert.ok(textMatchScore('Rent', 'Apartment Rent') >= 35);
+
+  const db = makeDb();
+  const itemId = addUpcomingItem(db, {
+    name: 'Direct Deposit PepsiCo Payroll',
+    merchant: 'Direct Deposit PepsiCo Payroll',
+    next_date: '2026-05-15',
+    amount: 285259
+  });
+  addTransaction(db, {
+    date: '2026-05-15',
+    original_merchant: 'Direct Deposit InterVarsity Payroll',
+    amount: 285259
+  });
+
+  const result = reconcileUpcomingTransactions(db, {
+    householdId: 1,
+    today: '2026-05-20',
+    lookbackDays: 10,
+    lookaheadDays: 5
+  });
+
+  assert.equal(result.matched, 0);
+  const occurrence = db.prepare('SELECT * FROM upcoming_occurrences WHERE upcoming_item_id = ?').get(itemId);
+  assert.equal(occurrence.status, 'missed');
+  assert.equal(occurrence.matched_transaction_id, null);
 });

@@ -332,10 +332,12 @@ object UpcomingScheduleHelper {
         transactions: List<Transaction>
     ): List<MatchedTransactionHistory> {
         val targetMerchant = item.merchant ?: item.name
+        val isIncome = item.direction.equals("income", ignoreCase = true) || item.kind == UpcomingKind.INCOME
         val matches = mutableListOf<MatchedTransactionHistory>()
 
         for (txn in transactions) {
             if (txn.effectiveIsIgnored || txn.effectiveIsTransfer) continue
+            if (if (isIncome) txn.effectiveAmountCents <= 0L else txn.effectiveAmountCents >= 0L) continue
             val score = UpcomingEngine.scoreMatch(
                 expectedMerchant = targetMerchant,
                 expectedDate = txn.effectiveDate,

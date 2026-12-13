@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.overbay.orbit.data.model.Transaction
 import app.overbay.orbit.data.model.UpcomingItem
+import app.overbay.orbit.data.model.UpcomingKind
 import app.overbay.orbit.domain.MoneyUtils
 import app.overbay.orbit.domain.UpcomingEngine
 import app.overbay.orbit.theme.OrbitTheme
@@ -52,13 +53,15 @@ fun ReconcileOccurrenceDialog(
     onDismiss: () -> Unit
 ) {
     val haptics = LocalOrbitHaptics.current
-    val isExpense = item.direction.lowercase() != "income"
+    val isIncome = item.direction.equals("income", ignoreCase = true) || item.kind == UpcomingKind.INCOME
+    val isExpense = !isIncome
 
     // Find plausible candidate matches from recent posted transactions
     val candidateMatches = remember(item, recentTransactions) {
         val target = item.merchant ?: item.name
         recentTransactions.filter { txn ->
             !txn.effectiveIsIgnored && !txn.effectiveIsTransfer &&
+                (if (isIncome) txn.effectiveAmountCents > 0L else txn.effectiveAmountCents < 0L) &&
                 UpcomingEngine.textMatchScore(target, txn.effectiveMerchant) >= UpcomingEngine.MIN_MERCHANT_SCORE
         }.take(8)
     }

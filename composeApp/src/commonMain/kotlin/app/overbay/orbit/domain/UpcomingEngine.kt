@@ -9,6 +9,7 @@ import app.overbay.orbit.data.model.RecurrenceRule
 import app.overbay.orbit.data.model.RecurringCandidate
 import app.overbay.orbit.data.model.Transaction
 import app.overbay.orbit.data.model.UpcomingItem
+import app.overbay.orbit.data.model.UpcomingKind
 import kotlinx.datetime.LocalDate
 import kotlin.math.abs
 import kotlin.math.max
@@ -367,6 +368,7 @@ object UpcomingEngine {
             val merchantName = item.merchant ?: item.name
             val expectedDate = item.nextDate
             val graceUntil = addDays(expectedDate, GRACE_DAYS)
+            val isIncome = item.direction.equals("income", ignoreCase = true) || item.kind == UpcomingKind.INCOME
 
             // Look for best matching transaction
             var bestTxn: Transaction? = null
@@ -375,6 +377,7 @@ object UpcomingEngine {
             for (txn in transactions) {
                 if (consumedTxnIds.contains(txn.id)) continue
                 if (txn.effectiveIsIgnored || txn.effectiveIsTransfer) continue
+                if (if (isIncome) txn.effectiveAmountCents <= 0L else txn.effectiveAmountCents >= 0L) continue
 
                 // Disqualify candidate transactions outside the ±GRACE_DAYS window
                 val daysDiff = abs(daysBetween(expectedDate, txn.effectiveDate))
@@ -479,21 +482,46 @@ object UpcomingEngine {
         val a = normalizeText(actual)
         if (e.isEmpty() || a.isEmpty()) return 0
         if (e == a) return 60
-        if (e.length >= 4 && a.length >= 4 && (e.contains(a) || a.contains(e))) return 50
 
-        val eTokens = e.split(" ").filter { it.length > 2 }
-        val aTokens = a.split(" ").filter { it.length > 2 }.toSet()
-        if (eTokens.isEmpty() || aTokens.isEmpty()) return 0
+        val eAllTokens = e.split(" ").filter { it.length > 2 }.toSet()
+        val aAllTokens = a.split(" ").filter { it.length > 2 }.toSet()
+        val eDistinct = eAllTokens.filterNot { isGenericMerchantToken(it) }.toSet()
+        val aDistinct = aAllTokens.filterNot { isGenericMerchantToken(it) }.toSet()
 
-        val overlap = eTokens.count { aTokens.contains(it) }.toDouble() / eTokens.size.toDouble()
-        val reverseOverlap = aTokens.count { eTokens.contains(it) }.toDouble() / aTokens.size.toDouble()
-        val maxOverlap = max(overlap, reverseOverlap)
-        return when {
-            maxOverlap >= 0.75 -> 50
-            maxOverlap >= 0.40 -> 40
-            maxOverlap >= 0.25 -> 30
-            else -> 0
+        val actualContainsExpected =
+            (e.length >= 3 && containsWholePhrase(a, e)) ||
+                (e.length >= 5 && eDistinct.isNotEmpty() && a.contains(e))
+        if (actualContainsExpected) return 50
+
+        val expectedContainsActual =
+            ((a.length >= 3 && containsWholePhrase(e, a)) ||
+                (a.length >= 5 && aDistinct.isNotEmpty() && e.contains(a))) &&
+                (aDistinct.isNotEmpty() || eDistinct.isEmpty())
+        if (expectedContainsActual) return 50
+
+        if (eAllTokens.isEmpty() || aAllTokens.isEmpty()) return 0
+
+        if (eDistinct.isNotEmpty() && aDistinct.isNotEmpty()) {
+            val shared = eDistinct.count { aDistinct.contains(it) }
+            if (shared == 0) return 0
+            val overlap = shared.toDouble() / eDistinct.size.toDouble()
+            val reverseOverlap = shared.toDouble() / aDistinct.size.toDouble()
+            val maxOverlap = max(overlap, reverseOverlap)
+            return when {
+                maxOverlap >= 0.75 -> 50
+                shared >= 2 && maxOverlap >= 0.50 -> 40
+                else -> 0
+            }
         }
+
+        // One side has distinctive brand tokens while the other is purely generic/numeric.
+        if (eDistinct.isNotEmpty() || aDistinct.isNotEmpty()) return 0
+
+        val shared = eAllTokens.count { aAllTokens.contains(it) }
+        if (shared == 0) return 0
+        val overlap = shared.toDouble() / eAllTokens.size.toDouble()
+        val reverseOverlap = shared.toDouble() / aAllTokens.size.toDouble()
+        return if (max(overlap, reverseOverlap) >= 0.75 && min(overlap, reverseOverlap) >= 0.50) 40 else 0
     }
 
     fun detectCandidates(transactions: List<Transaction>): List<RecurringCandidate> =
@@ -515,6 +543,31 @@ object UpcomingEngine {
     )
 
     private val NON_ALPHANUMERIC_REGEX = Regex("[^a-z0-9]+")
+
+    private val GENERIC_MERCHANT_TOKENS = setOf(
+        "payroll", "paycheck", "salary", "wages", "direct", "dep", "dir", "deposit",
+        "income", "dividend", "interest", "reimbursement", "refund", "credit",
+        "ach", "pos", "debit", "recurring", "autopay", "auto", "bill", "bills", "billpay",
+        "web", "online", "pmt", "pmts", "pymt", "payment", "payments", "withdrawal",
+        "electronic", "checkcard", "purchase", "ppd", "ccd", "des", "indn", "fee", "fees",
+        "charge", "charges", "card",
+        "insurance", "ins", "energy", "power", "electric", "electricity", "water",
+        "sewer", "trash", "waste", "gas", "utility", "utilities", "internet", "cable",
+        "wireless", "mobile", "phone", "telecom", "comm", "communications",
+        "mortgage", "rent", "lease", "leasing", "loan", "loans",
+        "church", "tithe", "giving", "donation", "donations", "charity", "charitable",
+        "subscription", "subscriptions", "membership", "memberships",
+        "service", "services", "monthly", "weekly", "biweekly", "annual", "yearly", "quarterly",
+        "the", "and", "for", "from", "with", "inc", "llc", "llp", "ltd", "corp",
+        "corporation", "company", "com", "net", "org", "usa", "dept", "department",
+        "group", "mgmt", "management"
+    )
+
+    private fun isGenericMerchantToken(token: String): Boolean =
+        token in GENERIC_MERCHANT_TOKENS || token.all { it.isDigit() }
+
+    private fun containsWholePhrase(haystack: String, needle: String): Boolean =
+        " $haystack ".contains(" $needle ")
 
     private fun normalizeText(text: String): String =
         text.lowercase().replace(NON_ALPHANUMERIC_REGEX, " ").trim()

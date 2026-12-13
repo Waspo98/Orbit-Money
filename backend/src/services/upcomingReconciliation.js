@@ -35,10 +35,39 @@ export function normalizeMatchText(value) {
     .replace(/\s+/g, ' ');
 }
 
+const GENERIC_MERCHANT_TOKENS = new Set([
+  'payroll', 'paycheck', 'salary', 'wages', 'direct', 'dep', 'dir', 'deposit',
+  'income', 'dividend', 'interest', 'reimbursement', 'refund', 'credit',
+  'ach', 'pos', 'debit', 'recurring', 'autopay', 'auto', 'bill', 'bills', 'billpay',
+  'web', 'online', 'pmt', 'pmts', 'pymt', 'payment', 'payments', 'withdrawal',
+  'electronic', 'checkcard', 'purchase', 'ppd', 'ccd', 'des', 'indn', 'fee', 'fees',
+  'charge', 'charges', 'card',
+  'insurance', 'ins', 'energy', 'power', 'electric', 'electricity', 'water',
+  'sewer', 'trash', 'waste', 'gas', 'utility', 'utilities', 'internet', 'cable',
+  'wireless', 'mobile', 'phone', 'telecom', 'comm', 'communications',
+  'mortgage', 'rent', 'lease', 'leasing', 'loan', 'loans',
+  'church', 'tithe', 'giving', 'donation', 'donations', 'charity', 'charitable',
+  'subscription', 'subscriptions', 'membership', 'memberships',
+  'service', 'services', 'monthly', 'weekly', 'biweekly', 'annual', 'yearly', 'quarterly',
+  'the', 'and', 'for', 'from', 'with', 'inc', 'llc', 'llp', 'ltd', 'corp',
+  'corporation', 'company', 'com', 'net', 'org', 'usa', 'dept', 'department',
+  'group', 'mgmt', 'management'
+]);
+
+function isGenericMerchantToken(token) {
+  return GENERIC_MERCHANT_TOKENS.has(token) || /^\d+$/.test(token);
+}
+
+function containsWholePhrase(haystack, needle) {
+  return ` ${haystack} `.includes(` ${needle} `);
+}
+
 function textTokens(value) {
-  return normalizeMatchText(value)
-    .split(' ')
-    .filter((token) => token.length > 2);
+  return [...new Set(
+    normalizeMatchText(value)
+      .split(' ')
+      .filter((token) => token.length > 2)
+  )];
 }
 
 export function textMatchScore(expected, actual) {
@@ -46,21 +75,45 @@ export function textMatchScore(expected, actual) {
   const actualText = normalizeMatchText(actual);
   if (!expectedText || !actualText) return 0;
   if (expectedText === actualText) return 60;
-  if (
-    expectedText.length >= 4 &&
-    actualText.length >= 4 &&
-    (expectedText.includes(actualText) || actualText.includes(expectedText))
-  ) {
-    return 50;
+
+  const expectedAll = textTokens(expectedText);
+  const actualAll = textTokens(actualText);
+  const expectedDistinct = expectedAll.filter((token) => !isGenericMerchantToken(token));
+  const actualDistinct = actualAll.filter((token) => !isGenericMerchantToken(token));
+
+  const actualContainsExpected =
+    (expectedText.length >= 3 && containsWholePhrase(actualText, expectedText)) ||
+    (expectedText.length >= 5 && expectedDistinct.length > 0 && actualText.includes(expectedText));
+  if (actualContainsExpected) return 50;
+
+  const expectedContainsActual =
+    ((actualText.length >= 3 && containsWholePhrase(expectedText, actualText)) ||
+      (actualText.length >= 5 && actualDistinct.length > 0 && expectedText.includes(actualText))) &&
+    (actualDistinct.length > 0 || expectedDistinct.length === 0);
+  if (expectedContainsActual) return 50;
+
+  if (expectedAll.length === 0 || actualAll.length === 0) return 0;
+
+  if (expectedDistinct.length > 0 && actualDistinct.length > 0) {
+    const actualDistinctSet = new Set(actualDistinct);
+    const shared = expectedDistinct.filter((token) => actualDistinctSet.has(token)).length;
+    if (shared === 0) return 0;
+    const overlap = shared / expectedDistinct.length;
+    const reverseOverlap = shared / actualDistinct.length;
+    const maxOverlap = Math.max(overlap, reverseOverlap);
+    if (maxOverlap >= 0.75) return 50;
+    if (shared >= 2 && maxOverlap >= 0.5) return 40;
+    return 0;
   }
 
-  const expectedTokens = textTokens(expectedText);
-  const actualTokens = new Set(textTokens(actualText));
-  if (expectedTokens.length === 0 || actualTokens.size === 0) return 0;
-  const overlap = expectedTokens.filter((token) => actualTokens.has(token)).length / expectedTokens.length;
-  if (overlap >= 0.75) return 45;
-  if (overlap >= 0.5) return 30;
-  return 0;
+  if (expectedDistinct.length > 0 || actualDistinct.length > 0) return 0;
+
+  const actualAllSet = new Set(actualAll);
+  const shared = expectedAll.filter((token) => actualAllSet.has(token)).length;
+  if (shared === 0) return 0;
+  const overlap = shared / expectedAll.length;
+  const reverseOverlap = shared / actualAll.length;
+  return Math.max(overlap, reverseOverlap) >= 0.75 && Math.min(overlap, reverseOverlap) >= 0.5 ? 40 : 0;
 }
 
 function amountScore(expectedCents, actualCents) {
