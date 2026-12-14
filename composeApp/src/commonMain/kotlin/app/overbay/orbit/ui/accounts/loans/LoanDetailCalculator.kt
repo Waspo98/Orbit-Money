@@ -12,6 +12,7 @@ import app.overbay.orbit.domain.LoanEngine
 import kotlin.math.abs
 
 data class LoanDetailSnapshot(
+    val accountId: Long,
     val replay: LoanReplayResult,
     val schedule: LoanAmortizationSchedule,
     val relatedHousingMonthlyCents: Cents,
@@ -51,6 +52,7 @@ object LoanDetailCalculator {
                 .associateBy { it.id }
         }
         return LoanDetailSnapshot(
+            accountId = profile.accountId,
             replay = replay,
             schedule = schedule,
             relatedHousingMonthlyCents = relatedHousingMonthlyCents,

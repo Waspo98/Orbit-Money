@@ -42,6 +42,7 @@ class CsvImportController {
                 csvText = csvText,
                 previewResult = null,
                 inspection = null,
+                activeMapping = null,
                 errorMessage = null
             )
         }
@@ -52,7 +53,9 @@ class CsvImportController {
             it.copy(
                 csvText = text,
                 previewResult = null,
-                inspection = null
+                inspection = null,
+                activeMapping = null,
+                errorMessage = null
             )
         }
     }

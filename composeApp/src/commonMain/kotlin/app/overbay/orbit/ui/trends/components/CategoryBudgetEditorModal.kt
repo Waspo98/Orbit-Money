@@ -11,7 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -39,8 +39,12 @@ fun CategoryBudgetEditorModal(
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalOrbitHaptics.current
-    var amountCents by remember { mutableLongStateOf(existingBudget?.amountCents ?: 0L) }
-    var rollover by remember { mutableStateOf(existingBudget?.rollover ?: false) }
+    var amountCents by rememberSaveable(category.id, existingBudget?.id) {
+        mutableLongStateOf(existingBudget?.amountCents ?: 0L)
+    }
+    var rollover by rememberSaveable(category.id, existingBudget?.id) {
+        mutableStateOf(existingBudget?.rollover ?: false)
+    }
 
     OrbitModalSheet(
         onDismissRequest = onDismiss,

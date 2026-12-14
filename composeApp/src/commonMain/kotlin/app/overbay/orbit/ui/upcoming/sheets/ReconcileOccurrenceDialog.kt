@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,7 +80,9 @@ fun ReconcileOccurrenceDialog(
         }.take(8)
     }
 
-    var selectedTxnId by remember { mutableStateOf<Long?>(candidateMatches.firstOrNull()?.id) }
+    var selectedTxnId by rememberSaveable(item.id, targetDate, candidateMatches.firstOrNull()?.id) {
+        mutableStateOf<Long?>(candidateMatches.firstOrNull()?.id)
+    }
 
     OrbitModalSheet(
         onDismissRequest = onDismiss,
@@ -217,7 +220,8 @@ fun ReconcileOccurrenceDialog(
                             }
                         }
                     }
-                } else if (isMissed) {
+                }
+                if (isMissed) {
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
                         text = "This occurrence passed the 4-day grace window without a matching posted transaction. Link a transaction below, mark it manually, or skip it.",

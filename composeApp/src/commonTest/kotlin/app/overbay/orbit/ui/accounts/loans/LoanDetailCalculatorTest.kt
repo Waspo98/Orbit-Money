@@ -74,6 +74,7 @@ class LoanDetailCalculatorTest {
             asOfDate = todayIso
         )
 
+        assertEquals(20L, snapshot.accountId)
         assertEquals(expectedReplay, snapshot.replay)
         assertEquals(expectedSchedule, snapshot.schedule)
         assertEquals(8_000L, snapshot.relatedHousingMonthlyCents)

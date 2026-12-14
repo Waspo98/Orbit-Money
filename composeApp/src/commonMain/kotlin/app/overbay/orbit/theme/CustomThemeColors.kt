@@ -43,7 +43,9 @@ data class CustomThemeColors(
     val heroStatWarn: Color = Color(0xFFFFE28A),
     val heroStatCaution: Color = Color(0xFFFFB3A8),
     /** Fixed light backing plate for third-party bank/merchant logos that assume a white canvas. */
-    val logoBacking: Color = Color.White
+    val logoBacking: Color = Color.White,
+    /** High-contrast foreground icon tint over saturated multi-color swatches. */
+    val onColorSwatch: Color = Color.White
 )
 
 val LocalCustomThemeColors = staticCompositionLocalOf {

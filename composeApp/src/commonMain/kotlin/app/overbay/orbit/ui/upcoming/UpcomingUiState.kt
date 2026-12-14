@@ -67,6 +67,7 @@ data class UpcomingUiState(
     val editingItem: UpcomingItem? = null,
     val showEditorSheet: Boolean = false,
     val reconcilingItem: UpcomingItem? = null,
+    val reconcilingMatchedTransaction: Transaction? = null,
     val showReconcileDialog: Boolean = false,
     val historyItem: UpcomingItem? = null,
     val showHistoryModal: Boolean = false,
@@ -88,7 +89,4 @@ data class UpcomingUiState(
     val activeItems get() = items.filter { it.status == UpcomingStatus.ACTIVE }
     val inspectingItem: UpcomingItem?
         get() = items.find { it.id == inspectingItemId } ?: editingItem
-
-    fun effectiveNextDateFor(item: UpcomingItem): String =
-        scheduleStatuses[item.id]?.effectiveNextDate ?: item.nextDate
 }

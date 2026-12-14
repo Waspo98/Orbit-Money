@@ -8,6 +8,7 @@ import app.overbay.orbit.domain.LocalDateUtils
 import kotlinx.coroutines.sync.withLock
 import app.overbay.orbit.domain.MoneyUtils
 import app.overbay.orbit.domain.RuleMatcherEngine
+import app.overbay.orbit.domain.UpcomingEngine
 
 // =============================================================================
 // Accounts Extension Methods
@@ -398,7 +399,7 @@ suspend fun OrbitRepository.reconcileOccurrence(
         !expectedDate.isNullOrBlank() -> cur + ProjectedOccurrence(
             id = if (occurrenceId > 0L) occurrenceId else ((cur.maxOfOrNull { it.id } ?: 0L) + 1L),
             upcomingItemId = upcomingItemId, expectedDate = expectedDate,
-            graceUntil = LocalDateUtils.addDaysIso(expectedDate, 4) ?: expectedDate, status = status,
+            graceUntil = LocalDateUtils.addDaysIso(expectedDate, UpcomingEngine.GRACE_DAYS) ?: expectedDate, status = status,
             matchedTransactionId = if (clearMatch) null else matchedTransactionId,
             matchedAt = if (clearMatch) null else matchedAt, missedAt = if (status == OccurrenceStatus.MISSED) expectedDate else null
         )

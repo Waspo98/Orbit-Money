@@ -295,6 +295,11 @@ class UpcomingViewModel(
             editingItem = control.editing,
             showEditorSheet = control.showSheet,
             reconcilingItem = control.reconciling,
+            reconcilingMatchedTransaction = control.reconciling?.let { item ->
+                core.scheduleStatuses[item.id]?.latestMatchedOccurrence?.matchedTransactionId?.let { id ->
+                    data.transactions.find { it.id == id }
+                }
+            },
             showReconcileDialog = showReconcile,
             historyItem = histItem,
             showHistoryModal = showHistory,
@@ -384,8 +389,9 @@ class UpcomingViewModel(
             val resolvedTxnId = matchedTxnId ?: occ?.takeIf { it.status == OccurrenceStatus.MATCHED }?.matchedTransactionId
 
             if (resolvedTxnId == null) {
-                val isExpense = item.direction.lowercase() != "income"
-                val signedAmount = if (isExpense) -abs(item.amountCents) else abs(item.amountCents)
+                val isExpense = !item.direction.equals("income", ignoreCase = true) && item.kind != UpcomingKind.INCOME
+                val effectiveAmount = uiState.value.projectedAmounts[item.id]?.amountCents?.takeIf { it > 0L } ?: item.amountCents
+                val signedAmount = if (isExpense) -abs(effectiveAmount) else abs(effectiveAmount)
                 repository.saveTransaction(
                     Transaction(
                         accountId = item.accountId ?: repository.preferences.value.defaultAccountId ?: 1L,

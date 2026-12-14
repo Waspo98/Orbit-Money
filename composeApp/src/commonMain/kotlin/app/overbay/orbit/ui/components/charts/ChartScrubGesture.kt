@@ -9,7 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -123,8 +123,10 @@ class AnimatedFloatSeriesState internal constructor(
     internal var scratchOutput: FloatArray = initialTargets.copyOf()
     internal val anim = Animatable(1f)
     private val progressState: State<Float> = anim.asState()
+    internal var revision by mutableIntStateOf(0)
 
     fun sampleInDrawPhase(count: Int): FloatArray {
+        revision // subscribe draw phase to instant (animate = false) series updates
         if (count <= 0) return FloatArray(0)
         if (scratchOutput.size != count) {
             scratchOutput = FloatArray(count)
@@ -153,6 +155,7 @@ fun rememberAnimatedFloatSeriesState(
             state.anim.snapTo(1f)
             state.fromSeries = next
             state.toSeries = next
+            state.revision++
         } else if (!next.contentEquals(state.toSeries)) {
             val snapshot = FloatArray(next.size)
             fillInterpolatedSeries(
@@ -170,35 +173,6 @@ fun rememberAnimatedFloatSeriesState(
     }
 
     return state
-}
-
-/**
- * Smoothly interpolates an array of normalized `[0f..1f]` chart values across dataset/period
- * transitions using a single shared [Animatable] (zero per-point coroutine allocation).
- */
-@Composable
-fun rememberAnimatedFloatSeries(targets: List<Float>): FloatArray {
-    var fromSeries by remember { mutableStateOf(targets.toFloatArray()) }
-    var toSeries by remember { mutableStateOf(targets.toFloatArray()) }
-    var progress by remember { mutableFloatStateOf(1f) }
-    val anim = remember { Animatable(1f) }
-
-    LaunchedEffect(targets) {
-        val next = targets.toFloatArray()
-        if (!next.contentEquals(toSeries)) {
-            val currentSnapshot = sampleInterpolatedSeries(fromSeries, toSeries, progress, next.size)
-            fromSeries = currentSnapshot
-            toSeries = next
-            progress = 0f
-            anim.snapTo(0f)
-            anim.animateTo(1f, OrbitSprings.FloatSpatialDefault) {
-                progress = value
-            }
-            progress = 1f
-        }
-    }
-
-    return sampleInterpolatedSeries(fromSeries, toSeries, progress, targets.size)
 }
 
 private fun fillInterpolatedSeries(
@@ -228,16 +202,4 @@ private fun fillInterpolatedSeries(
         }
         out[i] = lerp(startVal, targetVal, progress).coerceAtLeast(0f)
     }
-}
-
-private fun sampleInterpolatedSeries(
-    from: FloatArray,
-    to: FloatArray,
-    progress: Float,
-    count: Int
-): FloatArray {
-    if (count == 0) return FloatArray(0)
-    val out = FloatArray(count)
-    fillInterpolatedSeries(from, to, progress, count, out)
-    return out
 }

@@ -325,7 +325,7 @@ private fun AccountReadOnlyDetailContent(
             }
 
             account.loanProfile?.let { lp ->
-                loanDetail?.let { detail ->
+                loanDetail?.takeIf { it.accountId == account.id }?.let { detail ->
                     item(key = "acct_loan_detail") {
                         LoanDetailSection(
                             profile = lp,

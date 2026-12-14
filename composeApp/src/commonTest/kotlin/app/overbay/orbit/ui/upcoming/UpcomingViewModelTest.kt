@@ -782,4 +782,56 @@ class UpcomingViewModelTest {
 
         collectJob.cancel()
     }
+
+    @Test
+    fun testReconcileDialog_resolvesMatchedTransactionBeyondRecentCapAndUsesProjectedAmountOnManualPay() = runTest(testDispatcher) {
+        val fixedToday = kotlinx.datetime.LocalDate(2026, 12, 13)
+        val fixedVm = UpcomingViewModel(repository, testDispatcher, flowOf(fixedToday))
+
+        val electric = UpcomingItem(
+            id = 401L, name = "City Electric Co", merchant = "City Electric Co",
+            amountCents = 0L, kind = UpcomingKind.BILL, direction = "expense",
+            frequencyType = RecurrenceFrequency.MONTHLY, nextDate = "2026-12-15",
+            accountId = 1L, amountStrategy = AmountStrategy.HISTORY_AVERAGE, amountLookbackMonths = 3
+        )
+        val matchedOldTxn = Transaction(
+            id = 5001L, accountId = 1L, originalDate = "2026-11-15",
+            originalMerchant = "City Electric Co", originalAmountCents = -125_00L
+        )
+        val fillerTxns = (1..65).map { idx ->
+            Transaction(
+                id = 6000L + idx, accountId = 1L, originalDate = "2026-12-10",
+                originalMerchant = "Coffee $idx", originalAmountCents = -5_00L
+            )
+        }
+        val persistedMatch = ProjectedOccurrence(
+            id = 77L, upcomingItemId = 401L, expectedDate = "2026-11-15",
+            graceUntil = "2026-11-19", status = OccurrenceStatus.MATCHED,
+            matchedTransactionId = 5001L, matchedAt = "2026-11-15"
+        )
+        repository.commitSnapshot(
+            repository.snapshot.value.copy(
+                upcomingItems = listOf(electric),
+                transactions = listOf(matchedOldTxn) + fillerTxns,
+                upcomingOccurrences = listOf(persistedMatch)
+            )
+        )
+
+        val collectJob = launch(testDispatcher) { fixedVm.uiState.collect {} }
+        testScheduler.advanceUntilIdle()
+
+        // Even though >60 newer transactions push 5001L out of recentTransactions, reconcilingMatchedTransaction still resolves it
+        fixedVm.openReconcileDialog(electric)
+        testScheduler.advanceUntilIdle()
+        assertEquals(5001L, fixedVm.uiState.value.reconcilingMatchedTransaction?.id)
+
+        // Manual Mark Paid on a HISTORY_AVERAGE item with raw amountCents=0L logs the projected average (-$125.00)
+        fixedVm.reconcileOccurrencePaid(upcomingItemId = 401L, occurrenceDate = "2026-12-15", matchedTxnId = null)
+        testScheduler.advanceUntilIdle()
+        val logged = repository.transactions.value.find { it.source == "upcoming_reconcile" }
+        assertNotNull(logged)
+        assertEquals(-125_00L, logged.originalAmountCents)
+
+        collectJob.cancel()
+    }
 }
