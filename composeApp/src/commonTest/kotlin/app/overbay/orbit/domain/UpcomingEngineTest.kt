@@ -615,4 +615,45 @@ class UpcomingEngineTest {
         assertEquals("2026-02-28", resetStatus.effectiveNextDate)
         assertFalse("2026-02-28" in resetStatus.matchedDates)
     }
+
+    @Test
+    fun testSuggestionEngine_bankNoisyMerchantsAndCorpSuffixesMatchOwnHistoryAverage() {
+        assertTrue(UpcomingScheduleHelper.merchantNameSimilarity("AT&T WIRELESS", "AT&T WIRELESS #4421") >= 0.90)
+        assertTrue(UpcomingScheduleHelper.merchantNameSimilarity("AT&T WIRELESS #4421", "AT&T WIRELESS #8892") >= 0.90)
+        assertTrue(UpcomingScheduleHelper.merchantNameSimilarity("City Electric", "City Electric Co") < 0.90)
+
+        val txns = listOf(
+            // Older charge outside 3M window that would pull down all-time median
+            Transaction(id = 4100L, accountId = 1L, originalDate = "2025-11-05", originalMerchant = "AT&T WIRELESS #1100", originalAmountCents = -70_00L),
+            Transaction(id = 4101L, accountId = 1L, originalDate = "2026-02-05", originalMerchant = "AT&T WIRELESS #4421", originalAmountCents = -90_00L),
+            Transaction(id = 4102L, accountId = 1L, originalDate = "2026-03-05", originalMerchant = "AT&T WIRELESS #8892", originalAmountCents = -94_00L),
+            Transaction(id = 4103L, accountId = 1L, originalDate = "2026-04-05", originalMerchant = "AT&T WIRELESS #9910", originalAmountCents = -98_00L),
+            // Corporate suffix must stay intact on detected suggestion so it matches its own transactions
+            Transaction(id = 4104L, accountId = 1L, originalDate = "2026-02-10", originalMerchant = "Netflix.com Inc", originalAmountCents = -15_99L),
+            Transaction(id = 4105L, accountId = 1L, originalDate = "2026-03-10", originalMerchant = "Netflix.com Inc", originalAmountCents = -15_99L),
+            Transaction(id = 4106L, accountId = 1L, originalDate = "2026-04-10", originalMerchant = "Netflix.com Inc", originalAmountCents = -15_99L)
+        )
+
+        val candidates = UpcomingEngine.detectRecurringCandidates(txns, todayDate = "2026-04-20")
+        val att = candidates.find { it.merchant.contains("AT&T", ignoreCase = true) }
+        val netflix = candidates.find { it.merchant.contains("Netflix", ignoreCase = true) }
+        assertNotNull(att)
+        assertNotNull(netflix)
+        assertEquals(94_00L, att.amountCents)
+        assertFalse(att.isVariableAmount) // ~4% deviation <= 8%
+        assertFalse(netflix.isVariableAmount)
+
+        // Tracked UpcomingItem from suggestion must match all 3 recent transactions for History Average
+        val trackedAtt = UpcomingScheduleHelper.toUpcomingItem(att)
+        val attProj = UpcomingScheduleHelper.computeProjectedAmount(trackedAtt, txns, todayDate = "2026-04-20")
+        assertTrue(attProj.isProjectedAverage)
+        assertEquals(3, attProj.sampleCount)
+        assertEquals(94_00L, attProj.amountCents)
+
+        val trackedNetflix = UpcomingScheduleHelper.toUpcomingItem(netflix)
+        val netflixProj = UpcomingScheduleHelper.computeProjectedAmount(trackedNetflix, txns, todayDate = "2026-04-20")
+        assertTrue(netflixProj.isProjectedAverage)
+        assertEquals(3, netflixProj.sampleCount)
+        assertEquals(15_99L, netflixProj.amountCents)
+    }
 }

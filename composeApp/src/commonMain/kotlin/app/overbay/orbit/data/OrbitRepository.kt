@@ -531,11 +531,7 @@ class OrbitRepository(
         refreshLoansFromServerIfNeeded()
     }
 
-    suspend fun pairTransfers() = commitSnapshot(
-        _snapshot.value.copy(
-            transactions = reconcileLocalTransactionsIfNeeded(TransferMatcherEngine.matchTransfers(_transactions.value))
-        )
-    )
+    suspend fun pairTransfers() = commitSnapshot(_snapshot.value.copy(transactions = reconcileLocalTransactionsIfNeeded(TransferMatcherEngine.matchTransfers(_transactions.value))))
 
     // Upcoming Items
     suspend fun saveUpcoming(item: UpcomingItem, onLocalCommitted: ((Long) -> Unit)? = null, onRemoteIdRemapped: ((Long, Long) -> Unit)? = null) {
@@ -546,9 +542,12 @@ class OrbitRepository(
         commitSnapshot(_snapshot.value.copy(upcomingItems = updatedList))
         onLocalCommitted?.invoke(localId)
         val pushed = activeEngine.pushUpcoming(if (exists) item else item.copy(id = 0L)).getOrNull()
-        if (pushed != null && pushed.id > 0L && pushed.id != localId) {
-            commitSnapshot(_snapshot.value.copy(upcomingItems = _upcomingItems.value.map { if (it.id == localId) it.copy(id = pushed.id) else it }))
-            onRemoteIdRemapped?.invoke(localId, pushed.id)
+        if (pushed != null && pushed.id > 0L) {
+            if (!exists && _upcomingItems.value.none { it.id == localId }) activeEngine.deleteUpcoming(pushed.id)
+            else if (pushed.id != localId) {
+                commitSnapshot(_snapshot.value.copy(upcomingItems = _upcomingItems.value.map { if (it.id == localId) it.copy(id = pushed.id) else it }))
+                onRemoteIdRemapped?.invoke(localId, pushed.id)
+            }
         }
     }
 

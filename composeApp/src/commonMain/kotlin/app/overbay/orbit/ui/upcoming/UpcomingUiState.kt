@@ -41,6 +41,7 @@ enum class UpcomingCashFlowPeriod {
 data class UpcomingUiState(
     val cardPayments: List<CardCycleStatus> = emptyList(),
     val cardAnnualFees: List<CardCycleStatus> = emptyList(),
+    val allCardAnnualFees: List<CardCycleStatus> = emptyList(),
     val items: List<UpcomingItem> = emptyList(),
     val occurrences: List<ProjectedOccurrence> = emptyList(),
     val scheduleStatuses: Map<Long, UpcomingItemScheduleStatus> = emptyMap(),

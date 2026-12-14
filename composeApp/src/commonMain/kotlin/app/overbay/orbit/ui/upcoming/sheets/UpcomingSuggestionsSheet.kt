@@ -36,7 +36,6 @@ import app.overbay.orbit.ui.upcoming.components.UpcomingCandidateRow
 
 @Composable
 fun UpcomingSuggestionsSheet(
-    candidates: List<RecurringCandidate>,
     candidatesByKind: Map<UpcomingKind, List<RecurringCandidate>>,
     highConfidenceCount: Int,
     categoryMap: Map<Long, Category>,

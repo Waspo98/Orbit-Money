@@ -31,7 +31,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.overbay.orbit.data.model.AmountStrategy
 import app.overbay.orbit.data.model.Category
 import app.overbay.orbit.data.model.RecurringCandidate
 import app.overbay.orbit.data.model.UpcomingKind
@@ -159,7 +158,7 @@ fun UpcomingCandidateRow(
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    if (candidate.reason.contains("Variable avg", ignoreCase = true)) {
+                    if (candidate.isVariableAmount || candidate.reason.contains("Variable avg", ignoreCase = true)) {
                         OrbitBadge(
                             text = "Variable avg",
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,

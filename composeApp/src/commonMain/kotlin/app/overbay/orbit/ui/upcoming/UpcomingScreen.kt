@@ -251,8 +251,8 @@ fun UpcomingScreen(
                                     billsCents = state.upcomingBillsCents,
                                     subscriptionsCents = state.upcomingSubscriptionsCents,
                                     annualFeesCents = state.upcomingAnnualFeesCents,
-                                    yearlyAnnualFeesCents = state.cardAnnualFees.sumOf { kotlin.math.abs(it.annualFeeCents) },
-                                    annualFeeCardCount = state.cardAnnualFees.size,
+                                    yearlyAnnualFeesCents = state.allCardAnnualFees.sumOf { kotlin.math.abs(it.annualFeeCents) },
+                                    annualFeeCardCount = state.allCardAnnualFees.size,
                                     selectedFilter = state.selectedFilter,
                                     onFilterSelected = { viewModel.setFilter(it) },
                                     modifier = Modifier.padding(bottom = 2.dp)
@@ -290,7 +290,7 @@ fun UpcomingScreen(
                                     selectedDate = state.selectedDateFilter,
                                     items = state.activeItems,
                                     onSelectDate = { viewModel.setSelectedDateFilter(it) },
-                                    annualFees = state.cardAnnualFees,
+                                    annualFees = state.allCardAnnualFees,
                                     scheduleStatuses = state.scheduleStatuses,
                                     modifier = Modifier.padding(bottom = 2.dp)
                                 )

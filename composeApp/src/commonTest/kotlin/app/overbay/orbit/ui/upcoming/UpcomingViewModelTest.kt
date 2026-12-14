@@ -1,6 +1,7 @@
 package app.overbay.orbit.ui.upcoming
 
 import app.overbay.orbit.data.OrbitRepository
+import app.overbay.orbit.data.engine.OrbitStorageEngine
 import app.overbay.orbit.data.model.Account
 import app.overbay.orbit.data.model.AccountType
 import app.overbay.orbit.data.model.AmountStrategy
@@ -18,6 +19,7 @@ import app.overbay.orbit.data.model.UpcomingStatus
 import app.overbay.orbit.domain.LocalDateUtils
 import app.overbay.orbit.domain.UpcomingRowBadgeKind
 import app.overbay.orbit.util.PlatformStorage
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
@@ -616,6 +618,21 @@ class UpcomingViewModelTest {
         testScheduler.advanceUntilIdle()
         assertEquals(0, viewModel.uiState.value.items.size)
         assertEquals(2, viewModel.uiState.value.cardAnnualFees.size)
+        assertEquals(2, viewModel.uiState.value.allCardAnnualFees.size)
+
+        // Selecting a date without an annual fee filters timeline rows, while keeping allCardAnnualFees intact for hero/calendar
+        val unrelatedDate = LocalDateUtils.formatIsoDate(LocalDateUtils.addDays(today, 3))
+        viewModel.setSelectedDateFilter(unrelatedDate)
+        testScheduler.advanceUntilIdle()
+        assertEquals(0, viewModel.uiState.value.cardAnnualFees.size)
+        assertEquals(2, viewModel.uiState.value.allCardAnnualFees.size)
+
+        // Selecting a date matching one fee filters cardAnnualFees to 1 while allCardAnnualFees stays 2
+        viewModel.setSelectedDateFilter(feeIn10Days)
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, viewModel.uiState.value.cardAnnualFees.size)
+        assertEquals(201L, viewModel.uiState.value.cardAnnualFees.first().accountId)
+        assertEquals(2, viewModel.uiState.value.allCardAnnualFees.size)
 
         collectJob.cancel()
     }
@@ -695,6 +712,73 @@ class UpcomingViewModelTest {
         assertEquals("2026-12-15", afterReset.scheduleStatuses[301L]?.effectiveNextDate)
         assertEquals(UpcomingRowBadgeKind.NONE, afterReset.scheduleStatuses[301L]?.badgeKind)
         assertEquals(15_99L, afterReset.upcomingSubscriptionsCents)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun testOptimisticAccept_remapsNegativeStableKeyAndDeletesOrphanedRemoteOnInFlightUndo() = runTest(testDispatcher) {
+        val firstPushGate = CompletableDeferred<Long>()
+        val secondPushGate = CompletableDeferred<Long>()
+        val remoteDeletedIds = mutableListOf<Long>()
+        var pushCall = 0
+        repository.activeEngine = object : OrbitStorageEngine by repository.localEngine {
+            override suspend fun pushUpcoming(item: UpcomingItem): Result<UpcomingItem> {
+                val gate = if (++pushCall == 1) firstPushGate else secondPushGate
+                val remoteId = gate.await()
+                return Result.success(item.copy(id = remoteId))
+            }
+
+            override suspend fun deleteUpcoming(id: Long): Result<Boolean> {
+                remoteDeletedIds.add(id)
+                return Result.success(true)
+            }
+        }
+
+        val collectJob = launch(testDispatcher) { viewModel.uiState.collect {} }
+        testScheduler.advanceUntilIdle()
+
+        val candA = RecurringCandidate(
+            merchant = "Spotify", amountCents = 12_99L, frequency = RecurrenceFrequency.MONTHLY,
+            confidenceScore = 90, nextProjectedDate = "2026-12-20", kind = UpcomingKind.SUBSCRIPTION,
+            direction = "expense", key = "spotify|expense"
+        )
+        viewModel.acceptCandidate(candA)
+        testScheduler.advanceUntilIdle()
+
+        // Committed locally with negative stable key before remote returns
+        val localIdA = repository.upcomingItems.value.single().id
+        val stableKeyA = viewModel.uiState.value.itemStableKeys[localIdA]
+        assertNotNull(stableKeyA)
+        assertTrue(stableKeyA < 0L)
+
+        // Remote assigns id=99 -> stableKey stays identical (negative), old localId key pruned, undo tracks 99
+        firstPushGate.complete(99L)
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf(99L), repository.upcomingItems.value.map { it.id })
+        assertEquals(stableKeyA, viewModel.uiState.value.itemStableKeys[99L])
+        assertNull(viewModel.uiState.value.itemStableKeys[localIdA])
+        assertEquals(listOf(99L), viewModel.uiState.value.lastAcceptedItemIds)
+
+        // Second candidate accepted and UNDONE while pushUpcoming is still in flight
+        val candB = RecurringCandidate(
+            merchant = "Hulu", amountCents = 17_99L, frequency = RecurrenceFrequency.MONTHLY,
+            confidenceScore = 88, nextProjectedDate = "2026-12-22", kind = UpcomingKind.SUBSCRIPTION,
+            direction = "expense", key = "hulu|expense"
+        )
+        viewModel.acceptCandidate(candB)
+        testScheduler.advanceUntilIdle()
+        assertEquals(2, repository.upcomingItems.value.size)
+
+        viewModel.undoLastAccepted()
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf(99L), repository.upcomingItems.value.map { it.id })
+
+        // When in-flight push finishes with remoteId=105, repository must delete remoteId=105 (no zombie item)
+        secondPushGate.complete(105L)
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf(99L), repository.upcomingItems.value.map { it.id })
+        assertTrue(105L in remoteDeletedIds)
 
         collectJob.cancel()
     }

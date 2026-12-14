@@ -8,6 +8,7 @@ import app.overbay.orbit.data.model.Transaction
 import app.overbay.orbit.data.model.UpcomingItem
 import app.overbay.orbit.data.model.UpcomingKind
 import app.overbay.orbit.data.model.UpcomingStatus
+import app.overbay.orbit.data.model.stripBankMerchantNoise
 import kotlinx.datetime.LocalDate
 import kotlin.math.abs
 import kotlin.math.max
@@ -88,8 +89,20 @@ object UpcomingScheduleHelper {
     /**
      * Returns normalized Levenshtein similarity in [0.0, 1.0] between two merchant names
      * after lowercasing and collapsing non-alphanumeric punctuation to single spaces.
+     * Also checks after stripping bank processor prefixes, store numbers, and reference digits
+     * (without stripping corporate words like "Co") so bank-noisy descriptors match their clean names.
      */
     fun merchantNameSimilarity(expected: String, actual: String): Double {
+        val rawSim = normalizedLevenshteinSimilarity(expected, actual)
+        if (rawSim >= 1.0) return 1.0
+        val cleanedSim = normalizedLevenshteinSimilarity(
+            stripBankMerchantNoise(expected),
+            stripBankMerchantNoise(actual)
+        )
+        return max(rawSim, cleanedSim)
+    }
+
+    private fun normalizedLevenshteinSimilarity(expected: String, actual: String): Double {
         val e = expected.lowercase().replace(NON_ALPHANUMERIC_REGEX, " ").trim()
         val a = actual.lowercase().replace(NON_ALPHANUMERIC_REGEX, " ").trim()
         if (e.isEmpty() || a.isEmpty()) return 0.0

@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlin.math.abs
@@ -106,13 +107,15 @@ class UpcomingViewModel(
         recentTxnsFlow
     ) { rawDetected, recentTxns -> rawDetected to recentTxns }
 
+    private val householdMembersFlow = repository.snapshot.map { it.householdMembers }.distinctUntilChanged()
+
     private val cardCycleBundleFlow = combine(
         repository.accounts,
         repository.transactions,
         resolvedTodayFlow,
-        repository.snapshot
-    ) { accounts, transactions, today, snap ->
-        val statuses = CreditCardCycleEngine.summarize(accounts, transactions, today, snap.householdMembers).second
+        householdMembersFlow
+    ) { accounts, transactions, today, members ->
+        val statuses = CreditCardCycleEngine.summarize(accounts, transactions, today, members).second
         val payments = statuses
             .filter { it.daysUntilDue != null && it.daysUntilDue in 0..35 }
             .sortedBy { it.daysUntilDue }
@@ -265,6 +268,7 @@ class UpcomingViewModel(
         UpcomingUiState(
             cardPayments = core.cardPayments,
             cardAnnualFees = filteredAnnualFees,
+            allCardAnnualFees = core.cardAnnualFees,
             items = filtered,
             occurrences = core.effectiveOccurrences,
             scheduleStatuses = core.scheduleStatuses,
@@ -343,7 +347,13 @@ class UpcomingViewModel(
 
     fun saveUpcoming(item: UpcomingItem) {
         closeEditorSheet()
-        viewModelScope.launch(computeDispatcher) { repository.saveUpcoming(item, onRemoteIdRemapped = ::recordStableIdRemap) }
+        viewModelScope.launch(computeDispatcher) {
+            repository.saveUpcoming(
+                item = item,
+                onLocalCommitted = if (item.id == 0L) ::assignStableKey else null,
+                onRemoteIdRemapped = ::recordStableIdRemap
+            )
+        }
     }
 
     fun deleteUpcoming(id: Long) {
@@ -443,16 +453,17 @@ class UpcomingViewModel(
                 repository.saveUpcoming(
                     item = UpcomingScheduleHelper.toUpcomingItem(candidate),
                     onLocalCommitted = { localId ->
+                        assignStableKey(localId)
                         _lastAcceptedItemIds.value = listOf(localId)
                         emitSnackbar("Tracked ${candidate.merchant}", canUndo = true)
                     },
                     onRemoteIdRemapped = { localId, remoteId ->
                         recordStableIdRemap(localId, remoteId)
-                        _lastAcceptedItemIds.value = _lastAcceptedItemIds.value.map { if (it == localId) remoteId else it }
+                        _lastAcceptedItemIds.update { ids -> ids.map { if (it == localId) remoteId else it } }
                     }
                 )
             } finally {
-                _inFlightAcceptKeys.value = _inFlightAcceptKeys.value - key
+                _inFlightAcceptKeys.update { it - key }
             }
         }
     }
@@ -472,12 +483,12 @@ class UpcomingViewModel(
                 claimed.forEach { (c, _) ->
                     repository.saveUpcoming(
                         item = UpcomingScheduleHelper.toUpcomingItem(c),
-                        onLocalCommitted = { localId -> addedIds.add(localId) },
+                        onLocalCommitted = { localId -> assignStableKey(localId); addedIds.add(localId) },
                         onRemoteIdRemapped = { localId, remoteId ->
                             recordStableIdRemap(localId, remoteId)
                             val idx = addedIds.indexOf(localId)
                             if (idx >= 0) addedIds[idx] = remoteId
-                            _lastAcceptedItemIds.value = _lastAcceptedItemIds.value.map { if (it == localId) remoteId else it }
+                            _lastAcceptedItemIds.update { ids -> ids.map { if (it == localId) remoteId else it } }
                         }
                     )
                 }
@@ -485,15 +496,23 @@ class UpcomingViewModel(
                 emitSnackbar("Tracked ${claimed.size} recurring item${if (claimed.size == 1) "" else "s"}", canUndo = addedIds.isNotEmpty())
                 if (allBefore.size <= claimed.size) _showSuggestionsSheet.value = false
             } finally {
-                _inFlightAcceptKeys.value = _inFlightAcceptKeys.value - claimed.map { it.second }.toSet()
+                val releasedKeys = claimed.map { it.second }.toSet()
+                _inFlightAcceptKeys.update { it - releasedKeys }
             }
         }
     }
 
+    private fun assignStableKey(localId: Long) {
+        _itemStableKeys.update { cur ->
+            if (localId in cur) cur else cur + (localId to ((cur.values.minOrNull()?.coerceAtMost(0L) ?: 0L) - 1L))
+        }
+    }
+
     private fun recordStableIdRemap(localId: Long, remoteId: Long) {
-        val cur = _itemStableKeys.value
-        val stableKey = cur[localId] ?: localId
-        _itemStableKeys.value = cur + (remoteId to stableKey)
+        _itemStableKeys.update { cur ->
+            val stableKey = cur[localId] ?: ((cur.values.minOrNull()?.coerceAtMost(0L) ?: 0L) - 1L)
+            (cur - localId) + (remoteId to stableKey)
+        }
     }
 
     private fun claimAcceptKey(key: String): Boolean {
@@ -512,10 +531,10 @@ class UpcomingViewModel(
     fun undoLastAccepted() {
         val ids = _lastAcceptedItemIds.value
         if (ids.isEmpty()) return
+        _lastAcceptedItemIds.value = emptyList()
+        _snackbarEvent.value = null
         viewModelScope.launch(computeDispatcher) {
             ids.forEach { repository.deleteUpcoming(it) }
-            _lastAcceptedItemIds.value = emptyList()
-            _snackbarEvent.value = null
         }
     }
 
@@ -529,7 +548,7 @@ class UpcomingViewModel(
     }
 
     fun dismissCandidate(key: String) {
-        _dismissedKeys.value = _dismissedKeys.value + key.lowercase().trim()
+        _dismissedKeys.update { it + key.lowercase().trim() }
         viewModelScope.launch(computeDispatcher) { repository.dismissRecurringSuggestion(key) }
     }
 

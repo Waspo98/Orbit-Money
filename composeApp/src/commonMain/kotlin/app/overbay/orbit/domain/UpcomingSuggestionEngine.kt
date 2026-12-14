@@ -7,6 +7,7 @@ import app.overbay.orbit.data.model.RecurringCandidate
 import app.overbay.orbit.data.model.Transaction
 import app.overbay.orbit.data.model.UpcomingKind
 import app.overbay.orbit.data.model.cleanMerchantNameForLogo
+import app.overbay.orbit.data.model.stripBankMerchantNoise
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -16,7 +17,6 @@ object UpcomingSuggestionEngine {
 
     const val MIN_CONFIDENCE = 75
     private const val MAX_CONFIDENCE = 95
-    private const val SINGLE_HIT_RECENCY_DAYS = 45
 
     private val BANK_NOISE_REGEX = Regex(
         "\\b(ach|pos|debit|credit|recurring|autopay|auto\\s+pay|bill\\s+pay|billpay|web\\s+pmts?|online\\s+pmts?|online\\s+payment|direct\\s+dep|dir\\s+dep|ppd|ccd|des|indn|co\\s+id|checkcard|purchase|payment|pymt|pmt|withdrawal|deposit|electronic)\\b",
@@ -210,11 +210,8 @@ object UpcomingSuggestionEngine {
                 continue
             }
 
-            val candidate = if (sorted.size >= 2) {
-                buildMultiHitCandidate(key, displayMerchant, direction, sorted, effectiveToday, categoryMap)
-            } else {
-                buildSingleHitCandidate(key, displayMerchant, direction, lastTxn, effectiveToday, categoryMap)
-            }
+            if (sorted.size < 2) continue
+            val candidate = buildMultiHitCandidate(key, displayMerchant, direction, sorted, effectiveToday, categoryMap)
             if (candidate != null) candidates.add(candidate)
         }
 
@@ -303,7 +300,8 @@ object UpcomingSuggestionEngine {
             unit = freqUnit
         )
         val tier = confidenceTier(confidence)
-        val reason = buildReason(frequency, lastTxn.effectiveDate, sorted.size, typicalDev, kind, suggestedStrategy, description)
+        val isVariableAmount = typicalDev > 0.08 && kind == UpcomingKind.BILL
+        val reason = buildReason(frequency, lastTxn.effectiveDate, sorted.size, typicalDev, kind, isVariableAmount, description)
         val projectedAmountCents = UpcomingScheduleHelper.buildEstimatePreview(
             merchant = displayMerchant,
             direction = direction,
@@ -335,85 +333,8 @@ object UpcomingSuggestionEngine {
             frequencyUnit = freqUnit,
             reason = reason,
             suggestedAmountStrategy = suggestedStrategy,
-            isSingleHitDiscovery = false
-        )
-    }
-
-    private fun buildSingleHitCandidate(
-        key: String,
-        displayMerchant: String,
-        direction: String,
-        tx: Transaction,
-        effectiveToday: String,
-        categoryMap: Map<Long, Category>
-    ): RecurringCandidate? {
-        val ageDays = daysBetweenAbs(tx.effectiveDate, effectiveToday)
-        if (ageDays > SINGLE_HIT_RECENCY_DAYS) return null
-
-        val amountCents = abs(tx.effectiveAmountCents)
-        if (amountCents <= 0L) return null
-
-        val category = tx.effectiveCategoryId?.let { categoryMap[it] }
-        val categoryName = category?.name ?: tx.categoryName.orEmpty()
-        val catLower = categoryName.lowercase()
-        val combined = "${displayMerchant.lowercase()} ${tx.originalMerchant.lowercase()} ${tx.originalDescription.orEmpty().lowercase()}"
-        val isNoisyCategory = matchesAnyHint(catLower, UpcomingScheduleHelper.GROCERIES_CATEGORY_HINTS) ||
-            matchesAnyHint(catLower, UpcomingScheduleHelper.DINING_CATEGORY_HINTS) ||
-            matchesAnyHint(catLower, UpcomingScheduleHelper.SHOPPING_CATEGORY_HINTS)
-
-        val knownSub = matchesAnyHint(combined, SUBSCRIPTION_MERCHANT_HINTS)
-        val knownBill = matchesAnyHint(combined, BILL_MERCHANT_HINTS)
-        val isPayroll = matchesAnyHint(combined, INCOME_KEYWORDS)
-        val isIncomeCat = matchesAnyHint(catLower, UpcomingScheduleHelper.INCOME_CATEGORY_HINTS)
-        val isBillCat = matchesAnyHint(catLower, BILL_CAT_HINTS)
-        val isGivingSignal = matchesAnyHint(combined, UpcomingScheduleHelper.GIVING_HINTS) ||
-            matchesAnyHint(catLower, UpcomingScheduleHelper.GIVING_CATEGORY_HINTS)
-        val hasBillDesc = matchesAnyHint(combined, BILL_DESC_HINTS)
-        val isIncomeDir = direction.equals("income", ignoreCase = true)
-
-        if (isNoisyCategory && !knownSub) return null
-
-        val matched: Triple<UpcomingKind, RecurrenceFrequency, Pair<Int, String>> = when {
-            !isIncomeDir && knownSub -> Triple(UpcomingKind.SUBSCRIPTION, RecurrenceFrequency.MONTHLY, 58 to "Known subscription · 1 recent charge")
-            isIncomeDir && (isPayroll || isIncomeCat) && amountCents >= 100_00L -> {
-                val freq = if (isPayroll) RecurrenceFrequency.BIWEEKLY else RecurrenceFrequency.MONTHLY
-                Triple(UpcomingKind.INCOME, freq, 56 to "Income deposit detected · 1 recent hit")
-            }
-            !isIncomeDir && (knownBill || (isBillCat && hasBillDesc)) -> Triple(UpcomingKind.BILL, RecurrenceFrequency.MONTHLY, 54 to "Recurring bill detected · 1 recent charge")
-            !isIncomeDir && isGivingSignal -> Triple(UpcomingKind.GIVING, RecurrenceFrequency.MONTHLY, 52 to "Giving detected · 1 recent gift")
-            else -> return null
-        }
-
-        val kind = matched.first
-        val frequency = matched.second
-        val (confidence, reason) = matched.third
-        if (confidence < MIN_CONFIDENCE) return null
-        val (freqInterval, freqUnit) = frequencyUnitPair(frequency, 30.0)
-        val nextDate = projectNextFutureDate(tx.effectiveDate, effectiveToday, frequency, freqInterval, freqUnit)
-
-        return RecurringCandidate(
-            merchant = displayMerchant,
-            amountCents = amountCents,
-            frequency = frequency,
-            transactionCount = 1,
-            confidenceScore = confidence,
-            confidenceTier = confidenceTier(confidence),
-            suggestedCategoryId = tx.effectiveCategoryId,
-            suggestedAccountId = tx.accountId,
-            lastDate = tx.effectiveDate,
-            nextProjectedDate = nextDate,
-            categoryName = category?.name ?: tx.categoryName,
-            intervalDays = if (frequency == RecurrenceFrequency.BIWEEKLY) 14 else 30,
-            key = key,
-            name = displayMerchant,
-            kind = kind,
-            direction = direction,
-            sourceTransactionId = tx.id,
-            frequencyInterval = freqInterval,
-            frequencyUnit = freqUnit,
-            reason = reason,
-            suggestedAmountStrategy = AmountStrategy.HISTORY_AVERAGE,
-            isSingleHitDiscovery = true
+            isSingleHitDiscovery = false,
+            isVariableAmount = isVariableAmount
         )
     }
 
@@ -486,7 +407,7 @@ object UpcomingSuggestionEngine {
         count: Int,
         typicalDev: Double,
         kind: UpcomingKind,
-        strategy: AmountStrategy,
+        isVariableAmount: Boolean,
         description: String
     ): String {
         val freqLabel = when (frequency) {
@@ -505,7 +426,7 @@ object UpcomingSuggestionEngine {
         val qualifier = when {
             kind == UpcomingKind.INCOME && INCOME_KEYWORDS.any { description.lowercase().contains(it) } -> "Payroll detected"
             typicalDev <= 0.02 -> "Exact amount"
-            typicalDev > 0.08 && kind == UpcomingKind.BILL -> "Variable avg"
+            isVariableAmount -> "Variable avg"
             else -> "Consistent"
         }
         return "$freqLabel · $count hits · $qualifier"
@@ -568,7 +489,7 @@ object UpcomingSuggestionEngine {
         return lowHalf >= 1 && midOrHigh >= 1 && (days.max() - days.min() >= 10)
     }
 
-    private fun cleanDisplayName(raw: String): String = cleanMerchantNameForLogo(raw).ifBlank { raw.trim() }
+    private fun cleanDisplayName(raw: String): String = stripBankMerchantNoise(raw).ifBlank { raw.trim() }
 
     private fun confidenceTier(score: Int): String = when { score >= 70 -> "HIGH"; score >= 50 -> "MEDIUM"; else -> "LOW" }
 

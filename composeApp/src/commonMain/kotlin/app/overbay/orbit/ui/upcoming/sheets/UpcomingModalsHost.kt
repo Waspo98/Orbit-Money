@@ -55,7 +55,6 @@ fun UpcomingModalsHost(
 
     if (state.showSuggestionsSheet) {
         UpcomingSuggestionsSheet(
-            candidates = state.candidates,
             candidatesByKind = state.candidatesByKind,
             highConfidenceCount = state.highConfidenceCandidateCount,
             categoryMap = state.categoryMap,

@@ -40,7 +40,7 @@ private val CORP_SUFFIX_REGEX = Regex("\\s+(inc|llc|ltd|co|corp|corporation)\\.?
 private val NON_ALPHANUM_REGEX = Regex("[^a-z0-9]+")
 private val MULTI_SPACE_REGEX = Regex("\\s+")
 
-fun cleanMerchantNameForLogo(value: String?): String =
+fun stripBankMerchantNoise(value: String?): String =
     (value ?: "")
         .trim()
         .replace(MULTI_SPACE_REGEX, " ")
@@ -49,6 +49,11 @@ fun cleanMerchantNameForLogo(value: String?): String =
         .replace(LOCATION_WORD_REGEX, " ")
         .replace(DATE_TOKEN_REGEX, " ")
         .replace(LONG_DIGITS_REGEX, " ")
+        .replace(MULTI_SPACE_REGEX, " ")
+        .trim()
+
+fun cleanMerchantNameForLogo(value: String?): String =
+    stripBankMerchantNoise(value)
         .replace(CORP_SUFFIX_REGEX, "")
         .replace(MULTI_SPACE_REGEX, " ")
         .trim()
@@ -336,7 +341,8 @@ data class RecurringCandidate(
     val frequencyUnit: String = "months",
     val reason: String = "",
     val suggestedAmountStrategy: AmountStrategy = AmountStrategy.FIXED,
-    val isSingleHitDiscovery: Boolean = false
+    val isSingleHitDiscovery: Boolean = false,
+    val isVariableAmount: Boolean = false
 ) {
     val confidenceLevel: CandidateConfidence
         get() = when {
