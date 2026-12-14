@@ -31,6 +31,7 @@ data class BudgetsUiState(
     val showEditorSheet: Boolean = false,
     val showAddCategorySheet: Boolean = false,
     val initialAddCategoryId: Long? = null,
+    val showMonthMenu: Boolean = false,
     val isLoading: Boolean = false
 ) {
     val totalBudgetedCents get() = overview?.totalBudgetedCents ?: 0L

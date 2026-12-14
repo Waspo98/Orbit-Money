@@ -30,6 +30,8 @@ import app.overbay.orbit.util.LocalOrbitHaptics
 fun CategoryBudgetEditorModal(
     category: Category,
     existingBudget: CategoryBudget?,
+    showDeleteConfirmation: Boolean,
+    onShowDeleteConfirmationChange: (Boolean) -> Unit,
     averageSpentCents: Cents = 0L,
     onSave: (amountCents: Cents, rollover: Boolean) -> Unit,
     onDelete: (budgetId: Long) -> Unit,
@@ -39,7 +41,6 @@ fun CategoryBudgetEditorModal(
     val haptics = LocalOrbitHaptics.current
     var amountCents by remember { mutableLongStateOf(existingBudget?.amountCents ?: 0L) }
     var rollover by remember { mutableStateOf(existingBudget?.rollover ?: false) }
-    var showDeleteConfirmation by remember { mutableStateOf(false) }
 
     OrbitModalSheet(
         onDismissRequest = onDismiss,
@@ -55,7 +56,7 @@ fun CategoryBudgetEditorModal(
                     label = "Delete",
                     onClick = {
                         haptics.tick()
-                        showDeleteConfirmation = true
+                        onShowDeleteConfirmationChange(true)
                     },
                     icon = Icons.Default.Delete,
                     isDestructive = true
@@ -98,11 +99,11 @@ fun CategoryBudgetEditorModal(
             dismissText = "Cancel",
             isDestructive = true,
             onConfirm = {
-                showDeleteConfirmation = false
+                onShowDeleteConfirmationChange(false)
                 haptics.confirm()
                 onDelete(existingBudget.id)
             },
-            onDismiss = { showDeleteConfirmation = false }
+            onDismiss = { onShowDeleteConfirmationChange(false) }
         )
     }
 }

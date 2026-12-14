@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,7 +94,7 @@ fun AccountEditorContent(
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalOrbitHaptics.current
-    var showUnlinkConfirm by remember { mutableStateOf(false) }
+    var showUnlinkConfirm by rememberSaveable(account.id) { mutableStateOf(false) }
 
     var name by remember(account) { mutableStateOf(account.name) }
     var institution by remember(account) { mutableStateOf(account.institution ?: "") }

@@ -65,7 +65,6 @@ fun MhaTrackerScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val heroScrollState = rememberHeroScrollState()
 
-    var showYearMenu by remember { mutableStateOf(false) }
     val maxNavYear = maxOf(state.currentYear, state.availableYears.maxOrNull() ?: state.currentYear)
     val canGoNext = state.selectedYear < maxNavYear
 
@@ -137,8 +136,8 @@ fun MhaTrackerScreen(
                             canGoNext = canGoNext,
                             isCompact = isCompact,
                             barHeight = barHeight,
-                            showYearMenu = showYearMenu,
-                            onToggleYearMenu = { showYearMenu = it },
+                            showYearMenu = state.showYearMenu,
+                            onToggleYearMenu = viewModel::setShowYearMenu,
                             onSelectYear = { viewModel.setYear(it) },
                             showConfigSheet = state.showConfigSheet,
                             onToggleConfigSheet = {
@@ -239,6 +238,13 @@ fun MhaTrackerScreen(
                                 MhaAutoDefaultsSection(
                                     accounts = state.accounts,
                                     categories = state.categories,
+                                    uiState = state.defaultsUi,
+                                    onAccountsExpandedChange = viewModel::setAccountsDefaultsExpanded,
+                                    onAccountsSelectedOnlyChange = viewModel::setAccountsDefaultsSelectedOnly,
+                                    onIncludeCatsExpandedChange = viewModel::setIncludeCatsDefaultsExpanded,
+                                    onIncludeCatsSelectedOnlyChange = viewModel::setIncludeCatsDefaultsSelectedOnly,
+                                    onIgnoreCatsExpandedChange = viewModel::setIgnoreCatsDefaultsExpanded,
+                                    onIgnoreCatsSelectedOnlyChange = viewModel::setIgnoreCatsDefaultsSelectedOnly,
                                     onToggleAccountDefault = viewModel::setMhaAccountDefault,
                                     onToggleCategoryDefault = viewModel::setMhaCategoryDefault,
                                     onToggleCategoryIgnoreDefault = viewModel::setMhaCategoryIgnoreDefault
@@ -264,6 +270,13 @@ fun MhaTrackerScreen(
                                     MhaAutoDefaultsSection(
                                         accounts = state.accounts,
                                         categories = state.categories,
+                                        uiState = state.defaultsUi,
+                                        onAccountsExpandedChange = viewModel::setAccountsDefaultsExpanded,
+                                        onAccountsSelectedOnlyChange = viewModel::setAccountsDefaultsSelectedOnly,
+                                        onIncludeCatsExpandedChange = viewModel::setIncludeCatsDefaultsExpanded,
+                                        onIncludeCatsSelectedOnlyChange = viewModel::setIncludeCatsDefaultsSelectedOnly,
+                                        onIgnoreCatsExpandedChange = viewModel::setIgnoreCatsDefaultsExpanded,
+                                        onIgnoreCatsSelectedOnlyChange = viewModel::setIgnoreCatsDefaultsSelectedOnly,
                                         onToggleAccountDefault = viewModel::setMhaAccountDefault,
                                         onToggleCategoryDefault = viewModel::setMhaCategoryDefault,
                                         onToggleCategoryIgnoreDefault = viewModel::setMhaCategoryIgnoreDefault

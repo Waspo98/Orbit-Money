@@ -80,6 +80,7 @@ data class UpcomingUiState(
     val snackbarEvent: UpcomingSnackbarEvent? = null,
     val lastAcceptedItemIds: List<Long> = emptyList(),
     val itemStableKeys: Map<Long, Long> = emptyMap(),
+    val showFilterMenu: Boolean = false,
     val isLoading: Boolean = false
 ) {
     val snackbarMessage: String? get() = snackbarEvent?.message

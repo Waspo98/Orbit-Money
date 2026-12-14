@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,7 +81,7 @@ fun RecurringItemEditorContent(
 ) {
     val haptics = LocalOrbitHaptics.current
     val isEditing = item != null && item.id > 0L
-    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showDeleteConfirm by rememberSaveable(item?.id) { mutableStateOf(false) }
 
     var name by remember(item) { mutableStateOf(item?.merchant ?: item?.name ?: "") }
     var rawAmountCents by remember(item) { mutableStateOf(abs(item?.amountCents ?: 0L)) }

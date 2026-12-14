@@ -62,6 +62,10 @@ class HouseholdViewModel(
         }
     }
 
+    fun setShowAddIncomeSnapshotDialog(show: Boolean) {
+        _uiState.update { it.copy(showAddIncomeSnapshotDialog = show) }
+    }
+
     fun loadHouseholdSharing(showLoading: Boolean = _uiState.value.householdSharing == null) {
         if (showLoading) {
             _uiState.update { it.copy(isLoadingSharing = true) }

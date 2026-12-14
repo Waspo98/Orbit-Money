@@ -39,6 +39,7 @@ data class SpendingTrendsUiState(
     val pendingInspectMonth: String? = null,
     val isInspectMonthDialogOpen: Boolean = false,
     val isBudgetModalOpen: Boolean = false,
+    val showDeleteBudgetConfirm: Boolean = false,
     val isLoading: Boolean = false
 ) {
     val scrubbedIndex: Int? get() = flowScrubIndex ?: categoryScrubIndex

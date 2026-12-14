@@ -50,6 +50,7 @@ class UpcomingViewModel(
 ) : ViewModel() {
 
     private val _filterOption = MutableStateFlow(UpcomingFilter.ALL)
+    private val _showFilterMenu = MutableStateFlow(false)
     private val _selectedDateFilter = MutableStateFlow<String?>(null)
     private val _inspectingItemId = MutableStateFlow<Long?>(null)
     private val _editingItem = MutableStateFlow<UpcomingItem?>(null)
@@ -309,13 +310,15 @@ class UpcomingViewModel(
             itemStableKeys = suggestionsUi.itemStableKeys,
             isLoading = false
         )
-    }.flowOn(computeDispatcher).stateIn(
+    }.combine(_showFilterMenu) { state, showMenu -> state.copy(showFilterMenu = showMenu) }
+        .flowOn(computeDispatcher).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = UpcomingUiState(isLoading = true)
     )
 
     fun setFilter(filter: UpcomingFilter) { _filterOption.value = filter }
+    fun setShowFilterMenu(show: Boolean) { _showFilterMenu.value = show }
     fun setFilterOption(option: UpcomingFilterOption) { _filterOption.value = option }
     fun setSelectedDateFilter(date: String?) { _selectedDateFilter.value = if (_selectedDateFilter.value == date) null else date }
     fun setCashFlowPeriod(period: UpcomingCashFlowPeriod) { _cashFlowPeriod.value = period }

@@ -36,6 +36,9 @@ data class LoanUiState(
     val whatIfLumpSumCents: Cents = 0L,
     val scheduleByYear: Boolean = true,
     val linkTransactionAccountId: Long? = null,
+    val linkSearchQuery: String = "",
+    val linkSelectedTxnId: Long? = null,
+    val linkPaymentKind: LoanPaymentKind = LoanPaymentKind.REGULAR,
     val logManualPaymentAccountId: Long? = null,
     val logManualDefaultExtra: Boolean = false,
     val editingEntryAccountId: Long? = null,
@@ -103,10 +106,21 @@ class LoanController(
     fun setScheduleByYear(byYear: Boolean) =
         _state.update { it.copy(scheduleByYear = byYear) }
 
-    fun openLinkTransaction(accountId: Long) =
-        _state.update { it.copy(linkTransactionAccountId = accountId, errorMessage = null) }
+    fun openLinkTransaction(accountId: Long) = _state.update {
+        it.copy(
+            linkTransactionAccountId = accountId,
+            linkSearchQuery = "",
+            linkSelectedTxnId = null,
+            linkPaymentKind = LoanPaymentKind.REGULAR,
+            errorMessage = null
+        )
+    }
 
     fun closeLinkTransaction() = _state.update { it.copy(linkTransactionAccountId = null) }
+
+    fun setLinkSearchQuery(query: String) = _state.update { it.copy(linkSearchQuery = query) }
+    fun setLinkSelectedTxnId(txnId: Long?) = _state.update { it.copy(linkSelectedTxnId = txnId) }
+    fun setLinkPaymentKind(kind: LoanPaymentKind) = _state.update { it.copy(linkPaymentKind = kind) }
 
     fun openLogManualPayment(accountId: Long, defaultExtraPrincipal: Boolean = false) =
         _state.update {

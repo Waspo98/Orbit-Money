@@ -38,6 +38,7 @@ class BudgetsViewModel(
     private val _showEditorSheet = MutableStateFlow(false)
     private val _showAddCategorySheet = MutableStateFlow(false)
     private val _initialAddCategoryId = MutableStateFlow<Long?>(null)
+    private val _showMonthMenu = MutableStateFlow(false)
     private val _activeMonths = MutableStateFlow<List<String>>(listOf(currentMonth))
 
     init {
@@ -69,9 +70,10 @@ class BudgetsViewModel(
         _editingItem,
         _showEditorSheet,
         _showAddCategorySheet,
-        _initialAddCategoryId
-    ) { editing, showEditor, showAdd, initialCatId ->
-        BudgetSheetsState(editing, showEditor, showAdd, initialCatId)
+        _initialAddCategoryId,
+        _showMonthMenu
+    ) { editing, showEditor, showAdd, initialCatId, showMonthMenu ->
+        BudgetSheetsState(editing, showEditor, showAdd, initialCatId, showMonthMenu)
     }
 
     private val sectionsFlow = combine(
@@ -171,6 +173,7 @@ class BudgetsViewModel(
             showEditorSheet = sheets.showEditorSheet,
             showAddCategorySheet = sheets.showAddCategorySheet,
             initialAddCategoryId = sheets.initialAddCategoryId,
+            showMonthMenu = sheets.showMonthMenu,
             isLoading = false
         )
     }.flowOn(computeDispatcher).stateIn(
@@ -178,6 +181,8 @@ class BudgetsViewModel(
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = BudgetsUiState(isLoading = true)
     )
+
+    fun setShowMonthMenu(show: Boolean) { _showMonthMenu.value = show }
 
     fun onPreviousMonth() {
         _selectedMonth.value = LocalDateUtils.addMonthsToYearMonth(_selectedMonth.value, -1)
@@ -331,7 +336,8 @@ class BudgetsViewModel(
         val editingItem: CategoryBudgetOverviewItem?,
         val showEditorSheet: Boolean,
         val showAddCategorySheet: Boolean,
-        val initialAddCategoryId: Long?
+        val initialAddCategoryId: Long?,
+        val showMonthMenu: Boolean
     )
 
     private data class ComputedBudgetData(

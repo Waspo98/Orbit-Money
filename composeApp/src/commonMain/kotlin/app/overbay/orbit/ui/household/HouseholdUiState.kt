@@ -29,6 +29,7 @@ data class HouseholdUiState(
     val includeHsaInRetirementRate: Boolean = true,
     val inspectingMemberId: Long? = null,
     val showInviteDialog: Boolean = false,
+    val showAddIncomeSnapshotDialog: Boolean = false,
     val showMemberEditor: Boolean = false,
     val editingMember: HouseholdMember? = null,
     val memberToDelete: HouseholdMember? = null,

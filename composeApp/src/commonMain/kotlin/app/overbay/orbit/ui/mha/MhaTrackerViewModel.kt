@@ -43,6 +43,8 @@ class MhaTrackerViewModel(
     private val _selectedCategoryId = MutableStateFlow<Long?>(null)
     private val _showExcludedInList = MutableStateFlow(false)
     private val _inspectingTransactionId = MutableStateFlow<Long?>(null)
+    private val _showYearMenu = MutableStateFlow(false)
+    private val _defaultsUi = MutableStateFlow(MhaDefaultsSectionUiState())
     private var lastAutoRecordedFingerprint: String? = null
 
     private val snapshotSliceFlow = repository.snapshot.map { snap ->
@@ -77,9 +79,11 @@ class MhaTrackerViewModel(
         combine(
             _selectedCategoryId,
             _showExcludedInList,
-            _inspectingTransactionId
-        ) { categoryId, showExcluded, inspectingId ->
-            ListFilterData(categoryId, showExcluded, inspectingId)
+            _inspectingTransactionId,
+            _showYearMenu,
+            _defaultsUi
+        ) { categoryId, showExcluded, inspectingId, showYearMenu, defaultsUi ->
+            ListFilterData(categoryId, showExcluded, inspectingId, showYearMenu, defaultsUi)
         }
     ) { analysis, filterData, listFilter ->
         buildUiState(analysis, filterData, listFilter)
@@ -231,9 +235,19 @@ class MhaTrackerViewModel(
             errorMessage = filterData.error,
             mhaEnabled = analysis.mhaEnabled,
             isReadOnlySession = analysis.isReadOnlySession,
-            activeScreenTab = filterData.screenTab
+            activeScreenTab = filterData.screenTab,
+            showYearMenu = listFilter.showYearMenu,
+            defaultsUi = listFilter.defaultsUi
         )
     }
+
+    fun setShowYearMenu(show: Boolean) { _showYearMenu.value = show }
+    fun setAccountsDefaultsExpanded(expanded: Boolean) { _defaultsUi.value = _defaultsUi.value.copy(accountsExpanded = expanded) }
+    fun setAccountsDefaultsSelectedOnly(selectedOnly: Boolean) { _defaultsUi.value = _defaultsUi.value.copy(accountsSelectedOnly = selectedOnly) }
+    fun setIncludeCatsDefaultsExpanded(expanded: Boolean) { _defaultsUi.value = _defaultsUi.value.copy(includeCatsExpanded = expanded) }
+    fun setIncludeCatsDefaultsSelectedOnly(selectedOnly: Boolean) { _defaultsUi.value = _defaultsUi.value.copy(includeCatsSelectedOnly = selectedOnly) }
+    fun setIgnoreCatsDefaultsExpanded(expanded: Boolean) { _defaultsUi.value = _defaultsUi.value.copy(ignoreCatsExpanded = expanded) }
+    fun setIgnoreCatsDefaultsSelectedOnly(selectedOnly: Boolean) { _defaultsUi.value = _defaultsUi.value.copy(ignoreCatsSelectedOnly = selectedOnly) }
 
     fun setYear(year: Int) {
         _selectedYear.value = year
@@ -538,6 +552,8 @@ class MhaTrackerViewModel(
     private data class ListFilterData(
         val selectedCategoryId: Long?,
         val showExcludedInList: Boolean,
-        val inspectingTransactionId: Long?
+        val inspectingTransactionId: Long?,
+        val showYearMenu: Boolean,
+        val defaultsUi: MhaDefaultsSectionUiState
     )
 }

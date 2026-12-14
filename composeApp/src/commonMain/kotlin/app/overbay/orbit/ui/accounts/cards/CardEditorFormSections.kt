@@ -69,8 +69,6 @@ fun CardEditorIdentityTab(
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalOrbitHaptics.current
-    var showCustomHolderDialog by remember { mutableStateOf(false) }
-    var showCustomAuDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -158,7 +156,7 @@ fun CardEditorIdentityTab(
                             OrbitOptionTile(
                                 label = customLabel,
                                 selected = isCustomSelected,
-                                onClick = { showCustomHolderDialog = true },
+                                onClick = { controller.updateDraft { it.copy(showCustomHolderDialog = true) } },
                                 modifier = tileModifier
                             )
                         }
@@ -201,7 +199,7 @@ fun CardEditorIdentityTab(
                                 selected = false,
                                 leadingIcon = Icons.Default.Add,
                                 showCheck = false,
-                                onClick = { showCustomAuDialog = true },
+                                onClick = { controller.updateDraft { it.copy(showCustomAuDialog = true) } },
                                 modifier = tileModifier
                             )
                         }
@@ -249,27 +247,27 @@ fun CardEditorIdentityTab(
         }
     }
 
-    if (showCustomHolderDialog) {
+    if (draft.showCustomHolderDialog) {
         OrbitTextInputDialog(
             title = "Cardholder Name",
             initialValue = draft.cardholder.orEmpty(),
             onConfirm = { name ->
-                showCustomHolderDialog = false
+                controller.updateDraft { it.copy(showCustomHolderDialog = false) }
                 controller.selectPrimaryCardholder(null, name)
             },
-            onDismiss = { showCustomHolderDialog = false }
+            onDismiss = { controller.updateDraft { it.copy(showCustomHolderDialog = false) } }
         )
     }
 
-    if (showCustomAuDialog) {
+    if (draft.showCustomAuDialog) {
         OrbitTextInputDialog(
             title = "Add Authorized User",
             initialValue = "",
             onConfirm = { name ->
-                showCustomAuDialog = false
+                controller.updateDraft { it.copy(showCustomAuDialog = false) }
                 controller.addCustomAuthorizedUser(name)
             },
-            onDismiss = { showCustomAuDialog = false }
+            onDismiss = { controller.updateDraft { it.copy(showCustomAuDialog = false) } }
         )
     }
 }

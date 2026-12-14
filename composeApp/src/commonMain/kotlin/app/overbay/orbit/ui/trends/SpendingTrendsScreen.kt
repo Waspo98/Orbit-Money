@@ -186,6 +186,8 @@ fun SpendingTrendsScreen(
             CategoryBudgetEditorModal(
                 category = cat,
                 existingBudget = state.selectedCategoryBudget,
+                showDeleteConfirmation = state.showDeleteBudgetConfirm,
+                onShowDeleteConfirmationChange = viewModel::setShowDeleteBudgetConfirm,
                 averageSpentCents = state.selectedCategoryTrend!!.averageSpentCents,
                 onSave = { amountCents, rollover ->
                     viewModel.saveBudget(cat.id, amountCents, rollover)

@@ -12,10 +12,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -23,6 +19,7 @@ import app.overbay.orbit.data.model.Account
 import app.overbay.orbit.data.model.Category
 import app.overbay.orbit.data.model.labelWithEmoji
 import app.overbay.orbit.domain.MoneyUtils
+import app.overbay.orbit.ui.mha.MhaDefaultsSectionUiState
 import app.overbay.orbit.ui.components.EmptyStateCard
 import app.overbay.orbit.ui.components.OrbitAccordionVisibility
 import app.overbay.orbit.ui.components.OrbitChoicePill
@@ -38,6 +35,13 @@ import app.overbay.orbit.util.LocalTaxTrackingMode
 fun MhaAutoDefaultsSection(
     accounts: List<Account>,
     categories: List<Category>,
+    uiState: MhaDefaultsSectionUiState,
+    onAccountsExpandedChange: (Boolean) -> Unit,
+    onAccountsSelectedOnlyChange: (Boolean) -> Unit,
+    onIncludeCatsExpandedChange: (Boolean) -> Unit,
+    onIncludeCatsSelectedOnlyChange: (Boolean) -> Unit,
+    onIgnoreCatsExpandedChange: (Boolean) -> Unit,
+    onIgnoreCatsSelectedOnlyChange: (Boolean) -> Unit,
     onToggleAccountDefault: (Long, Boolean) -> Unit,
     onToggleCategoryDefault: (Long, Boolean) -> Unit,
     onToggleCategoryIgnoreDefault: (Long, Boolean) -> Unit,
@@ -51,6 +55,10 @@ fun MhaAutoDefaultsSection(
         AutoIncludeAccountsCard(
             accounts = accounts,
             isGeneral = isGeneral,
+            isExpanded = uiState.accountsExpanded,
+            showSelectedOnly = uiState.accountsSelectedOnly,
+            onExpandedChange = onAccountsExpandedChange,
+            onSelectedOnlyChange = onAccountsSelectedOnlyChange,
             onToggle = onToggleAccountDefault
         )
 
@@ -67,6 +75,10 @@ fun MhaAutoDefaultsSection(
             isIgnoredMode = false,
             isGeneral = isGeneral,
             categories = categories,
+            isExpanded = uiState.includeCatsExpanded,
+            showSelectedOnly = uiState.includeCatsSelectedOnly,
+            onExpandedChange = onIncludeCatsExpandedChange,
+            onSelectedOnlyChange = onIncludeCatsSelectedOnlyChange,
             onToggle = onToggleCategoryDefault
         )
 
@@ -83,6 +95,10 @@ fun MhaAutoDefaultsSection(
             isIgnoredMode = true,
             isGeneral = isGeneral,
             categories = categories,
+            isExpanded = uiState.ignoreCatsExpanded,
+            showSelectedOnly = uiState.ignoreCatsSelectedOnly,
+            onExpandedChange = onIgnoreCatsExpandedChange,
+            onSelectedOnlyChange = onIgnoreCatsSelectedOnlyChange,
             onToggle = onToggleCategoryIgnoreDefault
         )
     }
@@ -92,11 +108,13 @@ fun MhaAutoDefaultsSection(
 private fun AutoIncludeAccountsCard(
     accounts: List<Account>,
     isGeneral: Boolean,
+    isExpanded: Boolean,
+    showSelectedOnly: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    onSelectedOnlyChange: (Boolean) -> Unit,
     onToggle: (Long, Boolean) -> Unit
 ) {
     val haptics = LocalOrbitHaptics.current
-    var isExpanded by remember { mutableStateOf(true) }
-    var showSelectedOnly by remember { mutableStateOf(false) }
 
     val eligibleAccounts = accounts.filter { it.mhaDefaultEligible }
     val displayAccounts = if (showSelectedOnly) eligibleAccounts else accounts
@@ -111,7 +129,7 @@ private fun AutoIncludeAccountsCard(
         action = {
             IconButton(onClick = {
                 haptics.tick()
-                isExpanded = !isExpanded
+                onExpandedChange(!isExpanded)
             }) {
                 OrbitExpandableChevron(
                     expanded = isExpanded,
@@ -137,7 +155,7 @@ private fun AutoIncludeAccountsCard(
                         selected = showSelectedOnly,
                         showCheckOnSelected = true,
                         compact = true,
-                        onClick = { showSelectedOnly = !showSelectedOnly }
+                        onClick = { onSelectedOnlyChange(!showSelectedOnly) }
                     )
                 }
 
@@ -182,11 +200,13 @@ private fun CategoryDefaultsCard(
     isIgnoredMode: Boolean,
     isGeneral: Boolean,
     categories: List<Category>,
+    isExpanded: Boolean,
+    showSelectedOnly: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    onSelectedOnlyChange: (Boolean) -> Unit,
     onToggle: (Long, Boolean) -> Unit
 ) {
     val haptics = LocalOrbitHaptics.current
-    var isExpanded by remember { mutableStateOf(true) }
-    var showSelectedOnly by remember { mutableStateOf(false) }
 
     val nonTransfer = categories.filter { !it.isTransfer }
     val filtered = if (isIgnoredMode) nonTransfer.filter { it.mhaDefaultIgnored } else nonTransfer.filter { it.mhaDefaultEligible }
@@ -198,7 +218,7 @@ private fun CategoryDefaultsCard(
         action = {
             IconButton(onClick = {
                 haptics.tick()
-                isExpanded = !isExpanded
+                onExpandedChange(!isExpanded)
             }) {
                 OrbitExpandableChevron(
                     expanded = isExpanded,
@@ -224,7 +244,7 @@ private fun CategoryDefaultsCard(
                         selected = showSelectedOnly,
                         showCheckOnSelected = true,
                         compact = true,
-                        onClick = { showSelectedOnly = !showSelectedOnly }
+                        onClick = { onSelectedOnlyChange(!showSelectedOnly) }
                     )
                 }
 

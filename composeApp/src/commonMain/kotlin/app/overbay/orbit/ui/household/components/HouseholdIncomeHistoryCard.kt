@@ -49,11 +49,12 @@ import kotlin.math.roundToLong
 fun HouseholdIncomeHistoryCard(
     incomeRecords: List<HouseholdIncomeRecord>,
     members: List<HouseholdMember>,
+    showAddDialog: Boolean,
+    onShowAddDialogChange: (Boolean) -> Unit,
     onAddSnapshot: (HouseholdIncomeRecord) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalOrbitHaptics.current
-    var showAddDialog by remember { mutableStateOf(false) }
     val memberMap = members.associateBy { it.id }
     val sortedRecords = incomeRecords.sortedByDescending { it.effectiveDate }
 
@@ -65,7 +66,7 @@ fun HouseholdIncomeHistoryCard(
                 Button(
                     onClick = {
                         haptics.tick()
-                        showAddDialog = true
+                        onShowAddDialogChange(true)
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -185,10 +186,10 @@ fun HouseholdIncomeHistoryCard(
     if (showAddDialog && members.isNotEmpty()) {
         AddIncomeSnapshotSheet(
             members = members,
-            onDismiss = { showAddDialog = false },
+            onDismiss = { onShowAddDialogChange(false) },
             onSave = {
                 onAddSnapshot(it)
-                showAddDialog = false
+                onShowAddDialogChange(false)
             }
         )
     }

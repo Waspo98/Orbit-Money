@@ -161,6 +161,8 @@ fun HouseholdScreen(
                                 HouseholdIncomeHistoryCard(
                                     incomeRecords = uiState.incomeRecords,
                                     members = uiState.members,
+                                    showAddDialog = uiState.showAddIncomeSnapshotDialog,
+                                    onShowAddDialogChange = viewModel::setShowAddIncomeSnapshotDialog,
                                     onAddSnapshot = viewModel::addIncomeRecord
                                 )
                             }

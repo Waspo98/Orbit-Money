@@ -46,15 +46,17 @@ fun LinkLoanTransactionDialog(
     loanAccount: Account,
     profile: LoanProfile,
     allTransactions: List<Transaction>,
+    searchQuery: String,
+    selectedTxnId: Long?,
+    paymentKind: LoanPaymentKind,
+    onSearchQueryChange: (String) -> Unit,
+    onSelectTxnId: (Long?) -> Unit,
+    onPaymentKindChange: (LoanPaymentKind) -> Unit,
     isSaving: Boolean = false,
     errorMessage: String? = null,
     onLink: (Transaction, LoanPaymentKind) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var searchQuery by remember { mutableStateOf("") }
-    var selectedTxn by remember { mutableStateOf<Transaction?>(null) }
-    var paymentKind by remember { mutableStateOf(LoanPaymentKind.REGULAR) }
-
     val alreadyLinkedIds = remember(profile.entries) {
         profile.entries
             .filter { it.status == LoanEntryStatus.APPLIED && it.sourceTransactionId != null }
@@ -80,6 +82,10 @@ fun LinkLoanTransactionDialog(
             .toList()
     }
 
+    val selectedTxn = remember(allTransactions, selectedTxnId) {
+        selectedTxnId?.let { id -> allTransactions.firstOrNull { it.id == id } }
+    }
+
     OrbitModalSheet(
         onDismissRequest = onDismiss,
         title = "Link Transaction to ${loanAccount.name}",
@@ -95,12 +101,12 @@ fun LinkLoanTransactionDialog(
             selectedText = paymentKind.displayName,
             options = LoanPaymentKind.entries,
             optionLabel = { it.displayName },
-            onOptionSelected = { paymentKind = it },
+            onOptionSelected = onPaymentKindChange,
             modifier = Modifier.fillMaxWidth()
         )
         OrbitTextField(
             value = searchQuery,
-            onValueChange = { searchQuery = it },
+            onValueChange = onSearchQueryChange,
             label = { Text("Search Outflow Transactions") },
             placeholder = { Text("Merchant, description, or account") },
             singleLine = true,
@@ -126,7 +132,7 @@ fun LinkLoanTransactionDialog(
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { selectedTxn = txn }
+                            .clickable { onSelectTxnId(txn.id) }
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),

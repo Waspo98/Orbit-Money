@@ -94,8 +94,6 @@ fun BudgetsScreen(
                     .padding(paddingValues)
                     .heroScrollHost(heroScrollState)
             ) {
-                var monthMenuExpanded by remember { mutableStateOf(false) }
-
                 MorphingPageHero(
                     kicker = "BUDGET PLANNING",
                     title = "Budgets",
@@ -120,14 +118,14 @@ fun BudgetsScreen(
                                 onPrevious = { viewModel.onPreviousMonth() },
                                 onNext = { viewModel.onNextMonth() },
                                 canGoNext = state.canGoNextMonth,
-                                onClickLabel = { monthMenuExpanded = true },
+                                onClickLabel = { viewModel.setShowMonthMenu(true) },
                                 modifier = Modifier.fillMaxSize()
                             )
 
-                            if (monthMenuExpanded) {
+                            if (state.showMonthMenu) {
                                 DropdownMenu(
                                     expanded = true,
-                                    onDismissRequest = { monthMenuExpanded = false }
+                                    onDismissRequest = { viewModel.setShowMonthMenu(false) }
                                 ) {
                                     state.activeMonths.forEach { m ->
                                         val isSelected = m == state.selectedMonth
@@ -151,7 +149,7 @@ fun BudgetsScreen(
                                             } else null,
                                             onClick = {
                                                 viewModel.jumpToMonth(m)
-                                                monthMenuExpanded = false
+                                                viewModel.setShowMonthMenu(false)
                                             }
                                         )
                                     }

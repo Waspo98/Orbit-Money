@@ -80,6 +80,8 @@ data class CardEditorDraft(
     val isSaving: Boolean = false,
     val saveError: String? = null,
     val showDiscardConfirm: Boolean = false,
+    val showCustomHolderDialog: Boolean = false,
+    val showCustomAuDialog: Boolean = false,
     val lastDeletedBenefit: CardBenefit? = null,
     val lastDeletedReward: Pair<Int, RewardCategory>? = null,
     val originalProfile: CreditCardProfile? = null,

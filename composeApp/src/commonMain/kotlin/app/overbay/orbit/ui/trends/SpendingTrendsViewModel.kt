@@ -33,6 +33,7 @@ class SpendingTrendsViewModel(
     private val _pendingInspectMonth = MutableStateFlow<String?>(null)
     private val _isInspectMonthDialogOpen = MutableStateFlow(false)
     private val _isBudgetModalOpen = MutableStateFlow(false)
+    private val _showDeleteBudgetConfirm = MutableStateFlow(false)
 
     private val computedTrendsFlow = combine(
         repository.transactions,
@@ -72,9 +73,10 @@ class SpendingTrendsViewModel(
         },
         combine(
             _isInspectMonthDialogOpen,
-            _isBudgetModalOpen
-        ) { isInspectOpen, isBudgetOpen -> isInspectOpen to isBudgetOpen }
-    ) { computed, (mode, categoryId), scrubData, (isInspectOpen, isBudgetOpen) ->
+            _isBudgetModalOpen,
+            _showDeleteBudgetConfirm
+        ) { isInspectOpen, isBudgetOpen, showDeleteConfirm -> Triple(isInspectOpen, isBudgetOpen, showDeleteConfirm) }
+    ) { computed, (mode, categoryId), scrubData, (isInspectOpen, isBudgetOpen, showDeleteConfirm) ->
         val overview = computed.overview
         val budgets = computed.budgets
 
@@ -100,6 +102,7 @@ class SpendingTrendsViewModel(
             pendingInspectMonth = scrubData.inspectMonth,
             isInspectMonthDialogOpen = isInspectOpen,
             isBudgetModalOpen = isBudgetOpen,
+            showDeleteBudgetConfirm = showDeleteConfirm,
             isLoading = false
         )
     }.flowOn(computeDispatcher).stateIn(
@@ -155,11 +158,17 @@ class SpendingTrendsViewModel(
     }
 
     fun openBudgetModal() {
+        _showDeleteBudgetConfirm.value = false
         _isBudgetModalOpen.value = true
     }
 
     fun closeBudgetModal() {
+        _showDeleteBudgetConfirm.value = false
         _isBudgetModalOpen.value = false
+    }
+
+    fun setShowDeleteBudgetConfirm(show: Boolean) {
+        _showDeleteBudgetConfirm.value = show
     }
 
     fun saveBudget(categoryId: Long, amountCents: Cents, rollover: Boolean) {

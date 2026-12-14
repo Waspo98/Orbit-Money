@@ -191,6 +191,7 @@ fun TransactionsScreen(
 
     if (state.showCsvImportSheet) {
         CsvImportSheet(
+            controller = viewModel.csvImport,
             accounts = state.accounts,
             categories = state.categories,
             existingTransactions = state.transactions,

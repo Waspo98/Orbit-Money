@@ -118,8 +118,6 @@ fun UpcomingScreen(
                         .padding(paddingValues)
                         .heroScrollHost(heroScrollState)
                 ) {
-                    var filterMenuExpanded by remember { mutableStateOf(false) }
-
                     MorphingPageHero(
                         kicker = "MONEY CALENDAR",
                         title = "Upcoming",
@@ -147,16 +145,16 @@ fun UpcomingScreen(
                                 CanopyIconButton(
                                     icon = OrbitIcons.Filter,
                                     contentDescription = "Filter Upcoming",
-                                    onClick = { filterMenuExpanded = true },
+                                    onClick = { viewModel.setShowFilterMenu(true) },
                                     buttonSize = barHeight,
                                     isActive = activeFilterCount > 0,
                                     badgeCount = activeFilterCount
                                 )
 
-                                if (filterMenuExpanded) {
+                                if (state.showFilterMenu) {
                                     DropdownMenu(
                                         expanded = true,
-                                        onDismissRequest = { filterMenuExpanded = false }
+                                        onDismissRequest = { viewModel.setShowFilterMenu(false) }
                                     ) {
                                         UpcomingFilter.entries.forEach { option ->
                                             val selected = state.selectedFilter == option
@@ -180,7 +178,7 @@ fun UpcomingScreen(
                                                 } else null,
                                                 onClick = {
                                                     viewModel.setFilter(option)
-                                                    filterMenuExpanded = false
+                                                    viewModel.setShowFilterMenu(false)
                                                 }
                                             )
                                         }
@@ -196,7 +194,7 @@ fun UpcomingScreen(
                                                 },
                                                 onClick = {
                                                     viewModel.setSelectedDateFilter(null)
-                                                    filterMenuExpanded = false
+                                                    viewModel.setShowFilterMenu(false)
                                                 }
                                             )
                                         }
@@ -217,7 +215,7 @@ fun UpcomingScreen(
                                                 )
                                             },
                                             onClick = {
-                                                filterMenuExpanded = false
+                                                viewModel.setShowFilterMenu(false)
                                                 viewModel.openAddFromTxModal()
                                             }
                                         )

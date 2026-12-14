@@ -69,6 +69,15 @@ data class MhaMonthGroup(
     val items: List<MhaTransactionItem>
 )
 
+data class MhaDefaultsSectionUiState(
+    val accountsExpanded: Boolean = true,
+    val accountsSelectedOnly: Boolean = false,
+    val includeCatsExpanded: Boolean = true,
+    val includeCatsSelectedOnly: Boolean = false,
+    val ignoreCatsExpanded: Boolean = true,
+    val ignoreCatsSelectedOnly: Boolean = false
+)
+
 data class MhaTrackerUiState(
     val selectedYear: Int = 2026,
     val currentYear: Int = 2026,
@@ -102,7 +111,9 @@ data class MhaTrackerUiState(
     val errorMessage: String? = null,
     val mhaEnabled: Boolean = true,
     val isReadOnlySession: Boolean = false,
-    val activeScreenTab: MhaScreenTab = MhaScreenTab.TRACKER
+    val activeScreenTab: MhaScreenTab = MhaScreenTab.TRACKER,
+    val showYearMenu: Boolean = false,
+    val defaultsUi: MhaDefaultsSectionUiState = MhaDefaultsSectionUiState()
 ) {
     val mhaDesignationCapCents: Cents? get() = designatedCapCents
     val bindingLimit: MhaBindingLimit get() = limitingFactor

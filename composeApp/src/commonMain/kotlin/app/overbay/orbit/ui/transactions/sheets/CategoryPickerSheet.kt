@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,8 +58,8 @@ fun CategoryPickerSheet(
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalOrbitHaptics.current
-    var searchQuery by remember { mutableStateOf("") }
-    var selectedCategoryId by remember(transaction.id, transaction.effectiveCategoryId) {
+    var searchQuery by rememberSaveable(transaction.id) { mutableStateOf("") }
+    var selectedCategoryId by rememberSaveable(transaction.id, transaction.effectiveCategoryId) {
         mutableStateOf(transaction.effectiveCategoryId)
     }
 

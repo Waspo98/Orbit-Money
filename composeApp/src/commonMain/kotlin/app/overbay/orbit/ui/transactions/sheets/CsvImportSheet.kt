@@ -16,10 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.overbay.orbit.data.model.*
 import app.overbay.orbit.domain.CsvColumnMapping
-import app.overbay.orbit.domain.CsvImportEngine
-import app.overbay.orbit.domain.CsvImportFormat
 import app.overbay.orbit.domain.CsvImportPreview
-import app.overbay.orbit.domain.CsvInspectionResult
 import app.overbay.orbit.theme.OrbitTheme
 import app.overbay.orbit.ui.components.OrbitAccordionVisibility
 import app.overbay.orbit.ui.components.OrbitModalFooter
@@ -27,12 +24,14 @@ import app.overbay.orbit.ui.components.OrbitModalSheet
 import app.overbay.orbit.ui.components.OrbitOptionGrid
 import app.overbay.orbit.ui.components.OrbitSheetHeader
 import app.overbay.orbit.ui.components.OrbitTextField
+import app.overbay.orbit.ui.transactions.CsvImportController
 import app.overbay.orbit.util.LocalFileImportExportHelper
 import app.overbay.orbit.util.LocalOrbitHaptics
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CsvImportSheet(
+    controller: CsvImportController,
     accounts: List<Account>,
     categories: List<Category>,
     existingTransactions: List<Transaction>,
@@ -46,16 +45,11 @@ fun CsvImportSheet(
 ) {
     val haptics = LocalOrbitHaptics.current
     val fileHelper = LocalFileImportExportHelper.current
+    val draft by controller.state.collectAsState()
 
-    var csvText by remember { mutableStateOf("") }
-    var fileName by remember { mutableStateOf("import.csv") }
-    var selectedAccountId by remember { mutableStateOf(accounts.firstOrNull()?.id) }
-    var inspection by remember { mutableStateOf<CsvInspectionResult?>(null) }
-    var activeMapping by remember { mutableStateOf<CsvColumnMapping?>(null) }
-    var mapperExpanded by remember { mutableStateOf(false) }
-    var previewResult by remember { mutableStateOf<CsvImportPreview?>(null) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    var includeRules by remember { mutableStateOf(true) }
+    LaunchedEffect(accounts) {
+        controller.ensureDefaultAccount(accounts)
+    }
 
     val sampleCsv = remember {
         "Date,Account Type,Account Name,Institution Name,Name,Amount,Description,Category\n" +
@@ -65,29 +59,9 @@ fun CsvImportSheet(
     }
 
     fun parseCsv(overrideMap: CsvColumnMapping? = null) {
-        if (csvText.isBlank()) {
-            errorMessage = "Please choose a CSV file or paste CSV data."
-            previewResult = null
-            inspection = null
-            return
-        }
-        try {
-            val inspected = CsvImportEngine.inspectCsv(csvText)
-            inspection = inspected
-            val chosenMapping = overrideMap ?: inspected.suggestedMapping
-            activeMapping = chosenMapping
-            if (overrideMap == null) {
-                mapperExpanded = inspected.detectedFormat == CsvImportFormat.GENERIC
-            }
-            val existingExtIds = existingTransactions.mapNotNull { it.externalId }.toSet()
-            val catMap = categories.associateBy { it.name.lowercase() }
-            val preview = CsvImportEngine.buildPreview(csvText, existingExtIds, catMap, chosenMapping)
-            previewResult = preview
-            errorMessage = null
+        if (controller.parseCsv(categories, existingTransactions, overrideMap)) {
             haptics.confirm()
-        } catch (e: Exception) {
-            errorMessage = e.message ?: "Failed to parse CSV"
-            previewResult = null
+        } else {
             haptics.reject()
         }
     }
@@ -96,7 +70,7 @@ fun CsvImportSheet(
         onDismissRequest = onDismiss,
         modifier = modifier,
         footer = {
-            val preview = previewResult
+            val preview = draft.previewResult
             OrbitModalFooter(
                 confirmText = when {
                     isImporting -> "Importing..."
@@ -106,12 +80,12 @@ fun CsvImportSheet(
                 onDismiss = onDismiss,
                 onConfirm = {
                     if (preview == null) {
-                        parseCsv(activeMapping)
+                        parseCsv(draft.activeMapping)
                     } else {
-                        onImportPreview(fileName, preview, selectedAccountId, includeRules)
+                        onImportPreview(draft.fileName, preview, draft.selectedAccountId, draft.includeRules)
                     }
                 },
-                confirmEnabled = !isImporting && if (preview == null) csvText.isNotBlank() else preview.transactions.isNotEmpty()
+                confirmEnabled = !isImporting && if (preview == null) draft.csvText.isNotBlank() else preview.transactions.isNotEmpty()
             )
         }
     ) {
@@ -139,8 +113,7 @@ fun CsvImportSheet(
                     onClick = {
                         haptics.tick()
                         fileHelper.pickAndImportFile("text/csv") { content ->
-                            fileName = "imported.csv"
-                            csvText = content
+                            controller.setCsvFile("imported.csv", content)
                             parseCsv()
                         }
                     },
@@ -151,8 +124,7 @@ fun CsvImportSheet(
                 TextButton(
                     onClick = {
                         haptics.tick()
-                        fileName = "sample_rocket_money.csv"
-                        csvText = sampleCsv
+                        controller.setCsvFile("sample_rocket_money.csv", sampleCsv)
                         parseCsv()
                     },
                     modifier = Modifier.weight(1f)
@@ -163,7 +135,7 @@ fun CsvImportSheet(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            if (accounts.isNotEmpty() && (previewResult == null || previewResult?.accounts.isNullOrEmpty())) {
+            if (accounts.isNotEmpty() && (draft.previewResult == null || draft.previewResult?.accounts.isNullOrEmpty())) {
                 Text(
                     text = "FALLBACK ACCOUNT (WHEN CSV HAS NO ACCOUNT COLUMN)",
                     style = MaterialTheme.typography.labelSmall,
@@ -173,8 +145,8 @@ fun CsvImportSheet(
                 Spacer(modifier = Modifier.height(6.dp))
                 OrbitOptionGrid(
                     items = accounts,
-                    selected = accounts.firstOrNull { it.id == selectedAccountId },
-                    onSelect = { selectedAccountId = it.id },
+                    selected = accounts.firstOrNull { it.id == draft.selectedAccountId },
+                    onSelect = { controller.selectAccount(it.id) },
                     label = { it.name },
                     columns = 2
                 )
@@ -182,12 +154,8 @@ fun CsvImportSheet(
             }
 
             OrbitTextField(
-                value = csvText,
-                onValueChange = {
-                    csvText = it
-                    if (previewResult != null) previewResult = null
-                    if (inspection != null) inspection = null
-                },
+                value = draft.csvText,
+                onValueChange = { controller.setCsvText(it) },
                 label = { Text("CSV Data (Header row required)") },
                 placeholder = { Text("Paste CSV rows from Rocket Money, Mint, Monarch, YNAB, or your bank...") },
                 modifier = Modifier
@@ -196,8 +164,8 @@ fun CsvImportSheet(
                 maxLines = 8
             )
 
-            val currentInspection = inspection
-            val currentMapping = activeMapping
+            val currentInspection = draft.inspection
+            val currentMapping = draft.activeMapping
             OrbitAccordionVisibility(visible = currentInspection != null && currentMapping != null) {
                 if (currentInspection != null && currentMapping != null) {
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -207,10 +175,10 @@ fun CsvImportSheet(
                             headers = currentInspection.headers,
                             mapping = currentMapping,
                             sampleRows = currentInspection.sampleRows,
-                            expanded = mapperExpanded,
-                            onExpandedChange = { mapperExpanded = it },
+                            expanded = draft.mapperExpanded,
+                            onExpandedChange = { controller.setMapperExpanded(it) },
                             onMappingChange = { updated ->
-                                activeMapping = updated
+                                controller.updateMapping(updated)
                                 parseCsv(updated)
                             }
                         )
@@ -218,7 +186,7 @@ fun CsvImportSheet(
                 }
             }
 
-            val displayError = errorMessage ?: externalError
+            val displayError = draft.errorMessage ?: externalError
             var lastError by remember { mutableStateOf<String?>(null) }
             if (displayError != null) lastError = displayError
             OrbitAccordionVisibility(visible = displayError != null) {
@@ -250,9 +218,9 @@ fun CsvImportSheet(
             }
 
             var cachedPreview by remember { mutableStateOf<CsvImportPreview?>(null) }
-            if (previewResult != null) cachedPreview = previewResult
-            OrbitAccordionVisibility(visible = previewResult != null) {
-                val preview = previewResult ?: cachedPreview ?: return@OrbitAccordionVisibility
+            if (draft.previewResult != null) cachedPreview = draft.previewResult
+            OrbitAccordionVisibility(visible = draft.previewResult != null) {
+                val preview = draft.previewResult ?: cachedPreview ?: return@OrbitAccordionVisibility
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Spacer(modifier = Modifier.height(14.dp))
                     Surface(
@@ -321,8 +289,8 @@ fun CsvImportSheet(
                                     Spacer(modifier = Modifier.height(10.dp))
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Checkbox(
-                                            checked = includeRules,
-                                            onCheckedChange = { includeRules = it }
+                                            checked = draft.includeRules,
+                                            onCheckedChange = { controller.setIncludeRules(it) }
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(

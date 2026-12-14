@@ -33,6 +33,8 @@ class TransactionsViewModel(
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default
 ) : ViewModel() {
 
+    val csvImport = CsvImportController()
+
     private val _searchQuery = MutableStateFlow("")
     var searchQueryInput by mutableStateOf("")
         private set
@@ -245,6 +247,7 @@ class TransactionsViewModel(
         _overlays.update { it.copy(showCsvImportSheet = true, isImportingCsv = false, csvImportError = null) }
     }
     fun closeCsvImportSheet() {
+        csvImport.reset()
         _overlays.update { it.copy(showCsvImportSheet = false, isImportingCsv = false, csvImportError = null) }
     }
     fun openFilterSheet() { _overlays.update { it.copy(showFilterSheet = true) } }
