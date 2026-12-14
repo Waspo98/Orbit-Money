@@ -22,6 +22,10 @@ data class CardArtPreset(
 }
 
 object CardArtPalette {
+    val EmvChipGradientColors = listOf(Color(0xFFEBD7A3), Color(0xFFC8A96A), Color(0xFFB3914F))
+    val EmvChipLineColor = Color(0xFF4A3D22).copy(alpha = 0.45f)
+    val CardHighlightWhite = Color.White
+
     val SapphireBlue = CardArtPreset(
         "preset://sapphire-blue", "Sapphire Blue", "Visa",
         Color(0xFF0F2B5B), Color(0xFF1E56A0), Color.White

@@ -124,19 +124,34 @@ fun SpendingTrendsBarChart(
     val incomeFractions = remember(items, maxValue) {
         items.map { ((it.incomeCents ?: 0L).toDouble() / maxValue.toDouble()).toFloat().coerceIn(0f, 1f) }
     }
-    val animatedExpense = rememberAnimatedFloatSeries(expenseFractions)
-    val animatedIncome = rememberAnimatedFloatSeries(incomeFractions)
+    val expenseSeriesState = rememberAnimatedFloatSeriesState(expenseFractions)
+    val incomeSeriesState = rememberAnimatedFloatSeriesState(incomeFractions)
 
-    val selectionAlpha by animateFloatAsState(
+    val selectionAlphaState = animateFloatAsState(
         targetValue = if (selectedIndex != null) 1f else 0f,
         animationSpec = OrbitSprings.FloatEffectsFast,
         label = "barSelectionAlpha"
     )
-    val animatedSlotIndex by animateFloatAsState(
+    val animatedSlotIndexState = animateFloatAsState(
         targetValue = (selectedIndex ?: 0).toFloat(),
         animationSpec = OrbitSprings.FloatSpatialFast,
         label = "barSelectedSlotGlide"
     )
+
+    val gridTextLayouts = remember(maxValue, scaleTextStyle, textMeasurer) {
+        GRID_FRACTIONS.map { fraction ->
+            val value = (fraction * maxValue).toLong()
+            textMeasurer.measure(text = MoneyUtils.formatCompactCents(value), style = scaleTextStyle)
+        }
+    }
+    val budgetCents = remember(items) {
+        items.firstNotNullOfOrNull { it.budgetCents?.takeIf { b -> b > 0L } }
+    }
+    val budgetLayout = remember(budgetCents, budgetTextStyle, textMeasurer) {
+        budgetCents?.let {
+            textMeasurer.measure(text = "Budget ${MoneyUtils.formatCompactCents(it)}", style = budgetTextStyle)
+        }
+    }
 
     LaunchedEffect(selectedIndex, items) {
         val idx = selectedIndex
@@ -178,9 +193,8 @@ fun SpendingTrendsBarChart(
                 val slotWidth = w / n.toFloat()
 
                 // 1. Draw Subtle Gridlines at 25%, 50%, 75%, 100% of maxValue
-                val gridFractions = floatArrayOf(0.25f, 0.50f, 0.75f, 1.0f)
-                for (fraction in gridFractions) {
-                    val value = (fraction * maxValue).toLong()
+                for (g in GRID_FRACTIONS.indices) {
+                    val value = (GRID_FRACTIONS[g] * maxValue).toLong()
                     val gridY = (h - ((value.toDouble() / maxValue.toDouble()) * h).toFloat()).coerceIn(4f, h - 4f)
                     drawLine(
                         color = outlineColor.copy(alpha = 0.25f),
@@ -189,8 +203,7 @@ fun SpendingTrendsBarChart(
                         strokeWidth = gridStroke.width,
                         pathEffect = gridStroke.pathEffect
                     )
-                    val scaleText = MoneyUtils.formatCompactCents(value)
-                    val textLayout = textMeasurer.measure(text = scaleText, style = scaleTextStyle)
+                    val textLayout = gridTextLayouts[g]
                     drawText(
                         textLayoutResult = textLayout,
                         topLeft = Offset(4f, (gridY - textLayout.size.height - 2f).coerceAtLeast(2f))
@@ -201,8 +214,7 @@ fun SpendingTrendsBarChart(
                 drawLine(outlineColor, Offset(0f, h - 2f), Offset(w, h - 2f), strokeWidth = 2f)
 
                 // 3. Draw Budget Reference Line and Pill
-                val budgetCents = items.firstNotNullOfOrNull { it.budgetCents?.takeIf { b -> b > 0L } }
-                if (budgetCents != null && budgetCents > 0L) {
+                if (budgetCents != null && budgetCents > 0L && budgetLayout != null) {
                     val budgetY = h - ((budgetCents.toDouble() / maxValue.toDouble()) * h).toFloat()
                     drawLine(
                         color = budgetLineColor,
@@ -212,8 +224,6 @@ fun SpendingTrendsBarChart(
                         pathEffect = budgetStroke.pathEffect
                     )
 
-                    val budgetLabel = "Budget ${MoneyUtils.formatCompactCents(budgetCents)}"
-                    val budgetLayout = textMeasurer.measure(text = budgetLabel, style = budgetTextStyle)
                     val pillW = budgetLayout.size.width + 12f
                     val pillH = budgetLayout.size.height + 4f
                     val pillX = w - pillW - 6f
@@ -231,8 +241,9 @@ fun SpendingTrendsBarChart(
                 }
 
                 // 4. Smoothly gliding selection highlight column
+                val selectionAlpha = selectionAlphaState.value
                 if (selectionAlpha > 0.01f) {
-                    val highlightLeft = animatedSlotIndex.coerceIn(0f, (n - 1).toFloat()) * slotWidth
+                    val highlightLeft = animatedSlotIndexState.value.coerceIn(0f, (n - 1).toFloat()) * slotWidth
                     drawRoundRect(
                         color = selectionBgColor.copy(alpha = selectionBgColor.alpha * selectionAlpha),
                         topLeft = Offset(highlightLeft + 2f, 4f),
@@ -242,6 +253,8 @@ fun SpendingTrendsBarChart(
                 }
 
                 // 5. Draw Spring-Animated Bar Clusters
+                val animatedExpense = expenseSeriesState.sampleInDrawPhase(n)
+                val animatedIncome = incomeSeriesState.sampleInDrawPhase(n)
                 for (i in 0 until n) {
                     val item = items[i]
                     val isSelected = selectedIndex == i
@@ -321,6 +334,8 @@ fun SpendingTrendsBarChart(
         }
     }
 }
+
+private val GRID_FRACTIONS = floatArrayOf(0.25f, 0.50f, 0.75f, 1.0f)
 
 @Composable
 private fun LegendDot(label: String, color: Color) {

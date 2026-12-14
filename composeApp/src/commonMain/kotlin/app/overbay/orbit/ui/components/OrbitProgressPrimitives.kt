@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +35,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.overbay.orbit.theme.OrbitSprings
@@ -222,9 +224,9 @@ fun OrbitExpressiveProgressBar(
         label = "expressiveWaveAmp"
     )
 
-    val phase = if (waveAmplitudeFactor > 0.01f) {
+    val animPhaseState: State<Float>? = if (waveAmplitudeFactor > 0.01f) {
         val infinite = rememberInfiniteTransition(label = "expressiveWavePhase")
-        val animPhase by infinite.animateFloat(
+        infinite.animateFloat(
             initialValue = 0f,
             targetValue = (2.0 * PI).toFloat(),
             animationSpec = infiniteRepeatable(
@@ -233,11 +235,18 @@ fun OrbitExpressiveProgressBar(
             ),
             label = "expressivePhaseShift"
         )
-        animPhase
     } else {
-        0f
+        null
     }
 
+    val density = LocalDensity.current
+    val waveStroke = remember(density) {
+        Stroke(
+            width = with(density) { 4.5.dp.toPx() },
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+    }
     val wavePath = remember { Path() }
 
     Canvas(
@@ -245,7 +254,8 @@ fun OrbitExpressiveProgressBar(
             .fillMaxWidth()
             .height(height)
     ) {
-        val strokePx = 4.5.dp.toPx()
+        val phase = animPhaseState?.value ?: 0f
+        val strokePx = waveStroke.width
         val halfStroke = strokePx / 2f
         val centerY = size.height / 2f
         val usableWidth = (size.width - strokePx).coerceAtLeast(1f)
@@ -281,7 +291,7 @@ fun OrbitExpressiveProgressBar(
             val wavelengthPx = 22.dp.toPx()
 
             if (ampPx > 0.25f && activeEndX - halfStroke > 4f) {
-                wavePath.reset()
+                wavePath.rewind()
                 val stepPx = 2.dp.toPx().coerceAtLeast(2f)
                 var x = halfStroke
                 var first = true
@@ -304,11 +314,7 @@ fun OrbitExpressiveProgressBar(
                 drawPath(
                     path = wavePath,
                     color = animatedFillColor,
-                    style = Stroke(
-                        width = strokePx,
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round
-                    )
+                    style = waveStroke
                 )
             } else {
                 drawLine(

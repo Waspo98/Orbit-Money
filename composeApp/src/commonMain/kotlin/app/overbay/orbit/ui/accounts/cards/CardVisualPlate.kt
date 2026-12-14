@@ -23,11 +23,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -36,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -111,9 +115,9 @@ private fun FallbackCardPlate(
     textColor: Color,
     shimmerLoading: Boolean
 ) {
-    val shimmerOffset = if (shimmerLoading) {
+    val shimmerOffsetState: State<Float>? = if (shimmerLoading) {
         val transition = rememberInfiniteTransition(label = "cardPlateShimmer")
-        val offset by transition.animateFloat(
+        transition.animateFloat(
             initialValue = -1f,
             targetValue = 2f,
             animationSpec = infiniteRepeatable(
@@ -122,35 +126,48 @@ private fun FallbackCardPlate(
             ),
             label = "cardPlateShimmerX"
         )
-        offset
     } else null
+
+    val bgBrush = remember(startColor, endColor) { Brush.linearGradient(listOf(startColor, endColor)) }
+    val borderBrush = remember(textColor) {
+        Brush.linearGradient(
+            listOf(
+                CardArtPalette.CardHighlightWhite.copy(alpha = 0.28f),
+                Color.Transparent,
+                textColor.copy(alpha = 0.14f)
+            )
+        )
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.linearGradient(listOf(startColor, endColor)))
+            .background(bgBrush)
             .border(
                 width = 1.dp,
-                brush = Brush.linearGradient(
-                    listOf(Color.White.copy(alpha = 0.28f), Color.Transparent, textColor.copy(alpha = 0.14f))
-                ),
+                brush = borderBrush,
                 shape = RoundedCornerShape(10.dp)
+            )
+            .then(
+                if (shimmerOffsetState != null) {
+                    Modifier.drawBehind {
+                        val offset = shimmerOffsetState.value
+                        drawRect(
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    CardArtPalette.CardHighlightWhite.copy(alpha = 0.16f),
+                                    Color.Transparent
+                                ),
+                                start = Offset(offset * 220f, 0f),
+                                end = Offset(offset * 220f + 160f, 160f)
+                            )
+                        )
+                    }
+                } else Modifier
             )
             .padding(9.dp)
     ) {
-        if (shimmerOffset != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.16f), Color.Transparent),
-                            start = Offset(shimmerOffset * 220f, 0f),
-                            end = Offset(shimmerOffset * 220f + 160f, 160f)
-                        )
-                    )
-            )
-        }
 
         Text(
             text = (issuer?.takeIf { it.isNotBlank() } ?: "ORBIT").uppercase(),
@@ -189,33 +206,39 @@ private fun FallbackCardPlate(
 
 @Composable
 private fun EmvContactChip(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier.clip(RoundedCornerShape(3.5.dp))) {
-        val w = size.width
-        val h = size.height
-        drawRoundRect(
-            brush = Brush.linearGradient(
-                listOf(Color(0xFFEBD7A3), Color(0xFFC8A96A), Color(0xFFB3914F))
-            ),
-            cornerRadius = CornerRadius(3.5.dp.toPx(), 3.5.dp.toPx())
-        )
-        val lineColor = Color(0xFF4A3D22).copy(alpha = 0.45f)
-        val stroke = 0.9.dp.toPx()
-        drawLine(lineColor, Offset(w * 0.36f, 0f), Offset(w * 0.36f, h), strokeWidth = stroke)
-        drawLine(lineColor, Offset(w * 0.64f, 0f), Offset(w * 0.64f, h), strokeWidth = stroke)
-        drawLine(lineColor, Offset(0f, h * 0.36f), Offset(w * 0.36f, h * 0.36f), strokeWidth = stroke)
-        drawLine(lineColor, Offset(w * 0.64f, h * 0.36f), Offset(w, h * 0.36f), strokeWidth = stroke)
-        drawLine(lineColor, Offset(0f, h * 0.64f), Offset(w * 0.36f, h * 0.64f), strokeWidth = stroke)
-        drawLine(lineColor, Offset(w * 0.64f, h * 0.64f), Offset(w, h * 0.64f), strokeWidth = stroke)
-    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(3.5.dp))
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                val chipBrush = Brush.linearGradient(CardArtPalette.EmvChipGradientColors)
+                val corner = CornerRadius(3.5.dp.toPx(), 3.5.dp.toPx())
+                val lineColor = CardArtPalette.EmvChipLineColor
+                val stroke = 0.9.dp.toPx()
+                onDrawBehind {
+                    drawRoundRect(brush = chipBrush, cornerRadius = corner)
+                    drawLine(lineColor, Offset(w * 0.36f, 0f), Offset(w * 0.36f, h), strokeWidth = stroke)
+                    drawLine(lineColor, Offset(w * 0.64f, 0f), Offset(w * 0.64f, h), strokeWidth = stroke)
+                    drawLine(lineColor, Offset(0f, h * 0.36f), Offset(w * 0.36f, h * 0.36f), strokeWidth = stroke)
+                    drawLine(lineColor, Offset(w * 0.64f, h * 0.36f), Offset(w, h * 0.36f), strokeWidth = stroke)
+                    drawLine(lineColor, Offset(0f, h * 0.64f), Offset(w * 0.36f, h * 0.64f), strokeWidth = stroke)
+                    drawLine(lineColor, Offset(w * 0.64f, h * 0.64f), Offset(w, h * 0.64f), strokeWidth = stroke)
+                }
+            }
+    )
 }
+
+private val WAVE_SCALES = floatArrayOf(0.45f, 0.72f, 1.0f)
 
 @Composable
 private fun ContactlessWaves(color: Color, modifier: Modifier = Modifier) {
+    val density = LocalDensity.current
+    val stroke = remember(density) { Stroke(width = with(density) { 1.3.dp.toPx() }, cap = StrokeCap.Round) }
     Canvas(modifier = modifier) {
-        val stroke = Stroke(width = 1.3.dp.toPx(), cap = StrokeCap.Round)
         val originX = -size.width * 0.25f
         val centerY = size.height / 2f
-        listOf(0.45f, 0.72f, 1.0f).forEach { radiusFactor ->
+        for (radiusFactor in WAVE_SCALES) {
             val radius = size.width * radiusFactor
             drawArc(
                 color = color,

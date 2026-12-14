@@ -111,12 +111,12 @@ fun NetWorthAreaChart(
             ((value - paddedMin).toDouble() / totalSpan).toFloat().coerceIn(0f, 1f)
         }
     }
-    val animatedNormalized = rememberAnimatedFloatSeries(normalizedTargets)
+    val animatedSeriesState = rememberAnimatedFloatSeriesState(normalizedTargets)
 
     val scrubNormTarget = selectedIndex?.takeIf { it in points.indices }?.let { idx ->
         val n = points.size
         val xNorm = if (n == 1) 0.5f else idx.toFloat() / (n - 1).toFloat()
-        val yNorm = 1f - animatedNormalized.getOrElse(idx) { 0.5f }
+        val yNorm = 1f - normalizedTargets.getOrElse(idx) { 0.5f }
         Offset(xNorm, yNorm)
     }
     val smoothScrubNorm = rememberSmoothScrubPosition(scrubNormTarget)
@@ -152,7 +152,8 @@ fun NetWorthAreaChart(
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
-                val n = animatedNormalized.size
+                val n = normalizedTargets.size
+                val animatedNormalized = animatedSeriesState.sampleInDrawPhase(n)
 
                 // 1. Draw 3 Horizontal Gridlines (Min, Mid, Max)
                 val yTop = h * 0.12f
