@@ -84,38 +84,30 @@ class BudgetsViewModel(
         BudgetSectionsState(expandedCatId, showUnbudgeted, showInactive, mixMode, mixKey)
     }
 
-    private val controlFlow = combine(
+    private val computedBudgetFlow = combine(
+        dataFlow,
         _selectedMonth,
         _sortOption,
-        _activeMonths,
-        sectionsFlow,
-        sheetFlow
-    ) { month, sort, activeMonths, sections, sheets ->
-        BudgetsControlState(month, sort, activeMonths, sections, sheets)
-    }
-
-    val uiState: StateFlow<BudgetsUiState> = combine(
-        dataFlow,
-        controlFlow
-    ) { (categories, budgets, transactions), control ->
+        _activeMonths
+    ) { (categories, budgets, transactions), month, sort, activeMonths ->
         val today = LocalDateUtils.todayLocalDate()
         val todayIso = LocalDateUtils.formatIsoDate(today)
         val overview = BudgetEngine.calculateMonthlyOverview(
-            month = control.month,
+            month = month,
             categories = categories,
             budgets = budgets,
             transactions = transactions,
             todayDate = todayIso,
-            sortOption = control.sortOption
+            sortOption = sort
         )
 
-        val isCurrent = control.month == currentMonth
+        val isCurrent = month == currentMonth
         val maxFuture = LocalDateUtils.addMonthsToYearMonth(currentMonth, 24)
-        val canGoNext = control.month < maxFuture
-        val minPast = control.activeMonths.minOrNull() ?: LocalDateUtils.addMonthsToYearMonth(currentMonth, -36)
-        val canGoPrev = control.month > minPast
+        val canGoNext = month < maxFuture
+        val minPast = activeMonths.minOrNull() ?: LocalDateUtils.addMonthsToYearMonth(currentMonth, -36)
+        val canGoPrev = month > minPast
 
-        val (y, m) = LocalDateUtils.parseYearMonth(control.month) ?: Pair(today.year, today.monthNumber)
+        val (y, m) = LocalDateUtils.parseYearMonth(month) ?: Pair(today.year, today.monthNumber)
         val totalDaysInMonth = LocalDateUtils.daysInMonth(y, m)
         val dayOfMonth = if (isCurrent) today.dayOfMonth else totalDaysInMonth
         val daysRemaining = (totalDaysInMonth - dayOfMonth).coerceAtLeast(0)
@@ -125,11 +117,10 @@ class BudgetsViewModel(
             null
         }
 
-        // Group transactions for this month across all categories (matching BudgetEngine uncategorized bucketing)
         val categoryById = categories.associateBy { it.id }
         val budgetedCatIds = budgets.mapTo(HashSet(budgets.size)) { it.categoryId }
         val monthTxns = transactions.filter {
-            it.effectiveDate.take(7) == control.month && !it.effectiveIsIgnored && !it.effectiveIsTransfer
+            it.effectiveDate.take(7) == month && !it.effectiveIsIgnored && !it.effectiveIsTransfer
         }
         val categoryTransactions = monthTxns.groupBy {
             val rawCatId = it.effectiveCategoryId
@@ -140,27 +131,46 @@ class BudgetsViewModel(
             }
         }
 
-        BudgetsUiState(
-            selectedMonth = control.month,
-            monthLabel = LocalDateUtils.formatMonthLabel(control.month),
+        ComputedBudgetData(
+            month = month,
+            sortOption = sort,
+            activeMonths = activeMonths,
             isCurrentMonth = isCurrent,
             canGoNextMonth = canGoNext,
             canGoPreviousMonth = canGoPrev,
             daysRemaining = daysRemaining,
             monthProgressFraction = monthProgressFraction,
             overview = overview,
-            activeMonths = control.activeMonths,
-            sortOption = control.sortOption,
-            expandedCategoryId = control.sections.expandedCategoryId,
-            showUnbudgeted = control.sections.showUnbudgeted,
-            showInactive = control.sections.showInactive,
-            spendingMixMode = control.sections.spendingMixMode,
-            selectedSpendingMixKey = control.sections.selectedSpendingMixKey,
-            categoryTransactions = categoryTransactions,
-            editingItem = control.sheets.editingItem,
-            showEditorSheet = control.sheets.showEditorSheet,
-            showAddCategorySheet = control.sheets.showAddCategorySheet,
-            initialAddCategoryId = control.sheets.initialAddCategoryId,
+            categoryTransactions = categoryTransactions
+        )
+    }.flowOn(computeDispatcher)
+
+    val uiState: StateFlow<BudgetsUiState> = combine(
+        computedBudgetFlow,
+        sectionsFlow,
+        sheetFlow
+    ) { computed, sections, sheets ->
+        BudgetsUiState(
+            selectedMonth = computed.month,
+            monthLabel = LocalDateUtils.formatMonthLabel(computed.month),
+            isCurrentMonth = computed.isCurrentMonth,
+            canGoNextMonth = computed.canGoNextMonth,
+            canGoPreviousMonth = computed.canGoPreviousMonth,
+            daysRemaining = computed.daysRemaining,
+            monthProgressFraction = computed.monthProgressFraction,
+            overview = computed.overview,
+            activeMonths = computed.activeMonths,
+            sortOption = computed.sortOption,
+            expandedCategoryId = sections.expandedCategoryId,
+            showUnbudgeted = sections.showUnbudgeted,
+            showInactive = sections.showInactive,
+            spendingMixMode = sections.spendingMixMode,
+            selectedSpendingMixKey = sections.selectedSpendingMixKey,
+            categoryTransactions = computed.categoryTransactions,
+            editingItem = sheets.editingItem,
+            showEditorSheet = sheets.showEditorSheet,
+            showAddCategorySheet = sheets.showAddCategorySheet,
+            initialAddCategoryId = sheets.initialAddCategoryId,
             isLoading = false
         )
     }.flowOn(computeDispatcher).stateIn(
@@ -324,11 +334,16 @@ class BudgetsViewModel(
         val initialAddCategoryId: Long?
     )
 
-    private data class BudgetsControlState(
+    private data class ComputedBudgetData(
         val month: String,
         val sortOption: CategorySortOption,
         val activeMonths: List<String>,
-        val sections: BudgetSectionsState,
-        val sheets: BudgetSheetsState
+        val isCurrentMonth: Boolean,
+        val canGoNextMonth: Boolean,
+        val canGoPreviousMonth: Boolean,
+        val daysRemaining: Int,
+        val monthProgressFraction: Float?,
+        val overview: app.overbay.orbit.data.model.MonthlyBudgetOverview,
+        val categoryTransactions: Map<Long, List<app.overbay.orbit.data.model.Transaction>>
     )
 }

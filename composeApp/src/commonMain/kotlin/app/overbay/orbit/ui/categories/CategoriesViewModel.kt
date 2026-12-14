@@ -17,7 +17,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -73,17 +75,15 @@ class CategoriesViewModel(
         CategoriesRepoSnapshot(categories, transactions, budgets, rules)
     }
 
-    val uiState: StateFlow<CategoriesUiState> = combine(
+    private val baseSummariesFlow = combine(
         repoFlow,
-        dialogFlow,
-        _groupOrder,
         _categorySortOverrides
-    ) { repoSnap, dialogState, groupOrder, sortOverrides ->
+    ) { repoSnap, sortOverrides ->
         val categories = repoSnap.categories
         val transactions = repoSnap.transactions
         val budgets = repoSnap.budgets
         val rules = repoSnap.rules
-        // 1. Local transaction counts and sums
+
         val txnCountMap = mutableMapOf<Long, Int>()
         val txnSumMap = mutableMapOf<Long, Cents>()
         for (txn in transactions) {
@@ -92,13 +92,11 @@ class CategoriesViewModel(
             txnSumMap[catId] = (txnSumMap[catId] ?: 0L) + abs(txn.effectiveAmountCents)
         }
 
-        // 2. Local budget counts
         val budgetCountMap = mutableMapOf<Long, Int>()
         for (b in budgets) {
             budgetCountMap[b.categoryId] = (budgetCountMap[b.categoryId] ?: 0) + 1
         }
 
-        // 3. Local rule references (conditions or actions)
         val ruleCountMap = mutableMapOf<Long, Int>()
         for (r in rules) {
             val refCategoryIds = mutableSetOf<Long>()
@@ -123,25 +121,34 @@ class CategoriesViewModel(
             compareBy<Category> { sortOverrides[it.id] ?: it.sortOrder }.thenBy { it.name }
         )
 
-        val query = dialogState.searchQuery.trim().lowercase()
         val allSummaries = sortedCategories.map { cat ->
-            val effTx = maxOf(cat.transactionCount, txnCountMap[cat.id] ?: 0)
-            val effBudget = maxOf(cat.budgetCount, budgetCountMap[cat.id] ?: 0)
-            val effRule = maxOf(cat.ruleCount, ruleCountMap[cat.id] ?: 0)
             CategorySummary(
                 category = cat,
-                transactionCount = effTx,
-                budgetCount = effBudget,
-                ruleCount = effRule,
+                transactionCount = maxOf(cat.transactionCount, txnCountMap[cat.id] ?: 0),
+                budgetCount = maxOf(cat.budgetCount, budgetCountMap[cat.id] ?: 0),
+                ruleCount = maxOf(cat.ruleCount, ruleCountMap[cat.id] ?: 0),
                 totalAmountCents = txnSumMap[cat.id] ?: 0L
             )
         }
+        sortedCategories to allSummaries
+    }.flowOn(computeDispatcher)
 
+    private val mhaEnabledFlow = repository.preferences
+        .map { it.mhaTrackerEnabled }
+        .distinctUntilChanged()
+
+    val uiState: StateFlow<CategoriesUiState> = combine(
+        baseSummariesFlow,
+        dialogFlow,
+        _groupOrder,
+        mhaEnabledFlow
+    ) { (sortedCategories, allSummaries), dialogState, groupOrder, mhaEnabled ->
+        val query = dialogState.searchQuery.trim().lowercase()
         val filteredSummaries = if (query.isNotBlank()) {
             allSummaries.filter { item ->
                 item.category.name.lowercase().contains(query) ||
-                        (item.category.icon?.contains(query) == true) ||
-                        (item.category.displayEmoji?.lowercase()?.contains(query) == true)
+                    (item.category.icon?.contains(query) == true) ||
+                    (item.category.displayEmoji?.lowercase()?.contains(query) == true)
             }
         } else allSummaries
 
@@ -170,7 +177,7 @@ class CategoriesViewModel(
             categories = sortedCategories,
             groups = groups,
             totalCategoriesCount = sortedCategories.size,
-            mhaEnabled = repository.preferences.value.mhaTrackerEnabled
+            mhaEnabled = mhaEnabled
         )
     }.flowOn(computeDispatcher).stateIn(
         scope = viewModelScope,

@@ -101,8 +101,52 @@ class AccountsViewModel(
     }.distinctUntilChanged().flowOn(computeDispatcher)
 
     private val dataFlow = combine(
-        repository.accounts, repository.transactions, repository.snapshot, repository.preferences
-    ) { accts, txns, snap, prefs -> AccountsDataBundle(accts, txns, snap, prefs) }
+        repository.accounts,
+        repository.transactions,
+        repository.snapshot.map { Triple(it.balanceRecords, it.categories, it.householdMembers) }.distinctUntilChanged(),
+        repository.preferences
+    ) { accts, txns, (records, cats, members), prefs ->
+        AccountsDataBundle(accts, txns, records, cats, members, prefs)
+    }
+
+    private val baseComputedFlow = combine(
+        dataFlow, _showArchived, _groupOrder, resolvedTodayFlow
+    ) { data, showArchived, groupOrder, today ->
+        val filtered = if (showArchived) data.accounts else data.accounts.filter { !it.isArchived }
+        val sorted = filtered.sortedWith(compareBy<Account> { it.isArchived }.thenBy { it.sortOrder }.thenBy { it.name })
+        val groups = groupAccounts(sorted).sortedBy { grp ->
+            val idx = groupOrder.indexOf(grp.category)
+            if (idx >= 0) idx else Int.MAX_VALUE
+        }
+        val snapshot = NetWorthEngine.computeCurrentSnapshot(data.accounts)
+        val hasRewardsData = data.accounts.any { acct ->
+            val strat = acct.creditCardProfile?.strategy
+            !strat?.openedDate.isNullOrBlank() || (strat?.subTargetSpendCents ?: 0L) > 0L
+        }
+        val closureCandidates = AccountClosureDetector.detectCandidates(
+            accounts = data.accounts,
+            transactions = data.transactions,
+            todayIso = today.toString(),
+            dismissedOverrides = data.preferences.dismissedClosurePrompts
+        )
+        AccountsBaseComputedBundle(
+            accounts = sorted, accountGroups = groups, snapshot = snapshot,
+            transactions = data.transactions, balanceRecords = data.balanceRecords,
+            categoryMap = data.categories.associateBy { it.id }, householdMembers = data.householdMembers,
+            showArchived = showArchived, mhaEnabled = data.preferences.mhaTrackerEnabled,
+            rewardsToolsEnabled = data.preferences.cardRewardsToolsEnabled ?: hasRewardsData,
+            cardRewardsToolsPref = data.preferences.cardRewardsToolsEnabled,
+            cardPerksWidgets = data.preferences.cardPerksWidgets, closureCandidates = closureCandidates
+        )
+    }.flowOn(computeDispatcher)
+
+    private val selectedLoanDetailFlow = loans.observeLoanDetail(
+        selectedLoanProfileFlow = combine(_selectedAccountId, repository.accounts) { id, accts ->
+            id?.let { target -> accts.find { it.id == target }?.loanProfile }
+        },
+        todayFlow = resolvedTodayFlow,
+        computeDispatcher = computeDispatcher
+    )
 
     private val dialogFlow = combine(
         _editingAccount,
@@ -124,56 +168,35 @@ class AccountsViewModel(
         AddRecordBundle(showAdd, acct, tab)
     }
 
-    private val syncFlow = combine(
-        _isSyncing, _syncErrorMessage, _showArchived, _isReorderMode, _groupOrder
-    ) { syncing, err, showArchived, reorder, order ->
-        SyncReorderBundle(syncing, err, showArchived, reorder, order)
+    private val syncFlow = combine(_isSyncing, _syncErrorMessage, _isReorderMode) { syncing, err, reorder ->
+        SyncReorderBundle(syncing, err, reorder)
     }
 
     val uiState: StateFlow<AccountsUiState> = combine(
-        dataFlow, dialogFlow, actionFlow, addRecordFlow, syncFlow
-    ) { data, dialog, action, addRecord, syncReorder ->
-        val filtered = if (syncReorder.showArchived) data.accounts else data.accounts.filter { !it.isArchived }
-        val sorted = filtered.sortedWith(compareBy<Account> { it.isArchived }.thenBy { it.sortOrder }.thenBy { it.name })
-        val groups = groupAccounts(sorted).sortedBy { grp ->
-            val idx = syncReorder.groupOrder.indexOf(grp.category)
-            if (idx >= 0) idx else Int.MAX_VALUE
-        }
-        val snapshot = NetWorthEngine.computeCurrentSnapshot(data.accounts)
+        baseComputedFlow, dialogFlow, actionFlow, addRecordFlow, syncFlow
+    ) { base, dialog, action, addRecord, syncReorder ->
         val selId = action.selectedAccountId
         val activeTxnsAccountId = selId ?: action.historyAccount?.id
         val selectedTxns = if (activeTxnsAccountId != null) {
-            data.transactions.filter { it.accountId == activeTxnsAccountId }.sortedByDescending { it.effectiveDate }
+            base.transactions.filter { it.accountId == activeTxnsAccountId }.sortedByDescending { it.effectiveDate }
         } else emptyList()
         val historyRecords = if (activeTxnsAccountId != null) {
-            data.workspaceSnapshot.balanceRecords.filter { it.accountId == activeTxnsAccountId }
+            base.balanceRecords.filter { it.accountId == activeTxnsAccountId }
                 .sortedWith(compareByDescending<BalanceRecord> { it.recordDate }.thenByDescending { it.id })
         } else emptyList()
         val changedHistoryRecords = BalanceHistoryEngine.filterBalanceChanges(historyRecords)
 
-        val hasRewardsData = data.accounts.any { acct ->
-            val strat = acct.creditCardProfile?.strategy
-            !strat?.openedDate.isNullOrBlank() || (strat?.subTargetSpendCents ?: 0L) > 0L
-        }
-        val resolvedRewardsToolsEnabled = data.preferences.cardRewardsToolsEnabled ?: hasRewardsData
-        val closureCandidates = AccountClosureDetector.detectCandidates(
-            accounts = data.accounts,
-            transactions = data.transactions,
-            todayIso = LocalDateUtils.todayIsoDate(),
-            dismissedOverrides = data.preferences.dismissedClosurePrompts
-        )
-
         AccountsUiState(
-            accounts = sorted, accountGroups = groups, totalAssetsCents = snapshot.totalAssetsCents,
-            totalLiabilitiesCents = snapshot.totalLiabilitiesCents, netWorthCents = snapshot.netWorthCents,
-            cashCents = snapshot.cashCents, creditCardCents = snapshot.creditDebtCents,
-            investmentsCents = snapshot.investmentsCents, showArchived = syncReorder.showArchived,
+            accounts = base.accounts, accountGroups = base.accountGroups, totalAssetsCents = base.snapshot.totalAssetsCents,
+            totalLiabilitiesCents = base.snapshot.totalLiabilitiesCents, netWorthCents = base.snapshot.netWorthCents,
+            cashCents = base.snapshot.cashCents, creditCardCents = base.snapshot.creditDebtCents,
+            investmentsCents = base.snapshot.investmentsCents, showArchived = base.showArchived,
             isReorderMode = syncReorder.isReorderMode, selectedAccountId = selId,
             selectedAccountTransactions = selectedTxns, activeDetailTab = addRecord.activeDetailTab,
-            categoryMap = data.workspaceSnapshot.categories.associateBy { it.id },
+            categoryMap = base.categoryMap,
             editingAccount = dialog.editingAccount,
             showEditorSheet = dialog.showEditorSheet, cardEditorDraft = dialog.cardEditorDraft,
-            householdMembers = data.workspaceSnapshot.householdMembers,
+            householdMembers = base.householdMembers,
             mergingAccount = action.mergingAccount, showMergeDialog = action.showMergeDialog,
             historyAccount = action.historyAccount, showHistorySheet = action.showHistorySheet,
             historyBalanceRecords = historyRecords,
@@ -181,12 +204,13 @@ class AccountsViewModel(
             showAddRecordDialog = addRecord.showAddRecordDialog,
             addRecordAccount = addRecord.addRecordAccount,
             isSyncing = syncReorder.syncing, syncErrorMessage = syncReorder.err, isLoading = false,
-            mhaEnabled = data.preferences.mhaTrackerEnabled,
-            rewardsToolsEnabled = resolvedRewardsToolsEnabled,
-            cardRewardsToolsPref = data.preferences.cardRewardsToolsEnabled,
-            cardPerksWidgets = data.preferences.cardPerksWidgets,
-            closureCandidates = closureCandidates
+            mhaEnabled = base.mhaEnabled,
+            rewardsToolsEnabled = base.rewardsToolsEnabled,
+            cardRewardsToolsPref = base.cardRewardsToolsPref,
+            cardPerksWidgets = base.cardPerksWidgets,
+            closureCandidates = base.closureCandidates
         )
+    }.combine(selectedLoanDetailFlow) { state, loanDetail -> state.copy(selectedLoanDetail = loanDetail)
     }.combine(_isPhoneViewingDetail) { state, phoneDetail -> state.copy(isPhoneViewingDetail = phoneDetail)
     }.combine(_showAllBalanceSnapshots) { state, showAll -> state.copy(showAllBalanceSnapshots = showAll)
     }.combine(_perkUsageTarget) { state, target -> state.copy(perkUsageTarget = target)

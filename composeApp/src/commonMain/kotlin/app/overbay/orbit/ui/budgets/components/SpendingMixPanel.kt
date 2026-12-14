@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -57,24 +58,32 @@ internal fun SpendingMixPanel(
     onViewTransactions: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val sortedCategories = items.sortedByDescending { it.spentCents }
-    val categoryTotal = sortedCategories.sumOf { it.spentCents }
+    val sortedCategories = remember(items) { items.sortedByDescending { it.spentCents } }
+    val categoryTotal = remember(sortedCategories) { sortedCategories.sumOf { it.spentCents } }
     if (categoryTotal <= 0L) return
 
-    val sortedMerchants = merchants.filter { it.spentCents > 0L }.sortedByDescending { it.spentCents }
-    val merchantTotal = sortedMerchants.sumOf { it.spentCents }.takeIf { it > 0L } ?: categoryTotal
     val otherColor = MaterialTheme.colorScheme.outlineVariant
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val tertiaryColor = MaterialTheme.colorScheme.tertiary
+    val warningColor = OrbitTheme.colors.warning
+    val secondaryColor = MaterialTheme.colorScheme.secondary
+    val incomeColor = OrbitTheme.colors.income
 
-    val merchantPalette = listOf(
-        MaterialTheme.colorScheme.primary,
-        MaterialTheme.colorScheme.tertiary,
-        OrbitTheme.colors.warning,
-        MaterialTheme.colorScheme.secondary,
-        OrbitTheme.colors.income
-    )
-
-    val categorySlices = buildCategorySlices(sortedCategories, categoryTotal, otherColor, MaterialTheme.colorScheme.primary)
-    val merchantSlices = buildMerchantSlices(sortedMerchants, merchantTotal, merchantPalette, otherColor)
+    val merchantPalette = remember(primaryColor, tertiaryColor, warningColor, secondaryColor, incomeColor) {
+        listOf(primaryColor, tertiaryColor, warningColor, secondaryColor, incomeColor)
+    }
+    val categorySlices = remember(sortedCategories, categoryTotal, otherColor, primaryColor) {
+        buildCategorySlices(sortedCategories, categoryTotal, otherColor, primaryColor)
+    }
+    val sortedMerchants = remember(merchants) {
+        merchants.filter { it.spentCents > 0L }.sortedByDescending { it.spentCents }
+    }
+    val merchantTotal = remember(sortedMerchants, categoryTotal) {
+        sortedMerchants.sumOf { it.spentCents }.takeIf { it > 0L } ?: categoryTotal
+    }
+    val merchantSlices = remember(sortedMerchants, merchantTotal, merchantPalette, otherColor) {
+        buildMerchantSlices(sortedMerchants, merchantTotal, merchantPalette, otherColor)
+    }
     val headerTotal = when (mode) {
         SpendingMixMode.CATEGORIES -> categoryTotal
         SpendingMixMode.MERCHANTS -> merchantTotal

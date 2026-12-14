@@ -34,46 +34,19 @@ import androidx.compose.ui.unit.sp
 import app.overbay.orbit.data.model.LoanInterestMode
 import app.overbay.orbit.data.model.LoanPaymentEntry
 import app.overbay.orbit.data.model.LoanProfile
-import app.overbay.orbit.data.model.RecurrenceFrequency
-import app.overbay.orbit.data.model.Transaction
-import app.overbay.orbit.data.model.TransactionRule
-import app.overbay.orbit.data.model.UpcomingItem
-import app.overbay.orbit.domain.LoanEngine
 import app.overbay.orbit.domain.LocalDateUtils
 import app.overbay.orbit.domain.MoneyUtils
 import app.overbay.orbit.theme.OrbitTheme
 import app.overbay.orbit.theme.TabularNumStyle
 import app.overbay.orbit.ui.components.OrbitActionChip
 import app.overbay.orbit.ui.components.OrbitSectionCard
-import kotlin.math.abs
 import kotlin.math.roundToInt
-
-private fun upcomingMonthlyEquivalentCents(item: UpcomingItem): Long {
-    val amt = abs(item.amountCents)
-    val interval = item.frequencyInterval.coerceAtLeast(1)
-    return when (item.frequencyType) {
-        RecurrenceFrequency.WEEKLY -> (amt * 52L + 6L * interval) / (12L * interval)
-        RecurrenceFrequency.BIWEEKLY -> (amt * 26L + 6L * interval) / (12L * interval)
-        RecurrenceFrequency.SEMIMONTHLY -> amt * 2L
-        RecurrenceFrequency.MONTHLY -> (amt + interval / 2) / interval
-        RecurrenceFrequency.BIMONTHLY -> (amt + 1L) / 2L
-        RecurrenceFrequency.QUARTERLY -> (amt + 1L) / 3L
-        RecurrenceFrequency.YEARLY -> (amt + 6L) / 12L
-        RecurrenceFrequency.CUSTOM -> when (item.frequencyUnit.lowercase()) {
-            "days" -> (amt * 365L + (12L * interval) / 2L) / (12L * interval)
-            "weeks" -> (amt * 52L + (12L * interval) / 2L) / (12L * interval)
-            else -> (amt + interval / 2) / interval
-        }
-    }
-}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LoanDetailSection(
     profile: LoanProfile,
-    allTransactions: List<Transaction>,
-    rules: List<TransactionRule>,
-    upcomingItems: List<UpcomingItem>,
+    detailSnapshot: LoanDetailSnapshot,
     onOpenSchedule: () -> Unit,
     onLinkTransaction: () -> Unit,
     onLogExtraPrincipal: () -> Unit,
@@ -83,24 +56,9 @@ fun LoanDetailSection(
     modifier: Modifier = Modifier
 ) {
     val colors = OrbitTheme.colors
-    val todayIso = remember { LocalDateUtils.todayIsoDate() }
-
-    val pendingMatches = remember(profile, allTransactions, rules) {
-        LoanEngine.findPendingMatchesForLoan(profile, allTransactions, rules)
-    }
-    val replay = remember(profile, todayIso, pendingMatches) {
-        LoanEngine.replayLedger(profile, profile.entries, todayIso, pendingMatches)
-    }
-    val schedule = remember(profile, replay.currentBalanceCents, replay.entries, todayIso) {
-        LoanEngine.buildAmortizationSchedule(profile, replay.currentBalanceCents, replay.entries, todayIso)
-    }
-    val linkedHousingItems = remember(profile.linkedHousingUpcomingIds, upcomingItems) {
-        if (profile.linkedHousingUpcomingIds.isEmpty()) emptyList()
-        else upcomingItems.filter { it.id in profile.linkedHousingUpcomingIds }
-    }
-    val relatedHousingMonthlyCents = remember(linkedHousingItems) {
-        linkedHousingItems.sumOf(::upcomingMonthlyEquivalentCents)
-    }
+    val replay = detailSnapshot.replay
+    val schedule = detailSnapshot.schedule
+    val relatedHousingMonthlyCents = detailSnapshot.relatedHousingMonthlyCents
 
     val aprLabel = remember(profile.aprBps) {
         val whole = profile.aprBps / 100
@@ -301,7 +259,7 @@ fun LoanDetailSection(
 
         LoanPaymentLedgerSection(
             entries = replay.entries,
-            transactionsById = remember(allTransactions) { allTransactions.associateBy { it.id } },
+            transactionsById = detailSnapshot.transactionsById,
             onSelectEntry = onSelectPaymentEntry,
             onLinkTransaction = onLinkTransaction,
             onLogManualPayment = onLogExtraPrincipal

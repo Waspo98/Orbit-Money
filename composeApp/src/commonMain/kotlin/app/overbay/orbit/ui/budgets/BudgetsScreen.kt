@@ -219,6 +219,9 @@ fun BudgetsScreen(
                         }
 
                         val masterList: @Composable () -> Unit = {
+                            val allActive = remember(state.budgetedItems, state.unbudgetedItems) {
+                                (state.budgetedItems + state.unbudgetedItems).filter { it.spentCents > 0L }
+                            }
                             LazyColumn(
                                 state = listState,
                                 modifier = Modifier.fillMaxSize(),
@@ -253,7 +256,6 @@ fun BudgetsScreen(
                                     isWideScreen = isTwoPane
                                 )
 
-                                val allActive = (state.budgetedItems + state.unbudgetedItems).filter { it.spentCents > 0L }
                                 if (allActive.isNotEmpty()) {
                                     item(key = "budget_spending_mix", contentType = "spending_mix") {
                                         SpendingMixPanel(

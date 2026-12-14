@@ -20,6 +20,7 @@ import app.overbay.orbit.domain.LocalDateUtils
 import app.overbay.orbit.domain.RealEstatePropertyEngine
 import app.overbay.orbit.domain.RealEstatePropertyUnit
 import app.overbay.orbit.ui.accounts.cards.CardEditorDraft
+import app.overbay.orbit.ui.accounts.loans.LoanDetailSnapshot
 import kotlinx.datetime.LocalDate
 
 enum class AccountTypeCategory(val displayName: String) {
@@ -66,6 +67,7 @@ data class AccountsUiState(
     val isReorderMode: Boolean = false,
     val selectedAccountId: Long? = null,
     val selectedAccountTransactions: List<Transaction> = emptyList(),
+    val selectedLoanDetail: LoanDetailSnapshot? = null,
     val activeDetailTab: AccountDetailTab = AccountDetailTab.TRANSACTIONS,
     val categoryMap: Map<Long, Category> = emptyMap(),
     val editingAccount: Account? = null,

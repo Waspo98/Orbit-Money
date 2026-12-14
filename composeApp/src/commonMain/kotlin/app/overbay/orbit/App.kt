@@ -51,6 +51,8 @@ import app.overbay.orbit.util.rememberFileImportExportHelper
 import app.overbay.orbit.util.rememberOidcAuthLauncher
 import app.overbay.orbit.util.rememberOrbitHaptics
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.Clock
 
@@ -107,8 +109,9 @@ fun App(
     }
 
     val preferences by repo.preferences.collectAsStateWithLifecycle()
-    val snapshot by repo.snapshot.collectAsStateWithLifecycle()
-    val taxTrackingMode = snapshot.mhaTaxProfile.trackingMode
+    val taxTrackingMode by remember(repo) {
+        repo.snapshot.map { it.mhaTaxProfile.trackingMode }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = repo.snapshot.value.mhaTaxProfile.trackingMode)
     val haptics = rememberOrbitHaptics(enabled = preferences.hapticsEnabled)
     val isAuthenticated by repo.isAuthenticated.collectAsStateWithLifecycle()
     var hasEvaluatedInitialLock by remember(repo) { mutableStateOf(false) }

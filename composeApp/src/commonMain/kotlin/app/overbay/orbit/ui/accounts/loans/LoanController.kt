@@ -16,12 +16,19 @@ import app.overbay.orbit.data.model.UpcomingItem
 import app.overbay.orbit.data.saveLoanProfile
 import app.overbay.orbit.data.updateLoanPaymentEntry
 import app.overbay.orbit.domain.Cents
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 
 data class LoanUiState(
     val scheduleAccountId: Long? = null,
@@ -50,6 +57,28 @@ class LoanController(
     val transactions: StateFlow<List<Transaction>> get() = repository.transactions
     val rules: StateFlow<List<TransactionRule>> get() = repository.rules
     val upcomingItems: StateFlow<List<UpcomingItem>> get() = repository.upcomingItems
+
+    fun observeLoanDetail(
+        selectedLoanProfileFlow: Flow<LoanProfile?>,
+        todayFlow: Flow<LocalDate>,
+        computeDispatcher: CoroutineDispatcher = Dispatchers.Default
+    ): Flow<LoanDetailSnapshot?> = combine(
+        selectedLoanProfileFlow.distinctUntilChanged(),
+        repository.transactions,
+        repository.rules,
+        repository.upcomingItems,
+        todayFlow
+    ) { profile, txns, rules, upcoming, today ->
+        profile?.let {
+            LoanDetailCalculator.compute(
+                profile = it,
+                transactions = txns,
+                rules = rules,
+                upcomingItems = upcoming,
+                todayIso = today.toString()
+            )
+        }
+    }.distinctUntilChanged().flowOn(computeDispatcher)
 
     fun openSchedule(accountId: Long) {
         _state.update {

@@ -36,6 +36,7 @@ import app.overbay.orbit.ui.accounts.cards.CardEditorTab
 import app.overbay.orbit.ui.accounts.cards.CreditCardInspectorDetailContent
 import app.overbay.orbit.ui.accounts.loans.LoanController
 import app.overbay.orbit.ui.accounts.loans.LoanDetailSection
+import app.overbay.orbit.ui.accounts.loans.LoanDetailSnapshot
 import app.overbay.orbit.ui.accounts.sheets.AccountBalanceHistoryContent
 import app.overbay.orbit.ui.accounts.sheets.AccountEditorContent
 import app.overbay.orbit.ui.accounts.sheets.AccountInlineBalanceHistorySection
@@ -193,6 +194,7 @@ fun AccountDetailInspectorPane(
                             account = inspecting,
                             transactions = state.selectedAccountTransactions,
                             loans = viewModel.loans,
+                            loanDetail = state.selectedLoanDetail,
                             balanceRecords = state.displayedBalanceRecords,
                             unchangedSnapshotCount = state.unchangedBalanceSnapshotCount,
                             showAllSnapshots = state.showAllBalanceSnapshots,
@@ -227,6 +229,7 @@ private fun AccountReadOnlyDetailContent(
     account: Account,
     transactions: List<Transaction>,
     loans: LoanController,
+    loanDetail: LoanDetailSnapshot?,
     balanceRecords: List<BalanceRecord>,
     unchangedSnapshotCount: Int,
     showAllSnapshots: Boolean,
@@ -322,22 +325,19 @@ private fun AccountReadOnlyDetailContent(
             }
 
             account.loanProfile?.let { lp ->
-                item(key = "acct_loan_detail") {
-                    val allTxns by loans.transactions.collectAsState()
-                    val allRules by loans.rules.collectAsState()
-                    val allUpcoming by loans.upcomingItems.collectAsState()
-                    LoanDetailSection(
-                        profile = lp,
-                        allTransactions = allTxns,
-                        rules = allRules,
-                        upcomingItems = allUpcoming,
-                        onOpenSchedule = { loans.openSchedule(account.id) },
-                        onLinkTransaction = { loans.openLinkTransaction(account.id) },
-                        onLogExtraPrincipal = { loans.openLogManualPayment(account.id, defaultExtraPrincipal = true) },
-                        onEditLoanTerms = onEdit,
-                        onEditAnnualReset = { yr -> loans.openAnnualResetOverride(account.id, yr) },
-                        onSelectPaymentEntry = { entry -> loans.openEditEntry(account.id, entry) }
-                    )
+                loanDetail?.let { detail ->
+                    item(key = "acct_loan_detail") {
+                        LoanDetailSection(
+                            profile = lp,
+                            detailSnapshot = detail,
+                            onOpenSchedule = { loans.openSchedule(account.id) },
+                            onLinkTransaction = { loans.openLinkTransaction(account.id) },
+                            onLogExtraPrincipal = { loans.openLogManualPayment(account.id, defaultExtraPrincipal = true) },
+                            onEditLoanTerms = onEdit,
+                            onEditAnnualReset = { yr -> loans.openAnnualResetOverride(account.id, yr) },
+                            onSelectPaymentEntry = { entry -> loans.openEditEntry(account.id, entry) }
+                        )
+                    }
                 }
             }
 

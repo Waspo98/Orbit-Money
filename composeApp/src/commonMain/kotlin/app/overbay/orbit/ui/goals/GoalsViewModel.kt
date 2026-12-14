@@ -15,7 +15,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -41,10 +43,67 @@ class GoalsViewModel(
         repository.goals,
         repository.accounts,
         repository.transactions,
-        repository.snapshot
-    ) { goals, accounts, transactions, snapshot ->
-        GoalEngineInput(goals, accounts, transactions, snapshot.balanceRecords)
+        repository.snapshot.map { it.balanceRecords }.distinctUntilChanged()
+    ) { goals, accounts, transactions, balanceRecords ->
+        GoalEngineInput(goals, accounts, transactions, balanceRecords)
     }
+
+    private val computedGoalsFlow = combine(
+        dataFlow,
+        _goalSortOverrides
+    ) { input, sortOverrides ->
+        val enrichedGoals = input.goals.map { goal ->
+            val history = GoalAllocationEngine.reconstructGoalHistory(
+                goal = goal,
+                accounts = input.accounts,
+                balanceRecords = input.balanceRecords,
+                transactions = input.transactions,
+                monthsCount = 24
+            )
+            val (pace, eta) = GoalAllocationEngine.computeMonthlyPaceAndEta(goal, history)
+            goal.copy(
+                history = history,
+                monthlyPaceCents = pace,
+                eta = eta
+            )
+        }
+
+        val sortedGoals = enrichedGoals.sortedWith(
+            compareBy<Goal> { it.isCompleted }
+                .thenBy { sortOverrides[it.id] ?: it.sortOrder }
+                .thenBy { it.id }
+        )
+
+        val accountSummaries = GoalAllocationEngine.computeAccountSummaries(
+            accounts = input.accounts,
+            goals = enrichedGoals
+        )
+
+        val activeGoals = sortedGoals.filter { !it.isCompleted }
+        val totalSaved = sortedGoals.sumOf { it.currentAmountCents }
+        val totalTarget = sortedGoals.sumOf { it.targetAmountCents }
+        val activeSaved = activeGoals.sumOf { it.currentAmountCents }
+        val activeTarget = activeGoals.sumOf { it.targetAmountCents }
+        val combinedPace = activeGoals.sumOf { it.monthlyPaceCents.coerceAtLeast(0L) }
+        val today = LocalDateUtils.todayLocalDate()
+        val combinedRequired = activeGoals.sumOf { calculateMonthlyRequiredCents(it, today) ?: 0L }
+        val totalUnallocated = accountSummaries.sumOf { it.remainingAmountCents }
+
+        ComputedGoalsData(
+            goals = sortedGoals,
+            accounts = input.accounts,
+            accountMap = input.accounts.associateBy { it.id },
+            accountSummaries = accountSummaries,
+            totalSavedCents = totalSaved,
+            totalTargetCents = totalTarget,
+            activeSavedCents = activeSaved,
+            activeTargetCents = activeTarget,
+            combinedMonthlyPaceCents = combinedPace,
+            combinedMonthlyRequiredCents = combinedRequired,
+            totalUnallocatedCashCents = totalUnallocated,
+            todayDate = today
+        )
+    }.flowOn(computeDispatcher)
 
     private val dialogFlow = combine(
         _editingGoal,
@@ -68,67 +127,29 @@ class GoalsViewModel(
         _inspectingGoalId,
         _isReorderMode,
         _whatIfBoostCents,
-        _goalSortOverrides,
         displayPrefsFlow
-    ) { inspectingId, isReorder, whatIfBoost, sortOverrides, prefs ->
-        GoalsControlState(inspectingId, isReorder, whatIfBoost, sortOverrides, prefs)
+    ) { inspectingId, isReorder, whatIfBoost, prefs ->
+        GoalsControlState(inspectingId, isReorder, whatIfBoost, prefs)
     }
 
     val uiState: StateFlow<GoalsUiState> = combine(
-        dataFlow,
+        computedGoalsFlow,
         dialogFlow,
         controlFlow
-    ) { input, dialog, control ->
-        val enrichedGoals = input.goals.map { goal ->
-            val history = GoalAllocationEngine.reconstructGoalHistory(
-                goal = goal,
-                accounts = input.accounts,
-                balanceRecords = input.balanceRecords,
-                transactions = input.transactions,
-                monthsCount = 24
-            )
-            val (pace, eta) = GoalAllocationEngine.computeMonthlyPaceAndEta(goal, history)
-            goal.copy(
-                history = history,
-                monthlyPaceCents = pace,
-                eta = eta
-            )
-        }
-
-        val sortedGoals = enrichedGoals.sortedWith(
-            compareBy<Goal> { it.isCompleted }
-                .thenBy { control.sortOverrides[it.id] ?: it.sortOrder }
-                .thenBy { it.id }
-        )
-
-        val accountSummaries = GoalAllocationEngine.computeAccountSummaries(
-            accounts = input.accounts,
-            goals = enrichedGoals
-        )
-
-        val activeGoals = sortedGoals.filter { !it.isCompleted }
-        val totalSaved = sortedGoals.sumOf { it.currentAmountCents }
-        val totalTarget = sortedGoals.sumOf { it.targetAmountCents }
-        val activeSaved = activeGoals.sumOf { it.currentAmountCents }
-        val activeTarget = activeGoals.sumOf { it.targetAmountCents }
-        val combinedPace = activeGoals.sumOf { it.monthlyPaceCents.coerceAtLeast(0L) }
-        val today = LocalDateUtils.todayLocalDate()
-        val combinedRequired = activeGoals.sumOf { calculateMonthlyRequiredCents(it, today) ?: 0L }
-        val totalUnallocated = accountSummaries.sumOf { it.remainingAmountCents }
-
+    ) { computed, dialog, control ->
         GoalsUiState(
-            goals = sortedGoals,
-            accounts = input.accounts,
-            accountMap = input.accounts.associateBy { it.id },
-            accountSummaries = accountSummaries,
-            totalSavedCents = totalSaved,
-            totalTargetCents = totalTarget,
-            activeSavedCents = activeSaved,
-            activeTargetCents = activeTarget,
-            combinedMonthlyPaceCents = combinedPace,
-            combinedMonthlyRequiredCents = combinedRequired,
-            totalUnallocatedCashCents = totalUnallocated,
-            todayDate = today,
+            goals = computed.goals,
+            accounts = computed.accounts,
+            accountMap = computed.accountMap,
+            accountSummaries = computed.accountSummaries,
+            totalSavedCents = computed.totalSavedCents,
+            totalTargetCents = computed.totalTargetCents,
+            activeSavedCents = computed.activeSavedCents,
+            activeTargetCents = computed.activeTargetCents,
+            combinedMonthlyPaceCents = computed.combinedMonthlyPaceCents,
+            combinedMonthlyRequiredCents = computed.combinedMonthlyRequiredCents,
+            totalUnallocatedCashCents = computed.totalUnallocatedCashCents,
+            todayDate = computed.todayDate,
             activeTab = control.prefs.activeTab,
             showCompletedGoals = control.prefs.showCompletedGoals,
             showUnallocatedAccounts = control.prefs.showUnallocatedAccounts,
@@ -322,7 +343,21 @@ class GoalsViewModel(
         val inspectingId: Long?,
         val isReorder: Boolean,
         val whatIfBoostCents: Cents,
-        val sortOverrides: Map<Long, Int>,
         val prefs: GoalsDisplayPrefs
+    )
+
+    private data class ComputedGoalsData(
+        val goals: List<Goal>,
+        val accounts: List<app.overbay.orbit.data.model.Account>,
+        val accountMap: Map<Long, app.overbay.orbit.data.model.Account>,
+        val accountSummaries: List<app.overbay.orbit.data.model.AccountAllocationSummary>,
+        val totalSavedCents: Cents,
+        val totalTargetCents: Cents,
+        val activeSavedCents: Cents,
+        val activeTargetCents: Cents,
+        val combinedMonthlyPaceCents: Cents,
+        val combinedMonthlyRequiredCents: Cents,
+        val totalUnallocatedCashCents: Cents,
+        val todayDate: kotlinx.datetime.LocalDate
     )
 }

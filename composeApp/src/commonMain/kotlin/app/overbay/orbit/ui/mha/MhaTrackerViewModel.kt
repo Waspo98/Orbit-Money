@@ -21,7 +21,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -43,16 +45,27 @@ class MhaTrackerViewModel(
     private val _inspectingTransactionId = MutableStateFlow<Long?>(null)
     private var lastAutoRecordedFingerprint: String? = null
 
+    private val snapshotSliceFlow = repository.snapshot.map { snap ->
+        MhaSnapshotSlice(
+            mhaTaxProfile = snap.mhaTaxProfile,
+            members = snap.members,
+            mhaTrackerEnabled = snap.preferences.mhaTrackerEnabled,
+            isReadOnlySession = snap.preferences.isReadOnlySession
+        )
+    }.distinctUntilChanged()
+
+    private val yearAnalysisFlow = combine(
+        snapshotSliceFlow,
+        repository.transactions,
+        repository.accounts,
+        repository.categories,
+        _selectedYear
+    ) { snapSlice, txns, accounts, cats, year ->
+        buildYearAnalysis(snapSlice, txns, accounts, cats, year)
+    }.flowOn(computeDispatcher)
+
     val uiState: StateFlow<MhaTrackerUiState> = combine(
-        combine(
-            repository.snapshot,
-            repository.transactions,
-            repository.accounts,
-            repository.categories,
-            _selectedYear
-        ) { snapshot, txns, accounts, cats, year ->
-            SnapshotData(snapshot, txns, accounts, cats, year)
-        },
+        yearAnalysisFlow,
         combine(
             _activeScreenTab,
             _searchQuery,
@@ -68,26 +81,22 @@ class MhaTrackerViewModel(
         ) { categoryId, showExcluded, inspectingId ->
             ListFilterData(categoryId, showExcluded, inspectingId)
         }
-    ) { snapData, filterData, listFilter ->
-        buildUiState(snapData, filterData, listFilter)
+    ) { analysis, filterData, listFilter ->
+        buildUiState(analysis, filterData, listFilter)
     }.flowOn(computeDispatcher).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = MhaTrackerUiState(isLoading = true)
     )
 
-    private fun buildUiState(
-        snapData: SnapshotData,
-        filterData: ViewFilterData,
-        listFilter: ListFilterData
-    ): MhaTrackerUiState {
-        val snapshot = snapData.snapshot
-        val transactions = snapData.transactions
-        val accounts = snapData.accounts
-        val categories = snapData.categories
-        val year = snapData.year
-        val profile = snapshot.mhaTaxProfile
-
+    private fun buildYearAnalysis(
+        snapSlice: MhaSnapshotSlice,
+        transactions: List<Transaction>,
+        accounts: List<Account>,
+        categories: List<Category>,
+        year: Int
+    ): YearAnalysisData {
+        val profile = snapSlice.mhaTaxProfile
         val classified = MhaTrackerTransform.classifyYearTransactions(
             year = year,
             transactions = transactions,
@@ -119,7 +128,7 @@ class MhaTrackerViewModel(
             currentYear = currentYear,
             actualEligibleCents = actualSpentCents,
             profile = profile,
-            householdMembers = snapshot.members,
+            householdMembers = snapSlice.members,
             designatedCapCents = designatedCap,
             fairMarketRentalValueCents = fmrv
         )
@@ -143,54 +152,85 @@ class MhaTrackerViewModel(
         }
 
         val categoryBreakdown = MhaTrackerTransform.buildCategoryBreakdown(sortedEligible)
+        val availableYears = (transactions.mapNotNull {
+            it.effectiveDate.take(4).toIntOrNull()
+        } + currentYear + year).distinct().sortedDescending()
+
+        return YearAnalysisData(
+            year = year,
+            currentYear = currentYear,
+            availableYears = availableYears,
+            actualSpentCents = actualSpentCents,
+            designatedCapCents = designatedCap,
+            fairMarketRentalValueCents = fmrv,
+            excludableAllowanceCents = excludableCap,
+            limitingFactor = bindingLimit,
+            taxCalc = taxCalc,
+            projectedSavingsCents = projectedSavings,
+            profile = profile,
+            yearRecord = yearRecord,
+            isStoredRateActive = isStoredRateActive,
+            isHistoricalUnset = isHistoricalUnset,
+            taxRateSourceLabel = taxRateSourceLabel,
+            sortedEligible = sortedEligible,
+            sortedAll = sortedAll,
+            categoryBreakdown = categoryBreakdown,
+            accounts = accounts,
+            categories = categories,
+            mhaEnabled = snapSlice.mhaTrackerEnabled,
+            isReadOnlySession = snapSlice.isReadOnlySession
+        )
+    }
+
+    private fun buildUiState(
+        analysis: YearAnalysisData,
+        filterData: ViewFilterData,
+        listFilter: ListFilterData
+    ): MhaTrackerUiState {
         val validCatFilter = listFilter.selectedCategoryId?.takeIf { catId ->
-            categoryBreakdown.any { it.categoryId == catId } || listFilter.showExcludedInList
+            analysis.categoryBreakdown.any { it.categoryId == catId } || listFilter.showExcludedInList
         }
         val visibleItems = MhaTrackerTransform.filterVisibleTransactions(
-            source = if (listFilter.showExcludedInList) sortedAll else sortedEligible,
+            source = if (listFilter.showExcludedInList) analysis.sortedAll else analysis.sortedEligible,
             categoryId = validCatFilter,
             searchQuery = filterData.searchQuery
         )
         val groupedMonths = MhaTrackerTransform.groupTransactionsByMonth(visibleItems)
         val visibleTotalCents = visibleItems.filter { it.isEligible }.sumOf { abs(it.amountCents) }
 
-        val availableYears = (transactions.mapNotNull {
-            it.effectiveDate.take(4).toIntOrNull()
-        } + currentYear + year).distinct().sortedDescending()
-
         return MhaTrackerUiState(
-            selectedYear = year,
-            currentYear = currentYear,
-            availableYears = availableYears,
-            actualEligibleHousingSpentCents = actualSpentCents,
-            designatedCapCents = designatedCap,
-            fairMarketRentalValueCents = fmrv,
-            excludableAllowanceCents = excludableCap,
-            limitingFactor = bindingLimit,
-            taxCalculationResult = taxCalc,
-            projectedAnnualSavingsCents = projectedSavings,
-            taxProfile = profile,
-            activeYearTaxRecord = yearRecord,
-            isUsingStoredYearRate = isStoredRateActive,
-            isHistoricalYearWithoutSavedRate = isHistoricalUnset,
-            taxRateSourceLabel = taxRateSourceLabel,
-            eligibleTransactions = sortedEligible,
-            allYearOutflows = sortedAll,
+            selectedYear = analysis.year,
+            currentYear = analysis.currentYear,
+            availableYears = analysis.availableYears,
+            actualEligibleHousingSpentCents = analysis.actualSpentCents,
+            designatedCapCents = analysis.designatedCapCents,
+            fairMarketRentalValueCents = analysis.fairMarketRentalValueCents,
+            excludableAllowanceCents = analysis.excludableAllowanceCents,
+            limitingFactor = analysis.limitingFactor,
+            taxCalculationResult = analysis.taxCalc,
+            projectedAnnualSavingsCents = analysis.projectedSavingsCents,
+            taxProfile = analysis.profile,
+            activeYearTaxRecord = analysis.yearRecord,
+            isUsingStoredYearRate = analysis.isStoredRateActive,
+            isHistoricalYearWithoutSavedRate = analysis.isHistoricalUnset,
+            taxRateSourceLabel = analysis.taxRateSourceLabel,
+            eligibleTransactions = analysis.sortedEligible,
+            allYearOutflows = analysis.sortedAll,
             visibleTransactions = visibleItems,
             groupedVisibleMonths = groupedMonths,
             visibleTotalCents = visibleTotalCents,
-            categoryBreakdown = categoryBreakdown,
+            categoryBreakdown = analysis.categoryBreakdown,
             selectedCategoryId = validCatFilter,
             showExcludedInList = listFilter.showExcludedInList,
-            inspectingTransaction = listFilter.inspectingTransactionId?.let { id -> sortedAll.find { it.id == id } },
-            accounts = accounts,
-            categories = categories,
+            inspectingTransaction = listFilter.inspectingTransactionId?.let { id -> analysis.sortedAll.find { it.id == id } },
+            accounts = analysis.accounts,
+            categories = analysis.categories,
             searchQuery = filterData.searchQuery,
             showConfigSheet = filterData.showConfig,
             isLoading = false,
             errorMessage = filterData.error,
-            mhaEnabled = snapshot.preferences.mhaTrackerEnabled,
-            isReadOnlySession = snapshot.preferences.isReadOnlySession,
+            mhaEnabled = analysis.mhaEnabled,
+            isReadOnlySession = analysis.isReadOnlySession,
             activeScreenTab = filterData.screenTab
         )
     }
@@ -456,12 +496,36 @@ class MhaTrackerViewModel(
         _errorMessage.value = null
     }
 
-    private data class SnapshotData(
-        val snapshot: app.overbay.orbit.data.model.OrbitWorkspaceSnapshot,
-        val transactions: List<Transaction>,
+    private data class MhaSnapshotSlice(
+        val mhaTaxProfile: MhaTaxProfile,
+        val members: List<app.overbay.orbit.data.model.HouseholdMember>,
+        val mhaTrackerEnabled: Boolean,
+        val isReadOnlySession: Boolean
+    )
+
+    private data class YearAnalysisData(
+        val year: Int,
+        val currentYear: Int,
+        val availableYears: List<Int>,
+        val actualSpentCents: Cents,
+        val designatedCapCents: Cents?,
+        val fairMarketRentalValueCents: Cents?,
+        val excludableAllowanceCents: Cents,
+        val limitingFactor: MhaLimitingFactor,
+        val taxCalc: app.overbay.orbit.domain.MhaTaxCalculationResult,
+        val projectedSavingsCents: Cents,
+        val profile: MhaTaxProfile,
+        val yearRecord: MhaYearTaxRecord?,
+        val isStoredRateActive: Boolean,
+        val isHistoricalUnset: Boolean,
+        val taxRateSourceLabel: String,
+        val sortedEligible: List<MhaTransactionItem>,
+        val sortedAll: List<MhaTransactionItem>,
+        val categoryBreakdown: List<MhaCategoryTotal>,
         val accounts: List<Account>,
         val categories: List<Category>,
-        val year: Int
+        val mhaEnabled: Boolean,
+        val isReadOnlySession: Boolean
     )
 
     private data class ViewFilterData(
