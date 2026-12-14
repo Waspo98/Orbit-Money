@@ -291,6 +291,7 @@ fun UpcomingScreen(
                                     items = state.activeItems,
                                     onSelectDate = { viewModel.setSelectedDateFilter(it) },
                                     annualFees = state.cardAnnualFees,
+                                    scheduleStatuses = state.scheduleStatuses,
                                     modifier = Modifier.padding(bottom = 2.dp)
                                 )
                             }
@@ -339,6 +340,7 @@ fun UpcomingScreen(
                                 cardAnnualFees = state.cardAnnualFees,
                                 onNavigate = onNavigate,
                                 projectedAmounts = state.projectedAmounts,
+                                scheduleStatuses = state.scheduleStatuses,
                                 itemStableKeys = state.itemStableKeys,
                                 inspectingItemId = if (isTwoPane) state.inspectingItemId else null
                             )

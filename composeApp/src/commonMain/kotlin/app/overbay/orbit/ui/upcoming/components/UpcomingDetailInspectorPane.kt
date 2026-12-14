@@ -51,6 +51,8 @@ import app.overbay.orbit.data.model.displayEmoji
 import app.overbay.orbit.data.model.labelWithEmoji
 import app.overbay.orbit.domain.MoneyUtils
 import app.overbay.orbit.domain.ProjectedAmountResult
+import app.overbay.orbit.domain.UpcomingItemScheduleStatus
+import app.overbay.orbit.domain.UpcomingRowBadgeKind
 import app.overbay.orbit.domain.UpcomingScheduleHelper
 import app.overbay.orbit.theme.OrbitSprings
 import app.overbay.orbit.theme.OrbitTheme
@@ -113,11 +115,13 @@ fun UpcomingDetailInspectorPane(
                     val cat = inspecting.categoryId?.let { state.categoryMap[it] }
                     val acct = inspecting.accountId?.let { state.accountMap[it] }
                     val proj = state.projectedAmounts[inspecting.id]
+                    val schedStatus = state.scheduleStatuses[inspecting.id]
                     UpcomingReadOnlyDetailContent(
                         item = inspecting,
                         category = cat,
                         account = acct,
                         projected = proj,
+                        scheduleStatus = schedStatus,
                         onClose = onClosePane,
                         onEdit = { viewModel.openEditUpcoming(inspecting) },
                         onMarkPaid = { viewModel.openReconcileDialog(inspecting) },
@@ -137,6 +141,7 @@ private fun UpcomingReadOnlyDetailContent(
     category: Category?,
     account: Account?,
     projected: ProjectedAmountResult?,
+    scheduleStatus: UpcomingItemScheduleStatus?,
     onClose: () -> Unit,
     onEdit: () -> Unit,
     onMarkPaid: () -> Unit,
@@ -225,9 +230,21 @@ private fun UpcomingReadOnlyDetailContent(
         HorizontalDivider(thickness = 1.dp, color = OrbitTheme.colors.cardBorder)
         Spacer(modifier = Modifier.height(14.dp))
 
+        val effectiveDueDate = scheduleStatus?.effectiveNextDate ?: item.nextDate
+        val statusText = when (scheduleStatus?.badgeKind) {
+            UpcomingRowBadgeKind.PAID -> {
+                val paidIso = scheduleStatus.latestMatchedOccurrence?.matchedAt
+                    ?: scheduleStatus.latestMatchedOccurrence?.expectedDate
+                val short = formatShortIsoDate(paidIso)
+                (if (isExpense) "Paid" else "Received") + (short?.let { " · $it" } ?: "")
+            }
+            UpcomingRowBadgeKind.MISSED -> "Missed"
+            else -> item.status.name.lowercase().replaceFirstChar { it.uppercase() }
+        }
+
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                UpcomingMetaField(label = "NEXT DUE DATE", value = item.nextDate)
+                UpcomingMetaField(label = "NEXT DUE DATE", value = effectiveDueDate)
                 UpcomingMetaField(
                     label = "SCHEDULE",
                     value = UpcomingScheduleHelper.formatRecurrenceSchedule(item)
@@ -248,7 +265,7 @@ private fun UpcomingReadOnlyDetailContent(
                 )
                 UpcomingMetaField(
                     label = "STATUS",
-                    value = item.status.name.lowercase().replaceFirstChar { it.uppercase() }
+                    value = statusText
                 )
             }
         }
@@ -269,7 +286,11 @@ private fun UpcomingReadOnlyDetailContent(
         ) {
             UpcomingPillAction(label = "Edit Schedule", onClick = onEdit)
             UpcomingPillAction(
-                label = if (isExpense) "Mark Paid" else "Mark Received",
+                label = when {
+                    scheduleStatus?.badgeKind == UpcomingRowBadgeKind.PAID -> "Reconcile"
+                    isExpense -> "Mark Paid"
+                    else -> "Mark Received"
+                },
                 onClick = onMarkPaid
             )
             UpcomingPillAction(label = "View History", onClick = onViewHistory)

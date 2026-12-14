@@ -380,31 +380,32 @@ suspend fun OrbitRepository.dismissRecurringSuggestion(key: String) {
 }
 
 suspend fun OrbitRepository.reconcileOccurrence(
-    occurrenceId: Long,
-    upcomingItemId: Long,
-    status: OccurrenceStatus,
-    matchedTransactionId: Long? = null,
-    advanceNextDateTo: String? = null
+    occurrenceId: Long, upcomingItemId: Long, status: OccurrenceStatus,
+    matchedTransactionId: Long? = null, advanceNextDateTo: String? = null,
+    expectedDate: String? = null, matchedAt: String? = null, clearMatch: Boolean = false
 ) {
-    val currentOccurrences = snapshot.value.upcomingOccurrences
-    val updatedOccurrences = currentOccurrences.map { occ ->
-        if (occ.id == occurrenceId) {
-            occ.copy(
+    val cur = snapshot.value.upcomingOccurrences
+    val idx = cur.indexOfFirst { (occurrenceId > 0L && it.id == occurrenceId) || (expectedDate != null && it.upcomingItemId == upcomingItemId && it.expectedDate == expectedDate) }
+    val updatedOccurrences = when {
+        idx >= 0 -> cur.mapIndexed { i, occ ->
+            if (i != idx) occ else occ.copy(
                 status = status,
-                matchedTransactionId = matchedTransactionId ?: occ.matchedTransactionId
+                matchedTransactionId = if (clearMatch) null else (matchedTransactionId ?: occ.matchedTransactionId),
+                matchedAt = if (clearMatch) null else (matchedAt ?: occ.matchedAt),
+                missedAt = if (clearMatch || status == OccurrenceStatus.MATCHED) null else occ.missedAt
             )
-        } else occ
-    }
-    val updatedUpcoming = if (advanceNextDateTo != null) {
-        upcomingItems.value.map { item ->
-            if (item.id == upcomingItemId) item.copy(nextDate = advanceNextDateTo) else item
         }
-    } else upcomingItems.value
-
-    commitSnapshot(snapshot.value.copy(
-        upcomingOccurrences = updatedOccurrences,
-        upcomingItems = updatedUpcoming
-    ))
+        !expectedDate.isNullOrBlank() -> cur + ProjectedOccurrence(
+            id = if (occurrenceId > 0L) occurrenceId else ((cur.maxOfOrNull { it.id } ?: 0L) + 1L),
+            upcomingItemId = upcomingItemId, expectedDate = expectedDate,
+            graceUntil = LocalDateUtils.addDaysIso(expectedDate, 4) ?: expectedDate, status = status,
+            matchedTransactionId = if (clearMatch) null else matchedTransactionId,
+            matchedAt = if (clearMatch) null else matchedAt, missedAt = if (status == OccurrenceStatus.MISSED) expectedDate else null
+        )
+        else -> cur
+    }
+    val updatedUpcoming = advanceNextDateTo?.let { next -> upcomingItems.value.map { if (it.id == upcomingItemId) it.copy(nextDate = next) else it } } ?: upcomingItems.value
+    commitSnapshot(snapshot.value.copy(upcomingOccurrences = updatedOccurrences, upcomingItems = updatedUpcoming))
 }
 
 // =============================================================================

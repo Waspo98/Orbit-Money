@@ -356,7 +356,8 @@ object UpcomingScheduleHelper {
         todayDate: String = LocalDateUtils.todayIsoDate(),
         categoryMap: Map<Long, Category> = emptyMap(),
         precomputedAmounts: Map<Long, ProjectedAmountResult>? = null,
-        cardAnnualFees: List<CardCycleStatus> = emptyList()
+        cardAnnualFees: List<CardCycleStatus> = emptyList(),
+        matchedDatesByItemId: Map<Long, Set<String>> = emptyMap()
     ): UpcomingCashFlowSummary {
         val today = LocalDateUtils.parseIsoDate(todayDate) ?: return UpcomingCashFlowSummary()
         val daysInCurMonth = LocalDateUtils.daysInMonth(today.year, today.monthNumber)
@@ -388,9 +389,11 @@ object UpcomingScheduleHelper {
             val text = "${item.name} ${item.merchant ?: ""} ${item.notes ?: ""} $catName".lowercase()
             val isGiving = !isIncome && (item.kind == UpcomingKind.GIVING || GIVING_HINTS.any { text.contains(it) })
             val isSub = !isIncome && !isGiving && item.kind == UpcomingKind.SUBSCRIPTION
+            val matchedDates = matchedDatesByItemId[item.id].orEmpty()
 
             val monthDates = UpcomingEngine.generateDates(item, todayDate, endOfMonthIso)
             for (date in monthDates) {
+                if (date in matchedDates) continue
                 if (date >= todayDate && date <= endOfMonthIso) {
                     if (isIncome) {
                         romIncome += amount
@@ -408,6 +411,7 @@ object UpcomingScheduleHelper {
 
             val horizonDates = UpcomingEngine.generateDates(item, todayDate, next30DaysIso)
             for (date in horizonDates) {
+                if (date in matchedDates) continue
                 if (date >= todayDate && date <= next30DaysIso) {
                     if (isIncome) {
                         n30Income += amount

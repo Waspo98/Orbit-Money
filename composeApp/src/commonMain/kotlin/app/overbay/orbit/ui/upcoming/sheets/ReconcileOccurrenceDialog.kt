@@ -36,6 +36,8 @@ import app.overbay.orbit.data.model.UpcomingItem
 import app.overbay.orbit.data.model.UpcomingKind
 import app.overbay.orbit.domain.MoneyUtils
 import app.overbay.orbit.domain.UpcomingEngine
+import app.overbay.orbit.domain.UpcomingItemScheduleStatus
+import app.overbay.orbit.domain.UpcomingRowBadgeKind
 import app.overbay.orbit.theme.OrbitTheme
 import app.overbay.orbit.theme.TabularNumStyle
 import app.overbay.orbit.ui.components.OrbitAccordionVisibility
@@ -47,20 +49,27 @@ import kotlin.math.abs
 fun ReconcileOccurrenceDialog(
     item: UpcomingItem,
     recentTransactions: List<Transaction> = emptyList(),
+    scheduleStatus: UpcomingItemScheduleStatus? = null,
+    matchedTransaction: Transaction? = null,
     onMarkPaid: (upcomingId: Long, date: String, matchedTxnId: Long?) -> Unit,
     onSkipMissed: (upcomingId: Long, date: String) -> Unit,
-    onResetPending: (upcomingId: Long) -> Unit,
+    onResetPending: (upcomingId: Long, date: String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val haptics = LocalOrbitHaptics.current
     val isIncome = item.direction.equals("income", ignoreCase = true) || item.kind == UpcomingKind.INCOME
     val isExpense = !isIncome
+    val targetDate = scheduleStatus?.effectiveNextDate ?: item.nextDate
+    val latestMatched = scheduleStatus?.latestMatchedOccurrence
+    val isMissed = scheduleStatus?.badgeKind == UpcomingRowBadgeKind.MISSED
 
     // Find plausible candidate matches from recent posted transactions
-    val candidateMatches = remember(item, recentTransactions) {
+    val candidateMatches = remember(item, recentTransactions, latestMatched) {
         val target = item.merchant ?: item.name
+        val alreadyMatchedId = latestMatched?.matchedTransactionId
         recentTransactions.filter { txn ->
-            !txn.effectiveIsIgnored && !txn.effectiveIsTransfer &&
+            txn.id != alreadyMatchedId &&
+                !txn.effectiveIsIgnored && !txn.effectiveIsTransfer &&
                 (if (isIncome) txn.effectiveAmountCents > 0L else txn.effectiveAmountCents < 0L) &&
                 UpcomingEngine.textMatchScore(target, txn.effectiveMerchant) >= UpcomingEngine.MIN_MERCHANT_SCORE
         }.take(8)
@@ -99,7 +108,7 @@ fun ReconcileOccurrenceDialog(
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "Scheduled Due: ${item.nextDate}",
+                                text = "Next Unpaid Due: $targetDate",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -114,6 +123,56 @@ fun ReconcileOccurrenceDialog(
                             )
                         )
                     }
+                }
+
+                if (latestMatched != null) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = OrbitTheme.colors.income.copy(alpha = 0.10f),
+                        border = BorderStroke(1.dp, OrbitTheme.colors.income.copy(alpha = 0.30f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                val paidVerb = if (isExpense) "Paid" else "Received"
+                                val postedDate = latestMatched.matchedAt ?: latestMatched.expectedDate
+                                Text(
+                                    text = "$paidVerb · $postedDate (cycle ${latestMatched.expectedDate})",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = OrbitTheme.colors.income
+                                )
+                                if (matchedTransaction != null) {
+                                    Text(
+                                        text = "${matchedTransaction.effectiveMerchant} · ${MoneyUtils.formatCents(abs(matchedTransaction.effectiveAmountCents))}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            TextButton(
+                                onClick = {
+                                    haptics.tick()
+                                    onResetPending(item.id, latestMatched.expectedDate)
+                                }
+                            ) {
+                                Text("Undo Match", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                } else if (isMissed) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "This occurrence passed the 4-day grace window without a matching posted transaction. Link a transaction below, mark it manually, or skip it.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -158,7 +217,7 @@ fun ReconcileOccurrenceDialog(
             Button(
                 onClick = {
                     haptics.confirm()
-                    onMarkPaid(item.id, item.nextDate, selectedTxnId)
+                    onMarkPaid(item.id, targetDate, selectedTxnId)
                 },
                 shape = RoundedCornerShape(12.dp)
             ) {
@@ -176,7 +235,7 @@ fun ReconcileOccurrenceDialog(
                 OutlinedButton(
                     onClick = {
                         haptics.tick()
-                        onSkipMissed(item.id, item.nextDate)
+                        onSkipMissed(item.id, targetDate)
                     },
                     shape = RoundedCornerShape(12.dp)
                 ) {

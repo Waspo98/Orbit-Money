@@ -21,6 +21,8 @@ import app.overbay.orbit.domain.ProjectedAmountResult
 import app.overbay.orbit.domain.RecurringEstimatePreview
 import app.overbay.orbit.domain.UpcomingCashFlowSummary
 import app.overbay.orbit.domain.UpcomingEngine
+import app.overbay.orbit.domain.UpcomingItemScheduleStatus
+import app.overbay.orbit.domain.UpcomingReconciliationEngine
 import app.overbay.orbit.domain.UpcomingScheduleHelper
 import app.overbay.orbit.domain.UpcomingSuggestionEngine
 import kotlinx.coroutines.CoroutineDispatcher
@@ -54,6 +56,7 @@ class UpcomingViewModel(
     private val _reconcilingItem = MutableStateFlow<UpcomingItem?>(null)
     private val _showReconcileDialog = MutableStateFlow(false)
     private val _dismissedKeys = MutableStateFlow<Set<String>>(emptySet())
+    private val _suppressedAutoMatchKeys = MutableStateFlow<Set<Pair<Long, String>>>(emptySet())
     private val _cashFlowPeriod = MutableStateFlow(UpcomingCashFlowPeriod.REST_OF_MONTH)
     private val _showHistoryModal = MutableStateFlow(false)
     private val _historyItem = MutableStateFlow<UpcomingItem?>(null)
@@ -119,61 +122,21 @@ class UpcomingViewModel(
         payments to annualFees
     }.distinctUntilChanged().flowOn(computeDispatcher)
 
+    private val persistedOccurrencesFlow = repository.snapshot.map { it.upcomingOccurrences }.distinctUntilChanged()
     private val dataFlow = combine(
-        repository.upcomingItems,
-        repository.transactions,
-        repository.categories,
-        repository.accounts
-    ) { items, transactions, categories, accounts ->
-        UpcomingDataBundle(items, transactions, categories, accounts)
-    }
+        repository.upcomingItems, repository.transactions, repository.categories, repository.accounts, persistedOccurrencesFlow
+    ) { items, txns, cats, accts, persisted -> UpcomingDataBundle(items, txns, cats, accts, persisted) }
+    private val userOverridesFlow = combine(_dismissedKeys, _suppressedAutoMatchKeys) { d, s -> d to s }
 
     private val computedCoreFlow = combine(
-        dataFlow,
-        _dismissedKeys,
-        derivedTxDataFlow,
-        cardCycleBundleFlow,
-        resolvedTodayFlow
-    ) { data, localDismissed, derivedTx, cardCycleBundle, today ->
+        dataFlow, userOverridesFlow, derivedTxDataFlow, cardCycleBundleFlow, resolvedTodayFlow
+    ) { data, overrides, derivedTx, cardCycleBundle, today ->
+        val (localDismissed, suppressedAutoMatchKeys) = overrides
         val (rawDetected, recentTxns) = derivedTx
         val (cardPayments, cardAnnualFees) = cardCycleBundle
         val todayIso = LocalDateUtils.formatIsoDate(today)
         val categoryMap = data.categories.associateBy { it.id }
         val accountMap = data.accounts.associateBy { it.id }
-
-        val repoOccurrences = repository.snapshot.value.upcomingOccurrences
-        val effectiveOccurrences = if (repoOccurrences.isNotEmpty()) {
-            repoOccurrences
-        } else {
-            UpcomingEngine.reconcileOccurrences(data.items, data.transactions, todayIso).occurrences
-        }
-
-        val prefDismissed = repository.preferences.value.dismissedRecurringKeys
-        val allDismissed = prefDismissed + localDismissed
-        val itemKeys = data.items.flatMap { item ->
-            val label = item.merchant?.takeIf { it.isNotBlank() } ?: item.name
-            listOfNotNull(
-                label.lowercase().trim().takeIf { it.isNotEmpty() },
-                UpcomingSuggestionEngine.canonicalMerchantKey(label).takeIf { it.isNotEmpty() },
-                UpcomingSuggestionEngine.canonicalSuggestionKey(label, item.direction).takeIf { it.isNotBlank() }
-            )
-        }.toSet()
-        val blockedKeys = itemKeys + allDismissed
-
-        val detected = rawDetected
-            .filterNot { UpcomingSuggestionEngine.matchesExistingOrDismissed(it.merchant, it.direction, blockedKeys) }
-
-        val snapshotSuggestions = repository.snapshot.value.upcomingSuggestions.filterNot { suggestion ->
-            suggestion.confidenceScore < UpcomingSuggestionEngine.MIN_CONFIDENCE ||
-                UpcomingSuggestionEngine.matchesExistingOrDismissed(suggestion.merchant, suggestion.direction, blockedKeys)
-        }
-        val mergedSuggestions = (detected + snapshotSuggestions)
-            .distinctBy { UpcomingSuggestionEngine.canonicalSuggestionKey(it.merchant, it.direction) }
-            .sortedWith(
-                compareByDescending<RecurringCandidate> { it.confidenceScore }
-                    .thenByDescending { it.transactionCount }
-                    .thenBy { it.nextProjectedDate }
-            )
 
         if (cachedProjTxns !== data.transactions || cachedProjToday != todayIso) {
             projectedAmountCache.clear()
@@ -181,39 +144,45 @@ class UpcomingViewModel(
             cachedProjToday = todayIso
         }
         val projectedAmounts = data.items.associate { item ->
-            item.id to projectedAmountCache.getOrPut(item) {
-                UpcomingScheduleHelper.computeProjectedAmount(item, data.transactions, todayIso)
-            }
+            item.id to projectedAmountCache.getOrPut(item) { UpcomingScheduleHelper.computeProjectedAmount(item, data.transactions, todayIso) }
         }
-
-        val cashFlow = UpcomingScheduleHelper.calculateCashFlow(
-            data.items, data.transactions, todayIso, categoryMap, projectedAmounts, cardAnnualFees
+        val recon = UpcomingReconciliationEngine.reconcileAndResolve(
+            items = data.items, transactions = data.transactions, todayDate = todayIso,
+            persistedOccurrences = data.persistedOccurrences, projectedAmounts = projectedAmounts,
+            suppressedResetKeys = suppressedAutoMatchKeys
         )
-
+        val blockedKeys = data.items.flatMap { item ->
+            val label = item.merchant?.takeIf { it.isNotBlank() } ?: item.name
+            listOfNotNull(
+                label.lowercase().trim().takeIf { it.isNotEmpty() },
+                UpcomingSuggestionEngine.canonicalMerchantKey(label).takeIf { it.isNotEmpty() },
+                UpcomingSuggestionEngine.canonicalSuggestionKey(label, item.direction).takeIf { it.isNotBlank() }
+            )
+        }.toSet() + repository.preferences.value.dismissedRecurringKeys + localDismissed
+        val detected = rawDetected.filterNot { UpcomingSuggestionEngine.matchesExistingOrDismissed(it.merchant, it.direction, blockedKeys) }
+        val snapshotSuggestions = repository.snapshot.value.upcomingSuggestions.filterNot {
+            it.confidenceScore < UpcomingSuggestionEngine.MIN_CONFIDENCE ||
+                UpcomingSuggestionEngine.matchesExistingOrDismissed(it.merchant, it.direction, blockedKeys)
+        }
+        val mergedSuggestions = (detected + snapshotSuggestions)
+            .distinctBy { UpcomingSuggestionEngine.canonicalSuggestionKey(it.merchant, it.direction) }
+            .sortedWith(compareByDescending<RecurringCandidate> { it.confidenceScore }.thenByDescending { it.transactionCount }.thenBy { it.nextProjectedDate })
+        val cashFlow = UpcomingScheduleHelper.calculateCashFlow(
+            items = data.items, transactions = data.transactions, todayDate = todayIso, categoryMap = categoryMap,
+            precomputedAmounts = projectedAmounts, cardAnnualFees = cardAnnualFees,
+            matchedDatesByItemId = recon.scheduleStatuses.mapValues { it.value.matchedDates }
+        )
         UpcomingComputedCore(
-            data, categoryMap, accountMap, effectiveOccurrences, mergedSuggestions,
+            data, categoryMap, accountMap, recon.occurrences, recon.scheduleStatuses, mergedSuggestions,
             projectedAmounts, cashFlow, recentTxns, cardPayments, cardAnnualFees
         )
     }.flowOn(computeDispatcher)
 
-    private val controlFlow = combine(
-        _filterOption,
-        _selectedDateFilter,
-        _editingItem,
-        _showEditorSheet,
-        _reconcilingItem
-    ) { filter, date, editing, showSheet, reconciling ->
-        UpcomingControlBundle(filter, date, editing, showSheet, reconciling)
+    private val controlFlow = combine(_filterOption, _selectedDateFilter, _editingItem, _showEditorSheet, _reconcilingItem) { f, d, e, s, r ->
+        UpcomingControlBundle(f, d, e, s, r)
     }
-
-    private val suggestionsUiFlow = combine(
-        _showSuggestionsSheet,
-        _isSuggestionsBannerDismissed,
-        _snackbarEvent,
-        _lastAcceptedItemIds,
-        _itemStableKeys
-    ) { showSheet, bannerDismissed, snackbar, lastIds, stableKeys ->
-        UpcomingSuggestionsUiBundle(showSheet, bannerDismissed, snackbar, lastIds, stableKeys)
+    private val suggestionsUiFlow = combine(_showSuggestionsSheet, _isSuggestionsBannerDismissed, _snackbarEvent, _lastAcceptedItemIds, _itemStableKeys) { s, b, e, l, k ->
+        UpcomingSuggestionsUiBundle(s, b, e, l, k)
     }
 
     val uiState: StateFlow<UpcomingUiState> = combine(
@@ -258,12 +227,17 @@ class UpcomingViewModel(
             }
             if (!matchesFilter) return@filter false
             if (control.date != null) {
-                val matchesDate = item.nextDate == control.date ||
-                    UpcomingEngine.generateDates(item, control.date, control.date).contains(control.date)
+                val status = core.scheduleStatuses[item.id]
+                val effectiveDate = status?.effectiveNextDate ?: item.nextDate
+                val matchedDates = status?.matchedDates.orEmpty()
+                val matchesDate = control.date !in matchedDates && (
+                    effectiveDate == control.date ||
+                        UpcomingEngine.generateDates(item, control.date, control.date).contains(control.date)
+                    )
                 if (!matchesDate) return@filter false
             }
             true
-        }.sortedBy { it.nextDate }
+        }.sortedBy { core.scheduleStatuses[it.id]?.effectiveNextDate ?: it.nextDate }
 
         val matchingHistory = if (histItem != null) {
             UpcomingScheduleHelper.findMatchingTransactions(histItem, data.transactions)
@@ -293,6 +267,7 @@ class UpcomingViewModel(
             cardAnnualFees = filteredAnnualFees,
             items = filtered,
             occurrences = core.effectiveOccurrences,
+            scheduleStatuses = core.scheduleStatuses,
             candidates = core.mergedSuggestions,
             categories = data.categories,
             accounts = data.accounts,
@@ -391,31 +366,27 @@ class UpcomingViewModel(
         viewModelScope.launch(computeDispatcher) {
             val item = repository.upcomingItems.value.find { it.id == upcomingItemId } ?: return@launch
             val nextDate = UpcomingScheduleHelper.advanceRecurrence(item, occurrenceDate)
+            _suppressedAutoMatchKeys.value = _suppressedAutoMatchKeys.value - (upcomingItemId to occurrenceDate)
+            val occ = uiState.value.occurrences.find { it.upcomingItemId == upcomingItemId && it.expectedDate == occurrenceDate }
+            val resolvedTxnId = matchedTxnId ?: occ?.takeIf { it.status == OccurrenceStatus.MATCHED }?.matchedTransactionId
 
-            if (matchedTxnId == null) {
+            if (resolvedTxnId == null) {
                 val isExpense = item.direction.lowercase() != "income"
                 val signedAmount = if (isExpense) -abs(item.amountCents) else abs(item.amountCents)
-                val paidTxn = Transaction(
-                    accountId = item.accountId ?: repository.preferences.value.defaultAccountId ?: 1L,
-                    originalDate = occurrenceDate,
-                    originalMerchant = item.merchant ?: item.name,
-                    originalAmountCents = signedAmount,
-                    originalCategoryId = item.categoryId,
-                    source = "upcoming_reconcile",
-                    editSource = EditSource.SYSTEM
+                repository.saveTransaction(
+                    Transaction(
+                        accountId = item.accountId ?: repository.preferences.value.defaultAccountId ?: 1L,
+                        originalDate = occurrenceDate, originalMerchant = item.merchant ?: item.name,
+                        originalAmountCents = signedAmount, originalCategoryId = item.categoryId,
+                        source = "upcoming_reconcile", editSource = EditSource.SYSTEM
+                    )
                 )
-                repository.saveTransaction(paidTxn)
             }
-
-            val occ = uiState.value.occurrences.find { it.upcomingItemId == upcomingItemId }
-            val occId = occ?.id ?: 0L
-
+            val matchedAt = resolvedTxnId?.let { id -> repository.transactions.value.find { it.id == id }?.effectiveDate } ?: LocalDateUtils.todayIsoDate()
             repository.reconcileOccurrence(
-                occurrenceId = occId,
-                upcomingItemId = upcomingItemId,
-                status = OccurrenceStatus.MATCHED,
-                matchedTransactionId = matchedTxnId,
-                advanceNextDateTo = nextDate
+                occurrenceId = occ?.id ?: 0L, upcomingItemId = upcomingItemId, status = OccurrenceStatus.MATCHED,
+                matchedTransactionId = resolvedTxnId, advanceNextDateTo = nextDate,
+                expectedDate = occurrenceDate, matchedAt = matchedAt
             )
             repository.saveUpcoming(item.copy(nextDate = nextDate))
             closeReconcileDialog()
@@ -426,28 +397,34 @@ class UpcomingViewModel(
         viewModelScope.launch(computeDispatcher) {
             val item = repository.upcomingItems.value.find { it.id == upcomingItemId } ?: return@launch
             val nextDate = UpcomingScheduleHelper.advanceRecurrence(item, occurrenceDate)
-            val occ = uiState.value.occurrences.find { it.upcomingItemId == upcomingItemId }
-            val occId = occ?.id ?: 0L
-
+            _suppressedAutoMatchKeys.value = _suppressedAutoMatchKeys.value - (upcomingItemId to occurrenceDate)
+            val occ = uiState.value.occurrences.find { it.upcomingItemId == upcomingItemId && it.expectedDate == occurrenceDate }
             repository.reconcileOccurrence(
-                occurrenceId = occId,
-                upcomingItemId = upcomingItemId,
-                status = OccurrenceStatus.MISSED,
-                advanceNextDateTo = nextDate
+                occurrenceId = occ?.id ?: 0L, upcomingItemId = upcomingItemId,
+                status = OccurrenceStatus.MISSED, advanceNextDateTo = nextDate, expectedDate = occurrenceDate
             )
             repository.saveUpcoming(item.copy(nextDate = nextDate))
             closeReconcileDialog()
         }
     }
 
-    fun reconcileOccurrenceReset(upcomingItemId: Long) {
+    fun reconcileOccurrenceReset(upcomingItemId: Long, occurrenceDate: String? = null) {
         viewModelScope.launch(computeDispatcher) {
-            val occ = uiState.value.occurrences.find { it.upcomingItemId == upcomingItemId } ?: return@launch
+            val status = uiState.value.scheduleStatuses[upcomingItemId]
+            val targetDate = occurrenceDate
+                ?: status?.latestMatchedOccurrence?.expectedDate
+                ?: status?.latestMissedOccurrence?.expectedDate
+                ?: uiState.value.occurrences.find { it.upcomingItemId == upcomingItemId }?.expectedDate
+                ?: return@launch
+            _suppressedAutoMatchKeys.value = _suppressedAutoMatchKeys.value + (upcomingItemId to targetDate)
+            val occ = uiState.value.occurrences.find { it.upcomingItemId == upcomingItemId && it.expectedDate == targetDate }
+            val item = repository.upcomingItems.value.find { it.id == upcomingItemId }
+            val rollBackDate = if (item != null && item.nextDate > targetDate) targetDate else null
             repository.reconcileOccurrence(
-                occurrenceId = occ.id,
-                upcomingItemId = upcomingItemId,
-                status = OccurrenceStatus.PENDING
+                occurrenceId = occ?.id ?: 0L, upcomingItemId = upcomingItemId, status = OccurrenceStatus.PENDING,
+                advanceNextDateTo = rollBackDate, expectedDate = targetDate, clearMatch = true
             )
+            if (item != null && rollBackDate != null) repository.saveUpcoming(item.copy(nextDate = rollBackDate))
             closeReconcileDialog()
         }
     }
@@ -582,7 +559,7 @@ class UpcomingViewModel(
         UpcomingScheduleHelper.buildEstimatePreview(merchant, direction, amountStrategy, lookbackMonths, repository.transactions.value)
 }
 
-private data class UpcomingDataBundle(val items: List<UpcomingItem>, val transactions: List<Transaction>, val categories: List<Category>, val accounts: List<Account>)
-private data class UpcomingComputedCore(val data: UpcomingDataBundle, val categoryMap: Map<Long, Category>, val accountMap: Map<Long, Account>, val effectiveOccurrences: List<ProjectedOccurrence>, val mergedSuggestions: List<RecurringCandidate>, val projectedAmounts: Map<Long, ProjectedAmountResult>, val cashFlow: UpcomingCashFlowSummary, val recentTxns: List<Transaction>, val cardPayments: List<CardCycleStatus>, val cardAnnualFees: List<CardCycleStatus>)
+private data class UpcomingDataBundle(val items: List<UpcomingItem>, val transactions: List<Transaction>, val categories: List<Category>, val accounts: List<Account>, val persistedOccurrences: List<ProjectedOccurrence>)
+private data class UpcomingComputedCore(val data: UpcomingDataBundle, val categoryMap: Map<Long, Category>, val accountMap: Map<Long, Account>, val effectiveOccurrences: List<ProjectedOccurrence>, val scheduleStatuses: Map<Long, UpcomingItemScheduleStatus>, val mergedSuggestions: List<RecurringCandidate>, val projectedAmounts: Map<Long, ProjectedAmountResult>, val cashFlow: UpcomingCashFlowSummary, val recentTxns: List<Transaction>, val cardPayments: List<CardCycleStatus>, val cardAnnualFees: List<CardCycleStatus>)
 private data class UpcomingControlBundle(val filter: UpcomingFilter, val date: String?, val editing: UpcomingItem?, val showSheet: Boolean, val reconciling: UpcomingItem?)
 private data class UpcomingSuggestionsUiBundle(val showSuggestionsSheet: Boolean, val isSuggestionsBannerDismissed: Boolean, val snackbarEvent: UpcomingSnackbarEvent?, val lastAcceptedItemIds: List<Long>, val itemStableKeys: Map<Long, Long>)

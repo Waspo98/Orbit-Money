@@ -498,4 +498,121 @@ class UpcomingEngineTest {
         assertEquals("expense", ring.direction)
         assertTrue(ring.confidenceScore >= UpcomingSuggestionEngine.MIN_CONFIDENCE)
     }
+
+    @Test
+    fun testAutoReconciliation_rollsNextDateForwardAndExcludesPaidOccurrenceFromCashFlow() {
+        val internet = UpcomingItem(
+            id = 81L,
+            name = "Internet",
+            merchant = "Comcast Xfinity",
+            amountCents = 80_00L,
+            kind = UpcomingKind.BILL,
+            direction = "expense",
+            frequencyType = RecurrenceFrequency.MONTHLY,
+            nextDate = "2026-12-15"
+        )
+        val paycheck = UpcomingItem(
+            id = 82L,
+            name = "Employer Payroll",
+            merchant = "Acme Payroll",
+            amountCents = 2500_00L,
+            kind = UpcomingKind.INCOME,
+            direction = "income",
+            frequencyType = RecurrenceFrequency.BIWEEKLY,
+            nextDate = "2026-12-14"
+        )
+        val missedGym = UpcomingItem(
+            id = 83L,
+            name = "Gym Membership",
+            merchant = "Equinox",
+            amountCents = 150_00L,
+            kind = UpcomingKind.SUBSCRIPTION,
+            direction = "expense",
+            frequencyType = RecurrenceFrequency.MONTHLY,
+            nextDate = "2026-12-05"
+        )
+        // Posted 2 days early (bill) and 1 day early (income); ignored & transfer copies should be skipped
+        val txns = listOf(
+            Transaction(id = 3001L, accountId = 1L, originalDate = "2026-12-13", originalMerchant = "COMCAST XFINITY", originalAmountCents = -80_00L),
+            Transaction(id = 3002L, accountId = 1L, originalDate = "2026-12-13", originalMerchant = "ACME PAYROLL", originalAmountCents = 2500_00L),
+            Transaction(id = 3003L, accountId = 1L, originalDate = "2026-12-05", originalMerchant = "Equinox", originalAmountCents = -150_00L, isIgnored = true),
+            Transaction(id = 3004L, accountId = 1L, originalDate = "2026-12-05", originalMerchant = "Equinox", originalAmountCents = -150_00L, isTransfer = true),
+            Transaction(id = 3005L, accountId = 1L, originalDate = "2026-12-05", originalMerchant = "Equinox", originalAmountCents = 150_00L) // wrong direction
+        )
+
+        val summary = UpcomingReconciliationEngine.reconcileAndResolve(
+            items = listOf(internet, paycheck, missedGym),
+            transactions = txns,
+            todayDate = "2026-12-13"
+        )
+
+        val internetStatus = summary.scheduleStatuses[81L]
+        assertNotNull(internetStatus)
+        assertEquals("2027-01-15", internetStatus.effectiveNextDate)
+        assertEquals(UpcomingRowBadgeKind.PAID, internetStatus.badgeKind)
+        assertEquals(3001L, internetStatus.latestMatchedOccurrence?.matchedTransactionId)
+        assertEquals(setOf("2026-12-15"), internetStatus.matchedDates)
+
+        val paycheckStatus = summary.scheduleStatuses[82L]
+        assertNotNull(paycheckStatus)
+        assertEquals("2026-12-28", paycheckStatus.effectiveNextDate)
+        assertEquals(UpcomingRowBadgeKind.PAID, paycheckStatus.badgeKind)
+        assertEquals(3002L, paycheckStatus.latestMatchedOccurrence?.matchedTransactionId)
+        assertEquals(setOf("2026-12-14"), paycheckStatus.matchedDates)
+
+        val gymStatus = summary.scheduleStatuses[83L]
+        assertNotNull(gymStatus)
+        assertEquals("2026-12-05", gymStatus.effectiveNextDate)
+        assertEquals(UpcomingRowBadgeKind.MISSED, gymStatus.badgeKind)
+        assertTrue(gymStatus.matchedDates.isEmpty())
+
+        // CashFlow must NOT re-count Dec 15 Internet or Dec 14 Paycheck; Dec 28 Paycheck IS counted
+        val cashFlow = UpcomingScheduleHelper.calculateCashFlow(
+            items = listOf(internet, paycheck, missedGym),
+            transactions = txns,
+            todayDate = "2026-12-13",
+            matchedDatesByItemId = summary.scheduleStatuses.mapValues { it.value.matchedDates }
+        )
+        assertEquals(0L, cashFlow.restOfMonthExpenseCents)
+        assertEquals(2500_00L, cashFlow.restOfMonthIncomeCents)
+    }
+
+    @Test
+    fun testAutoReconciliation_multiCycleCatchupPreservesMonthEndAnchorAndRespectsSuppressedReset() {
+        val monthEndBill = UpcomingItem(
+            id = 84L,
+            name = "Rent",
+            merchant = "Oakwood Apartments",
+            amountCents = 1800_00L,
+            frequencyType = RecurrenceFrequency.MONTHLY,
+            nextDate = "2026-01-31"
+        )
+        val txns = listOf(
+            Transaction(id = 3101L, accountId = 1L, originalDate = "2026-01-31", originalMerchant = "Oakwood Apartments", originalAmountCents = -1800_00L),
+            Transaction(id = 3102L, accountId = 1L, originalDate = "2026-02-28", originalMerchant = "Oakwood Apartments", originalAmountCents = -1800_00L)
+        )
+
+        val summary = UpcomingReconciliationEngine.reconcileAndResolve(
+            items = listOf(monthEndBill),
+            transactions = txns,
+            todayDate = "2026-03-02"
+        )
+        val status = summary.scheduleStatuses[84L]
+        assertNotNull(status)
+        assertEquals("2026-03-31", status.effectiveNextDate)
+        assertEquals(UpcomingRowBadgeKind.PAID, status.badgeKind)
+        assertEquals(setOf("2026-01-31", "2026-02-28"), status.matchedDates)
+
+        // Suppressing the Feb 28 match reverts effectiveNextDate back to 2026-02-28
+        val resetSummary = UpcomingReconciliationEngine.reconcileAndResolve(
+            items = listOf(monthEndBill),
+            transactions = txns,
+            todayDate = "2026-03-02",
+            suppressedResetKeys = setOf(84L to "2026-02-28")
+        )
+        val resetStatus = resetSummary.scheduleStatuses[84L]
+        assertNotNull(resetStatus)
+        assertEquals("2026-02-28", resetStatus.effectiveNextDate)
+        assertFalse("2026-02-28" in resetStatus.matchedDates)
+    }
 }

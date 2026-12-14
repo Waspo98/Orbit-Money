@@ -1,15 +1,12 @@
 package app.overbay.orbit.domain
 
-import app.overbay.orbit.data.model.AmountStrategy
 import app.overbay.orbit.data.model.Category
-import app.overbay.orbit.data.model.OccurrenceStatus
 import app.overbay.orbit.data.model.ProjectedOccurrence
 import app.overbay.orbit.data.model.RecurrenceFrequency
 import app.overbay.orbit.data.model.RecurrenceRule
 import app.overbay.orbit.data.model.RecurringCandidate
 import app.overbay.orbit.data.model.Transaction
 import app.overbay.orbit.data.model.UpcomingItem
-import app.overbay.orbit.data.model.UpcomingKind
 import kotlinx.datetime.LocalDate
 import kotlin.math.abs
 import kotlin.math.max
@@ -359,78 +356,11 @@ object UpcomingEngine {
         items: List<UpcomingItem>,
         transactions: List<Transaction>,
         todayDate: String
-    ): UpcomingReconciliationResult {
-        val occurrences = mutableListOf<ProjectedOccurrence>()
-        val consumedTxnIds = mutableSetOf<Long>()
-        var occId = 1L
-
-        for (item in items) {
-            val merchantName = item.merchant ?: item.name
-            val expectedDate = item.nextDate
-            val graceUntil = addDays(expectedDate, GRACE_DAYS)
-            val isIncome = item.direction.equals("income", ignoreCase = true) || item.kind == UpcomingKind.INCOME
-
-            // Look for best matching transaction
-            var bestTxn: Transaction? = null
-            var bestScore = 0
-
-            for (txn in transactions) {
-                if (consumedTxnIds.contains(txn.id)) continue
-                if (txn.effectiveIsIgnored || txn.effectiveIsTransfer) continue
-                if (if (isIncome) txn.effectiveAmountCents <= 0L else txn.effectiveAmountCents >= 0L) continue
-
-                // Disqualify candidate transactions outside the ±GRACE_DAYS window
-                val daysDiff = abs(daysBetween(expectedDate, txn.effectiveDate))
-                if (daysDiff > GRACE_DAYS) continue
-
-                val score = scoreMatch(
-                    expectedMerchant = merchantName,
-                    expectedDate = expectedDate,
-                    expectedAmountCents = item.amountCents,
-                    expectedCategoryId = item.categoryId,
-                    expectedAccountId = item.accountId,
-                    txn = txn
-                )
-
-                if (score >= MIN_MATCH_SCORE && score > bestScore) {
-                    bestScore = score
-                    bestTxn = txn
-                }
-            }
-
-            if (bestTxn != null) {
-                consumedTxnIds.add(bestTxn.id)
-                occurrences.add(
-                    ProjectedOccurrence(
-                        id = occId++,
-                        householdId = item.householdId,
-                        upcomingItemId = item.id,
-                        expectedDate = expectedDate,
-                        graceUntil = graceUntil,
-                        status = OccurrenceStatus.MATCHED,
-                        matchedTransactionId = bestTxn.id,
-                        matchedAt = bestTxn.effectiveDate
-                    )
-                )
-            } else {
-                val isMissed = todayDate.isNotBlank() && todayDate > graceUntil
-                occurrences.add(
-                    ProjectedOccurrence(
-                        id = occId++,
-                        householdId = item.householdId,
-                        upcomingItemId = item.id,
-                        expectedDate = expectedDate,
-                        graceUntil = graceUntil,
-                        status = if (isMissed) OccurrenceStatus.MISSED else OccurrenceStatus.PENDING,
-                        missedAt = if (isMissed) graceUntil else null
-                    )
-                )
-            }
-        }
-
-        val matchedCount = occurrences.count { it.status == OccurrenceStatus.MATCHED }
-        return UpcomingReconciliationResult(occurrences, matchedCount)
-    }
+    ): UpcomingReconciliationResult = UpcomingReconciliationEngine.reconcileOccurrences(
+        items = items,
+        transactions = transactions,
+        todayDate = todayDate
+    )
 
     /**
      * Scores how well a posted transaction matches a projected occurrence.
@@ -579,7 +509,4 @@ object UpcomingEngine {
         val d2 = LocalDateUtils.parseIsoDate(date2) ?: return 999
         return abs(LocalDateUtils.daysBetween(d1, d2))
     }
-
-    private fun addDays(date: String, days: Int): String =
-        LocalDateUtils.parseIsoDate(date)?.let { LocalDateUtils.formatIsoDate(LocalDateUtils.addDays(it, days)) } ?: date
 }

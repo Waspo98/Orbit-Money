@@ -13,6 +13,7 @@ import app.overbay.orbit.domain.Cents
 import app.overbay.orbit.domain.MatchedTransactionHistory
 import app.overbay.orbit.domain.ProjectedAmountResult
 import app.overbay.orbit.domain.UpcomingCashFlowSummary
+import app.overbay.orbit.domain.UpcomingItemScheduleStatus
 
 data class UpcomingSnackbarEvent(
     val id: Long,
@@ -42,6 +43,7 @@ data class UpcomingUiState(
     val cardAnnualFees: List<CardCycleStatus> = emptyList(),
     val items: List<UpcomingItem> = emptyList(),
     val occurrences: List<ProjectedOccurrence> = emptyList(),
+    val scheduleStatuses: Map<Long, UpcomingItemScheduleStatus> = emptyMap(),
     val candidates: List<RecurringCandidate> = emptyList(),
     val categories: List<Category> = emptyList(),
     val accounts: List<Account> = emptyList(),
@@ -84,4 +86,7 @@ data class UpcomingUiState(
     val activeItems get() = items.filter { it.status == UpcomingStatus.ACTIVE }
     val inspectingItem: UpcomingItem?
         get() = items.find { it.id == inspectingItemId } ?: editingItem
+
+    fun effectiveNextDateFor(item: UpcomingItem): String =
+        scheduleStatuses[item.id]?.effectiveNextDate ?: item.nextDate
 }

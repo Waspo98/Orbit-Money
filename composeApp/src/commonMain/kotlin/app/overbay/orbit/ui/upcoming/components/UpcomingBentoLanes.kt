@@ -37,6 +37,7 @@ import app.overbay.orbit.data.model.UpcomingItem
 import app.overbay.orbit.data.model.UpcomingKind
 import app.overbay.orbit.domain.MoneyUtils
 import app.overbay.orbit.domain.ProjectedAmountResult
+import app.overbay.orbit.domain.UpcomingItemScheduleStatus
 import app.overbay.orbit.domain.UpcomingScheduleHelper
 import app.overbay.orbit.theme.OrbitTheme
 import app.overbay.orbit.theme.TabularNumStyle
@@ -69,6 +70,7 @@ fun UpcomingLaneCard(
     categoryMap: Map<Long, Category>,
     accountMap: Map<Long, Account>,
     projectedAmounts: Map<Long, ProjectedAmountResult>,
+    scheduleStatuses: Map<Long, UpcomingItemScheduleStatus> = emptyMap(),
     itemStableKeys: Map<Long, Long> = emptyMap(),
     inspectingItemId: Long?,
     onItemClick: (UpcomingItem) -> Unit,
@@ -145,6 +147,7 @@ fun UpcomingLaneCard(
                     category = item.categoryId?.let { categoryMap[it] },
                     accountName = item.accountId?.let { accountMap[it]?.name },
                     projected = projectedAmounts[item.id],
+                    scheduleStatus = scheduleStatuses[item.id],
                     isInspected = item.id == inspectingItemId,
                     onClick = { onItemClick(item) },
                     onMarkPaid = { onMarkPaid(item) }

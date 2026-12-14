@@ -11,17 +11,22 @@ fun UpcomingModalsHost(
 ) {
     val reconcilingItem = state.reconcilingItem
     if (state.showReconcileDialog && reconcilingItem != null) {
+        val scheduleStatus = state.scheduleStatuses[reconcilingItem.id]
+        val matchedTxnId = scheduleStatus?.latestMatchedOccurrence?.matchedTransactionId
+        val matchedTxn = matchedTxnId?.let { id -> state.recentTransactions.find { it.id == id } }
         ReconcileOccurrenceDialog(
             item = reconcilingItem,
             recentTransactions = state.recentTransactions,
-            onMarkPaid = { id, date, matchedTxnId ->
-                viewModel.reconcileOccurrencePaid(id, date, matchedTxnId)
+            scheduleStatus = scheduleStatus,
+            matchedTransaction = matchedTxn,
+            onMarkPaid = { id, date, txnId ->
+                viewModel.reconcileOccurrencePaid(id, date, txnId)
             },
             onSkipMissed = { id, date ->
                 viewModel.reconcileOccurrenceMissed(id, date)
             },
-            onResetPending = { id ->
-                viewModel.reconcileOccurrenceReset(id)
+            onResetPending = { id, date ->
+                viewModel.reconcileOccurrenceReset(id, date)
             },
             onDismiss = { viewModel.closeReconcileDialog() }
         )

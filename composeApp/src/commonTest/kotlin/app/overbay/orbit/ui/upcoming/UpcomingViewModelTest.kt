@@ -7,6 +7,8 @@ import app.overbay.orbit.data.model.AmountStrategy
 import app.overbay.orbit.data.model.Category
 import app.overbay.orbit.data.model.CreditCardProfile
 import app.overbay.orbit.data.model.CreditCardStrategy
+import app.overbay.orbit.data.model.OccurrenceStatus
+import app.overbay.orbit.data.model.ProjectedOccurrence
 import app.overbay.orbit.data.model.RecurrenceFrequency
 import app.overbay.orbit.data.model.RecurringCandidate
 import app.overbay.orbit.data.model.Transaction
@@ -14,6 +16,7 @@ import app.overbay.orbit.data.model.UpcomingItem
 import app.overbay.orbit.data.model.UpcomingKind
 import app.overbay.orbit.data.model.UpcomingStatus
 import app.overbay.orbit.domain.LocalDateUtils
+import app.overbay.orbit.domain.UpcomingRowBadgeKind
 import app.overbay.orbit.util.PlatformStorage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -613,6 +616,85 @@ class UpcomingViewModelTest {
         testScheduler.advanceUntilIdle()
         assertEquals(0, viewModel.uiState.value.items.size)
         assertEquals(2, viewModel.uiState.value.cardAnnualFees.size)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun testAutoMatch_rollsDueDateExcludesCashFlowSupportsUndoAndPreventsDuplicateTxn() = runTest(testDispatcher) {
+        val fixedToday = kotlinx.datetime.LocalDate(2026, 12, 13)
+        val fixedVm = UpcomingViewModel(repository, testDispatcher, flowOf(fixedToday))
+
+        val bill = UpcomingItem(
+            id = 301L,
+            name = "Netflix",
+            merchant = "Netflix",
+            amountCents = 15_99L,
+            kind = UpcomingKind.SUBSCRIPTION,
+            direction = "expense",
+            frequencyType = RecurrenceFrequency.MONTHLY,
+            nextDate = "2026-12-15",
+            accountId = 1L
+        )
+        val postedTx = Transaction(
+            id = 4001L,
+            accountId = 1L,
+            originalDate = "2026-12-13",
+            originalMerchant = "Netflix",
+            originalAmountCents = -15_99L
+        )
+        // Simulate Self-Hosted mode where server sent a synthetic PENDING occurrence alongside real transactions
+        repository.commitSnapshot(
+            repository.snapshot.value.copy(
+                upcomingItems = listOf(bill),
+                transactions = listOf(postedTx),
+                upcomingOccurrences = listOf(
+                    ProjectedOccurrence(
+                        id = 1L,
+                        upcomingItemId = 301L,
+                        expectedDate = "2026-12-15",
+                        graceUntil = "2026-12-19",
+                        status = OccurrenceStatus.PENDING
+                    )
+                )
+            )
+        )
+
+        val collectJob = launch(testDispatcher) { fixedVm.uiState.collect {} }
+        testScheduler.advanceUntilIdle()
+
+        val autoState = fixedVm.uiState.value
+        val status = autoState.scheduleStatuses[301L]
+        assertNotNull(status)
+        assertEquals("2027-01-15", status.effectiveNextDate)
+        assertEquals(UpcomingRowBadgeKind.PAID, status.badgeKind)
+        assertEquals(4001L, status.latestMatchedOccurrence?.matchedTransactionId)
+        assertEquals(0L, autoState.upcomingSubscriptionsCents)
+        assertEquals(0L, autoState.totalUpcomingExpenseCents)
+
+        // Filtering by the already-paid date (2026-12-15) must exclude the item; 2027-01-15 includes it
+        fixedVm.setSelectedDateFilter("2026-12-15")
+        testScheduler.advanceUntilIdle()
+        assertEquals(0, fixedVm.uiState.value.items.size)
+        fixedVm.setSelectedDateFilter("2027-01-15")
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, fixedVm.uiState.value.items.size)
+        fixedVm.setSelectedDateFilter(null)
+        testScheduler.advanceUntilIdle()
+
+        // Calling reconcileOccurrencePaid on an already-matched cycle must NOT create a duplicate transaction
+        fixedVm.reconcileOccurrencePaid(upcomingItemId = 301L, occurrenceDate = "2026-12-15", matchedTxnId = null)
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, repository.transactions.value.size)
+        assertEquals("2027-01-15", repository.upcomingItems.value.first().nextDate)
+
+        // Undo / Reset must revert to 2026-12-15 and suppress immediate re-matching
+        fixedVm.reconcileOccurrenceReset(upcomingItemId = 301L, occurrenceDate = "2026-12-15")
+        testScheduler.advanceUntilIdle()
+        val afterReset = fixedVm.uiState.value
+        assertEquals("2026-12-15", afterReset.scheduleStatuses[301L]?.effectiveNextDate)
+        assertEquals(UpcomingRowBadgeKind.NONE, afterReset.scheduleStatuses[301L]?.badgeKind)
+        assertEquals(15_99L, afterReset.upcomingSubscriptionsCents)
 
         collectJob.cancel()
     }
