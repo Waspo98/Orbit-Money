@@ -73,6 +73,7 @@ data class UpcomingUiState(
     val isSuggestionsBannerDismissed: Boolean = false,
     val snackbarEvent: UpcomingSnackbarEvent? = null,
     val lastAcceptedItemIds: List<Long> = emptyList(),
+    val itemStableKeys: Map<Long, Long> = emptyMap(),
     val isLoading: Boolean = false
 ) {
     val snackbarMessage: String? get() = snackbarEvent?.message

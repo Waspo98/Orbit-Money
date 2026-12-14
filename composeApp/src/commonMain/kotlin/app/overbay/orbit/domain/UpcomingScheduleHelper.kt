@@ -11,6 +11,7 @@ import app.overbay.orbit.data.model.UpcomingStatus
 import kotlinx.datetime.LocalDate
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 
 data class ProjectedAmountResult(
     val amountCents: Cents,
@@ -22,7 +23,8 @@ data class RecurringEstimatePreview(
     val matchingTransactions: List<Transaction> = emptyList(),
     val totalMatchCount: Int = 0,
     val estimatedAverageCents: Cents? = null,
-    val lookbackMonths: Int? = null
+    val lookbackMonths: Int? = null,
+    val excludedOutlierCount: Int = 0
 )
 
 data class MatchedTransactionHistory(
@@ -49,6 +51,10 @@ data class UpcomingCashFlowSummary(
 )
 
 object UpcomingScheduleHelper {
+
+    const val MIN_ESTIMATE_NAME_SIMILARITY = 0.90
+    const val DEFAULT_LOOKBACK_MONTHS = 3
+    private val NON_ALPHANUMERIC_REGEX = Regex("[^a-z0-9]+")
 
     val GIVING_HINTS = setOf(
         "church", "tithe", "charity", "donation", "donations", "ministries",
@@ -77,15 +83,81 @@ object UpcomingScheduleHelper {
         description = description
     )
 
-    fun findEstimateSourceTransactions(
+    /**
+     * Returns normalized Levenshtein similarity in [0.0, 1.0] between two merchant names
+     * after lowercasing and collapsing non-alphanumeric punctuation to single spaces.
+     */
+    fun merchantNameSimilarity(expected: String, actual: String): Double {
+        val e = expected.lowercase().replace(NON_ALPHANUMERIC_REGEX, " ").trim()
+        val a = actual.lowercase().replace(NON_ALPHANUMERIC_REGEX, " ").trim()
+        if (e.isEmpty() || a.isEmpty()) return 0.0
+        if (e == a) return 1.0
+        val maxLen = max(e.length, a.length)
+        val distance = levenshteinDistance(e, a)
+        return (1.0 - (distance.toDouble() / maxLen.toDouble())).coerceIn(0.0, 1.0)
+    }
+
+    private fun levenshteinDistance(s: String, t: String): Int {
+        if (s == t) return 0
+        if (s.isEmpty()) return t.length
+        if (t.isEmpty()) return s.length
+        var prev = IntArray(t.length + 1) { it }
+        var curr = IntArray(t.length + 1)
+        for (i in s.indices) {
+            curr[0] = i + 1
+            val sc = s[i]
+            for (j in t.indices) {
+                val cost = if (sc == t[j]) 0 else 1
+                curr[j + 1] = min(min(curr[j] + 1, prev[j + 1] + 1), prev[j] + cost)
+            }
+            val tmp = prev; prev = curr; curr = tmp
+        }
+        return prev[t.length]
+    }
+
+    /**
+     * Iteratively removes the furthest transaction deviating >25% from the rolling average
+     * until every retained transaction is within ±25% of the resulting average.
+     * Exact integer-cent test: |amt - sum/n| / (sum/n) > 0.25 <=> 4 * |amt * n - sum| > sum.
+     */
+    private fun filterRollingAverageOutliers(sortedDesc: List<Transaction>): Pair<List<Transaction>, Int> {
+        if (sortedDesc.size <= 1) return sortedDesc to 0
+        val remaining = sortedDesc.toMutableList()
+        var excludedCount = 0
+        while (remaining.size > 1) {
+            val n = remaining.size.toLong()
+            val sum = remaining.sumOf { abs(it.effectiveAmountCents) }
+            if (sum <= 0L) break
+            var worstIndex = -1
+            var worstScaledDiff = -1L
+            for (i in remaining.indices) {
+                val amt = abs(remaining[i].effectiveAmountCents)
+                val scaledDiff = abs(amt * n - sum)
+                // Tie-break toward dropping the older transaction (larger index in desc-sorted list)
+                if (scaledDiff > worstScaledDiff || (scaledDiff == worstScaledDiff && i > worstIndex)) {
+                    worstScaledDiff = scaledDiff
+                    worstIndex = i
+                }
+            }
+            if (worstIndex >= 0 && 4L * worstScaledDiff > sum) {
+                remaining.removeAt(worstIndex)
+                excludedCount++
+            } else {
+                break
+            }
+        }
+        return remaining to excludedCount
+    }
+
+    private fun findEstimateSourceTransactionsWithStats(
         merchant: String,
         direction: String,
         transactions: List<Transaction>,
         lookbackMonths: Int? = null,
         todayDate: String = LocalDateUtils.todayIsoDate()
-    ): List<Transaction> {
+    ): Pair<List<Transaction>, Int> {
         val targetMerchant = merchant.trim()
-        if (targetMerchant.isEmpty()) return emptyList()
+        if (targetMerchant.isEmpty()) return emptyList<Transaction>() to 0
 
         val isIncome = direction.equals("income", ignoreCase = true)
         val cutoffIso = lookbackMonths?.let { months ->
@@ -94,16 +166,32 @@ object UpcomingScheduleHelper {
             LocalDateUtils.formatIsoDate(LocalDateUtils.addMonthsClamped(today, -clamped))
         }
 
-        return transactions
+        val nameMatched = transactions
             .filter { txn ->
                 !txn.effectiveIsIgnored &&
                     !txn.effectiveIsTransfer &&
                     (if (isIncome) txn.effectiveAmountCents > 0L else txn.effectiveAmountCents < 0L) &&
                     (cutoffIso == null || txn.effectiveDate in cutoffIso..todayDate) &&
-                    UpcomingEngine.textMatchScore(targetMerchant, txn.effectiveMerchant) >= UpcomingEngine.MIN_MERCHANT_SCORE
+                    merchantNameSimilarity(targetMerchant, txn.effectiveMerchant) >= MIN_ESTIMATE_NAME_SIMILARITY
             }
             .sortedByDescending { it.effectiveDate }
+
+        return filterRollingAverageOutliers(nameMatched)
     }
+
+    fun findEstimateSourceTransactions(
+        merchant: String,
+        direction: String,
+        transactions: List<Transaction>,
+        lookbackMonths: Int? = null,
+        todayDate: String = LocalDateUtils.todayIsoDate()
+    ): List<Transaction> = findEstimateSourceTransactionsWithStats(
+        merchant = merchant,
+        direction = direction,
+        transactions = transactions,
+        lookbackMonths = lookbackMonths,
+        todayDate = todayDate
+    ).first
 
     fun buildEstimatePreview(
         merchant: String,
@@ -115,11 +203,11 @@ object UpcomingScheduleHelper {
         maxRows: Int = 5
     ): RecurringEstimatePreview {
         val effectiveLookback = if (amountStrategy == AmountStrategy.HISTORY_AVERAGE) {
-            (if (lookbackMonths <= 0) 6 else lookbackMonths).coerceIn(1, 24)
+            (if (lookbackMonths <= 0) DEFAULT_LOOKBACK_MONTHS else lookbackMonths).coerceIn(1, 24)
         } else {
             null
         }
-        val allMatches = findEstimateSourceTransactions(
+        val (allMatches, excludedOutliers) = findEstimateSourceTransactionsWithStats(
             merchant = merchant,
             direction = direction,
             transactions = transactions,
@@ -135,7 +223,8 @@ object UpcomingScheduleHelper {
             matchingTransactions = allMatches.take(maxRows),
             totalMatchCount = allMatches.size,
             estimatedAverageCents = avgCents,
-            lookbackMonths = effectiveLookback
+            lookbackMonths = effectiveLookback,
+            excludedOutlierCount = excludedOutliers
         )
     }
 
@@ -152,7 +241,7 @@ object UpcomingScheduleHelper {
             )
         }
 
-        val lookbackMonths = (if (item.amountLookbackMonths <= 0) 6 else item.amountLookbackMonths).coerceIn(1, 24)
+        val lookbackMonths = (if (item.amountLookbackMonths <= 0) DEFAULT_LOOKBACK_MONTHS else item.amountLookbackMonths).coerceIn(1, 24)
         val targetMerchant = item.merchant ?: item.name
         val resolvedDirection = if (item.direction.equals("income", ignoreCase = true) || item.kind == UpcomingKind.INCOME) {
             "income"
@@ -263,7 +352,8 @@ object UpcomingScheduleHelper {
         items: List<UpcomingItem>,
         transactions: List<Transaction>,
         todayDate: String = LocalDateUtils.todayIsoDate(),
-        categoryMap: Map<Long, Category> = emptyMap()
+        categoryMap: Map<Long, Category> = emptyMap(),
+        precomputedAmounts: Map<Long, ProjectedAmountResult>? = null
     ): UpcomingCashFlowSummary {
         val today = LocalDateUtils.parseIsoDate(todayDate) ?: return UpcomingCashFlowSummary()
         val daysInCurMonth = LocalDateUtils.daysInMonth(today.year, today.monthNumber)
@@ -287,7 +377,7 @@ object UpcomingScheduleHelper {
         val active = items.filter { it.status == UpcomingStatus.ACTIVE }
 
         for (item in active) {
-            val amount = abs(computeProjectedAmount(item, transactions, todayDate).amountCents)
+            val amount = abs((precomputedAmounts?.get(item.id) ?: computeProjectedAmount(item, transactions, todayDate)).amountCents)
             val isIncome = item.direction.equals("income", ignoreCase = true) || item.kind == UpcomingKind.INCOME
             val catName = item.categoryId?.let { categoryMap[it]?.name }.orEmpty()
             val text = "${item.name} ${item.merchant ?: ""} ${item.notes ?: ""} $catName".lowercase()
@@ -387,7 +477,8 @@ object UpcomingScheduleHelper {
             accountId = candidate.suggestedAccountId,
             sourceTransactionId = candidate.sourceTransactionId,
             status = UpcomingStatus.ACTIVE,
-            amountStrategy = candidate.suggestedAmountStrategy
+            amountStrategy = candidate.suggestedAmountStrategy,
+            amountLookbackMonths = DEFAULT_LOOKBACK_MONTHS
         )
     }
 }

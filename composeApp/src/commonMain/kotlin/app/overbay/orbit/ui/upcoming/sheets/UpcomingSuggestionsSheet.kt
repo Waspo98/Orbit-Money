@@ -1,6 +1,7 @@
 package app.overbay.orbit.ui.upcoming.sheets
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,9 +26,12 @@ import app.overbay.orbit.data.model.Category
 import app.overbay.orbit.data.model.RecurringCandidate
 import app.overbay.orbit.data.model.UpcomingKind
 import app.overbay.orbit.ui.components.EmptyStateCard
+import app.overbay.orbit.ui.components.OrbitAccordionVisibility
+import app.overbay.orbit.ui.components.OrbitAnimatedEntryColumn
 import app.overbay.orbit.ui.components.OrbitBadge
 import app.overbay.orbit.ui.components.OrbitModalScaffold
 import app.overbay.orbit.ui.components.OrbitModalSheet
+import app.overbay.orbit.ui.components.rememberAnimatedExternalEntries
 import app.overbay.orbit.ui.upcoming.components.UpcomingCandidateRow
 
 @Composable
@@ -59,21 +63,33 @@ fun UpcomingSuggestionsSheet(
             dismissText = if (hasBulkAction) "Close" else null,
             bodySpacing = 12.dp
         ) {
-            if (candidates.isEmpty()) {
+            val orderedKinds = listOf(
+                UpcomingKind.INCOME to "Income",
+                UpcomingKind.SUBSCRIPTION to "Subscriptions",
+                UpcomingKind.BILL to "Bills",
+                UpcomingKind.GIVING to "Giving"
+            )
+            val animatedGroups = orderedKinds.map { (kind, label) ->
+                val group = candidatesByKind[kind].orEmpty()
+                val (entries, onRemoveFinished) = rememberAnimatedExternalEntries(
+                    items = group,
+                    itemKey = { it.key.ifBlank { "${it.merchant}_${it.direction}" } }
+                )
+                Triple(label, group.size, entries to onRemoveFinished)
+            }
+            val anyGroupVisible = animatedGroups.any { it.third.first.isNotEmpty() }
+
+            OrbitAccordionVisibility(visible = !anyGroupVisible) {
                 EmptyStateCard(
                     title = "You're All Caught Up!",
                     description = "All detected recurring items have been tracked or dismissed."
                 )
-            } else {
-                val orderedKinds = listOf(
-                    UpcomingKind.INCOME to "Income",
-                    UpcomingKind.SUBSCRIPTION to "Subscriptions",
-                    UpcomingKind.BILL to "Bills",
-                    UpcomingKind.GIVING to "Giving"
-                )
-                orderedKinds.forEach { (kind, label) ->
-                    val group = candidatesByKind[kind].orEmpty()
-                    if (group.isNotEmpty()) {
+            }
+
+            animatedGroups.forEach { (label, activeCount, entryPair) ->
+                val (entries, onRemoveFinished) = entryPair
+                OrbitAccordionVisibility(visible = entries.isNotEmpty()) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -85,9 +101,17 @@ fun UpcomingSuggestionsSheet(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-                            OrbitBadge(text = group.size.toString())
+                            OrbitBadge(text = activeCount.toString())
                         }
-                        group.forEach { candidate ->
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OrbitAnimatedEntryColumn(
+                            entries = entries,
+                            onRemoveFinished = onRemoveFinished,
+                            minActiveCount = 0,
+                            itemSpacing = 8.dp,
+                            bringIntoViewOnAdd = false
+                        ) { entry, _, _ ->
+                            val candidate = entry.value
                             UpcomingCandidateRow(
                                 candidate = candidate,
                                 category = candidate.suggestedCategoryId?.let { categoryMap[it] },

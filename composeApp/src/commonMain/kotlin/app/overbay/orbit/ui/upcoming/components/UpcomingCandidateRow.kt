@@ -159,7 +159,7 @@ fun UpcomingCandidateRow(
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    if (candidate.suggestedAmountStrategy == AmountStrategy.HISTORY_AVERAGE) {
+                    if (candidate.reason.contains("Variable avg", ignoreCase = true)) {
                         OrbitBadge(
                             text = "Variable avg",
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,

@@ -199,8 +199,8 @@ class Wave2ParityEngineAndRepoTest {
 
         val electricBill = UpcomingItem(
             id = 30L,
-            name = "City Electric",
-            merchant = "City Electric",
+            name = "City Electric Co",
+            merchant = "City Electric Co",
             amountCents = 10_000L,
             amountStrategy = AmountStrategy.HISTORY_AVERAGE,
             nextDate = "2026-05-01",

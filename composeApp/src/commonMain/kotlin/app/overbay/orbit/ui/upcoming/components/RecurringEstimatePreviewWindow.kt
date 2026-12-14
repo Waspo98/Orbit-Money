@@ -180,15 +180,21 @@ fun RecurringEstimatePreviewWindow(
                                     categoryLabel = txn.effectiveCategoryId?.let { categoryMap[it]?.labelWithEmoji }
                                 )
                             }
+                            val outlierNote = if (preview.excludedOutlierCount > 0) {
+                                " · ${preview.excludedOutlierCount} outlier${if (preview.excludedOutlierCount == 1) "" else "s"} (>25% from avg) excluded"
+                            } else {
+                                ""
+                            }
                             val footerText = when {
                                 preview.totalMatchCount > preview.matchingTransactions.size -> {
                                     val suffix = if (isHistoryAvg) " used in this average" else ""
-                                    "Showing latest ${preview.matchingTransactions.size} of ${preview.totalMatchCount} matching transactions$suffix"
+                                    "Showing latest ${preview.matchingTransactions.size} of ${preview.totalMatchCount} matching transactions$suffix$outlierNote"
                                 }
                                 isHistoryAvg -> {
                                     val count = preview.totalMatchCount
-                                    "Averaging $count transaction${if (count == 1) "" else "s"} from the past $lookbackMonths months"
+                                    "Averaging $count transaction${if (count == 1) "" else "s"} from the past $lookbackMonths months$outlierNote"
                                 }
+                                outlierNote.isNotEmpty() -> outlierNote.removePrefix(" · ")
                                 else -> null
                             }
                             if (footerText != null) {

@@ -230,11 +230,11 @@ class UpcomingEngineTest {
     @Test
     fun testComputeProjectedAmount_honorsAllLookbackWindowsAndDirection() {
         val txns = listOf(
-            // Income credits for Disney Bundle Credit across 18 months
+            // Income credits for Disney Bundle Credit across 18 months (within ±25% of rolling average)
             Transaction(id = 901L, accountId = 1L, originalDate = "2026-11-24", originalMerchant = "$84 Disney Bundle Credit", originalAmountCents = 7_00L),
             Transaction(id = 902L, accountId = 1L, originalDate = "2026-10-24", originalMerchant = "$84 Disney Bundle Credit", originalAmountCents = 7_00L),
             Transaction(id = 903L, accountId = 1L, originalDate = "2026-04-24", originalMerchant = "$84 Disney Bundle Credit", originalAmountCents = 10_00L),
-            Transaction(id = 904L, accountId = 1L, originalDate = "2025-08-24", originalMerchant = "$84 Disney Bundle Credit", originalAmountCents = 12_00L),
+            Transaction(id = 904L, accountId = 1L, originalDate = "2025-08-24", originalMerchant = "$84 Disney Bundle Credit", originalAmountCents = 10_00L),
             // Expense charge with overlapping name must NOT pollute income estimate
             Transaction(id = 905L, accountId = 1L, originalDate = "2026-11-20", originalMerchant = "Disney Bundle", originalAmountCents = -19_99L)
         )
@@ -257,7 +257,7 @@ class UpcomingEngineTest {
 
         val proj18M = UpcomingScheduleHelper.computeProjectedAmount(item9M.copy(amountLookbackMonths = 18), txns, todayDate = "2026-12-13")
         assertEquals(4, proj18M.sampleCount)
-        assertEquals(9_00L, proj18M.amountCents) // (700 + 700 + 1000 + 1200) / 4 = 900
+        assertEquals(8_50L, proj18M.amountCents) // (700 + 700 + 1000 + 1000) / 4 = 850
 
         val preview = UpcomingScheduleHelper.buildEstimatePreview(
             merchant = "$84 Disney Bundle Credit",
@@ -271,7 +271,59 @@ class UpcomingEngineTest {
         assertEquals(4, preview.totalMatchCount)
         assertEquals(2, preview.matchingTransactions.size)
         assertEquals(901L, preview.matchingTransactions.first().id)
-        assertEquals(9_00L, preview.estimatedAverageCents)
+        assertEquals(8_50L, preview.estimatedAverageCents)
+    }
+
+    @Test
+    fun testProjectionMatching_requiresNinetyPercentNameMatchAndExcludesTwentyFivePercentOutliers() {
+        // Name similarity >= 90% passes; partial/prefix < 90% is rejected
+        assertEquals(1.0, UpcomingScheduleHelper.merchantNameSimilarity("PepsiCo Payroll", "PepsiCo Payroll"))
+        assertTrue(UpcomingScheduleHelper.merchantNameSimilarity("AT&T Wireless", "ATT Wireless") >= 0.90)
+        assertTrue(UpcomingScheduleHelper.merchantNameSimilarity("PepsiCo Payroll", "PepsiCo Payrolls") >= 0.90)
+        assertTrue(UpcomingScheduleHelper.merchantNameSimilarity("Amazon Prime", "Amazon") < 0.90)
+        assertTrue(UpcomingScheduleHelper.merchantNameSimilarity("City Electric", "City Electric Co") < 0.90)
+
+        val txns = listOf(
+            // 3 normal paychecks ($2,000) + 1 huge bonus ($10,000) + 1 small $400 adjustment + 1 partial-name mismatch
+            Transaction(id = 1201L, accountId = 1L, originalDate = "2026-12-01", originalMerchant = "PepsiCo Payroll", originalAmountCents = 2000_00L),
+            Transaction(id = 1202L, accountId = 1L, originalDate = "2026-11-15", originalMerchant = "PepsiCo Payroll", originalAmountCents = 2000_00L),
+            Transaction(id = 1203L, accountId = 1L, originalDate = "2026-11-01", originalMerchant = "PepsiCo Payrolls", originalAmountCents = 2000_00L),
+            Transaction(id = 1204L, accountId = 1L, originalDate = "2026-10-15", originalMerchant = "PepsiCo Payroll", originalAmountCents = 10000_00L),
+            Transaction(id = 1205L, accountId = 1L, originalDate = "2026-10-01", originalMerchant = "PepsiCo Payroll", originalAmountCents = 400_00L),
+            Transaction(id = 1206L, accountId = 1L, originalDate = "2026-11-20", originalMerchant = "PepsiCo", originalAmountCents = 2000_00L)
+        )
+
+        val preview = UpcomingScheduleHelper.buildEstimatePreview(
+            merchant = "PepsiCo Payroll",
+            direction = "income",
+            amountStrategy = AmountStrategy.HISTORY_AVERAGE,
+            lookbackMonths = 3,
+            transactions = txns,
+            todayDate = "2026-12-13"
+        )
+        assertEquals(3, preview.totalMatchCount)
+        assertEquals(2, preview.excludedOutlierCount) // $10,000 and $400 excluded; "PepsiCo" rejected by <90% name match
+        assertEquals(2000_00L, preview.estimatedAverageCents)
+        assertEquals(listOf(1201L, 1202L, 1203L), preview.matchingTransactions.map { it.id })
+
+        // Boundary check: exact ±25% is included, >25% is excluded
+        val boundaryTxns = listOf(
+            Transaction(id = 1211L, accountId = 1L, originalDate = "2026-12-01", originalMerchant = "Duke Energy", originalAmountCents = -100_00L),
+            Transaction(id = 1212L, accountId = 1L, originalDate = "2026-11-01", originalMerchant = "Duke Energy", originalAmountCents = -100_00L),
+            Transaction(id = 1213L, accountId = 1L, originalDate = "2026-10-01", originalMerchant = "Duke Energy", originalAmountCents = -100_00L),
+            Transaction(id = 1214L, accountId = 1L, originalDate = "2026-09-20", originalMerchant = "Duke Energy", originalAmountCents = -150_00L) // +33.3% above 112.50 -> excluded
+        )
+        val boundaryPreview = UpcomingScheduleHelper.buildEstimatePreview(
+            merchant = "Duke Energy",
+            direction = "expense",
+            amountStrategy = AmountStrategy.HISTORY_AVERAGE,
+            lookbackMonths = 3,
+            transactions = boundaryTxns,
+            todayDate = "2026-12-13"
+        )
+        assertEquals(3, boundaryPreview.totalMatchCount)
+        assertEquals(1, boundaryPreview.excludedOutlierCount)
+        assertEquals(100_00L, boundaryPreview.estimatedAverageCents)
     }
 
     @Test

@@ -538,15 +538,17 @@ class OrbitRepository(
     )
 
     // Upcoming Items
-    suspend fun saveUpcoming(item: UpcomingItem) {
+    suspend fun saveUpcoming(item: UpcomingItem, onLocalCommitted: ((Long) -> Unit)? = null, onRemoteIdRemapped: ((Long, Long) -> Unit)? = null) {
         val current = _upcomingItems.value
         val exists = current.any { it.id == item.id && item.id != 0L }
         val localId = if (exists) item.id else if (item.id == 0L) (current.maxOfOrNull { it.id } ?: 0L) + 1L else item.id
         val updatedList = if (exists) current.map { if (it.id == item.id) item else it } else current + item.copy(id = localId)
         commitSnapshot(_snapshot.value.copy(upcomingItems = updatedList))
+        onLocalCommitted?.invoke(localId)
         val pushed = activeEngine.pushUpcoming(if (exists) item else item.copy(id = 0L)).getOrNull()
         if (pushed != null && pushed.id > 0L && pushed.id != localId) {
             commitSnapshot(_snapshot.value.copy(upcomingItems = _upcomingItems.value.map { if (it.id == localId) it.copy(id = pushed.id) else it }))
+            onRemoteIdRemapped?.invoke(localId, pushed.id)
         }
     }
 

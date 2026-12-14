@@ -70,6 +70,7 @@ fun LazyListScope.upcomingTimelineItems(
     onDismissCandidate: (RecurringCandidate) -> Unit,
     onOpenSuggestionsSheet: () -> Unit,
     projectedAmounts: Map<Long, ProjectedAmountResult> = emptyMap(),
+    itemStableKeys: Map<Long, Long> = emptyMap(),
     inspectingItemId: Long? = null
 ) {
     if (selectedFilter == UpcomingFilter.SUGGESTIONS) {
@@ -133,6 +134,7 @@ fun LazyListScope.upcomingTimelineItems(
                     categoryMap = categoryMap,
                     accountMap = accountMap,
                     projectedAmounts = projectedAmounts,
+                    itemStableKeys = itemStableKeys,
                     inspectingItemId = inspectingItemId,
                     onItemClick = onItemClick,
                     onMarkPaid = onMarkPaid,
@@ -183,7 +185,7 @@ fun LazyListScope.upcomingTimelineItems(
     } else {
         items(
             items = items,
-            key = { "upcoming_${it.id}" },
+            key = { "upcoming_${itemStableKeys[it.id] ?: it.id}" },
             contentType = { "upcoming_item_row" }
         ) { item ->
             UpcomingItemRow(

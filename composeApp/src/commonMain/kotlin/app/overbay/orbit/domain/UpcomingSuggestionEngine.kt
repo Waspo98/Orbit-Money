@@ -177,7 +177,8 @@ object UpcomingSuggestionEngine {
         transactions: List<Transaction>,
         existingMerchants: Set<String> = emptySet(),
         todayDate: String = "",
-        categoryMap: Map<Long, Category> = emptyMap()
+        categoryMap: Map<Long, Category> = emptyMap(),
+        maxCandidates: Int? = MAX_CANDIDATES
     ): List<RecurringCandidate> {
         val activeTxns = transactions.filter {
             !it.effectiveIsIgnored && !it.effectiveIsTransfer && it.effectiveAmountCents != 0L
@@ -218,13 +219,12 @@ object UpcomingSuggestionEngine {
             if (candidate != null) candidates.add(candidate)
         }
 
-        return candidates
-            .sortedWith(
-                compareByDescending<RecurringCandidate> { it.confidenceScore }
-                    .thenByDescending { it.transactionCount }
-                    .thenBy { it.nextProjectedDate }
-            )
-            .take(MAX_CANDIDATES)
+        val sortedCandidates = candidates.sortedWith(
+            compareByDescending<RecurringCandidate> { it.confidenceScore }
+                .thenByDescending { it.transactionCount }
+                .thenBy { it.nextProjectedDate }
+        )
+        return if (maxCandidates != null) sortedCandidates.take(maxCandidates) else sortedCandidates
     }
 
     private fun buildMultiHitCandidate(
@@ -279,11 +279,7 @@ object UpcomingSuggestionEngine {
         val categoryName = category?.name ?: lastTxn.categoryName.orEmpty()
         val description = lastTxn.originalDescription.orEmpty()
         val kind = classifyKind(displayMerchant, direction, categoryName, description, medianAmount, frequency, typicalDev)
-        val suggestedStrategy = if (typicalDev > 0.08 && kind == UpcomingKind.BILL) {
-            AmountStrategy.HISTORY_AVERAGE
-        } else {
-            AmountStrategy.FIXED
-        }
+        val suggestedStrategy = AmountStrategy.HISTORY_AVERAGE
 
         val confidence = scoreCandidate(
             kind = kind,
@@ -408,7 +404,7 @@ object UpcomingSuggestionEngine {
             frequencyInterval = freqInterval,
             frequencyUnit = freqUnit,
             reason = reason,
-            suggestedAmountStrategy = AmountStrategy.FIXED,
+            suggestedAmountStrategy = AmountStrategy.HISTORY_AVERAGE,
             isSingleHitDiscovery = true
         )
     }
@@ -500,8 +496,8 @@ object UpcomingSuggestionEngine {
         }
         val qualifier = when {
             kind == UpcomingKind.INCOME && INCOME_KEYWORDS.any { description.lowercase().contains(it) } -> "Payroll detected"
-            strategy == AmountStrategy.HISTORY_AVERAGE -> "Variable avg"
             typicalDev <= 0.02 -> "Exact amount"
+            typicalDev > 0.08 && kind == UpcomingKind.BILL -> "Variable avg"
             else -> "Consistent"
         }
         return "$freqLabel · $count hits · $qualifier"

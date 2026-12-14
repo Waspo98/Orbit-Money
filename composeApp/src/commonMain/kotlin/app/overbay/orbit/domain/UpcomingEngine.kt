@@ -534,12 +534,14 @@ object UpcomingEngine {
         transactions: List<Transaction>,
         existingMerchants: Set<String> = emptySet(),
         todayDate: String = "",
-        categoryMap: Map<Long, Category> = emptyMap()
+        categoryMap: Map<Long, Category> = emptyMap(),
+        maxCandidates: Int? = 30
     ): List<RecurringCandidate> = UpcomingSuggestionEngine.detectRecurringCandidates(
         transactions = transactions,
         existingMerchants = existingMerchants,
         todayDate = todayDate,
-        categoryMap = categoryMap
+        categoryMap = categoryMap,
+        maxCandidates = maxCandidates
     )
 
     private val NON_ALPHANUMERIC_REGEX = Regex("[^a-z0-9]+")

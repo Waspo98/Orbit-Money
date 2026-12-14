@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
@@ -62,7 +63,40 @@ class UpcomingViewModel(
     private val _snackbarEvent = MutableStateFlow<UpcomingSnackbarEvent?>(null)
     private val _lastAcceptedItemIds = MutableStateFlow<List<Long>>(emptyList())
     private val _inFlightAcceptKeys = MutableStateFlow<Set<String>>(emptySet())
+    private val _itemStableKeys = MutableStateFlow<Map<Long, Long>>(emptyMap())
     private var nextSnackbarEventId = 0L
+    private var cachedProjTxns: List<Transaction>? = null
+    private var cachedProjToday: String? = null
+    private val projectedAmountCache = mutableMapOf<UpcomingItem, ProjectedAmountResult>()
+
+    private val resolvedTodayFlow = todayFlow ?: flow {
+        while (true) {
+            emit(LocalDateUtils.todayLocalDate())
+            delay(60_000)
+        }
+    }.flowOn(Dispatchers.Default).distinctUntilChanged()
+
+    private val rawDetectedCandidatesFlow = combine(
+        repository.transactions,
+        repository.categories,
+        resolvedTodayFlow
+    ) { transactions, categories, today ->
+        val todayIso = LocalDateUtils.formatIsoDate(today)
+        val categoryMap = categories.associateBy { it.id }
+        UpcomingEngine.detectRecurringCandidates(
+            transactions = transactions,
+            existingMerchants = emptySet(),
+            todayDate = todayIso,
+            categoryMap = categoryMap,
+            maxCandidates = null
+        )
+    }.distinctUntilChanged().flowOn(computeDispatcher)
+
+    private val recentTxnsFlow = repository.transactions.map { txns ->
+        txns.filter { !it.effectiveIsIgnored && !it.effectiveIsTransfer }
+            .sortedByDescending { it.effectiveDate }
+            .take(60)
+    }.distinctUntilChanged().flowOn(computeDispatcher)
 
     private val dataFlow = combine(
         repository.upcomingItems,
@@ -75,15 +109,21 @@ class UpcomingViewModel(
 
     private val computedCoreFlow = combine(
         dataFlow,
-        _dismissedKeys
-    ) { data, localDismissed ->
-        val todayIso = LocalDateUtils.todayIsoDate()
+        _dismissedKeys,
+        rawDetectedCandidatesFlow,
+        recentTxnsFlow,
+        resolvedTodayFlow
+    ) { data, localDismissed, rawDetected, recentTxns, today ->
+        val todayIso = LocalDateUtils.formatIsoDate(today)
         val categoryMap = data.categories.associateBy { it.id }
         val accountMap = data.accounts.associateBy { it.id }
 
-        val reconciliation = UpcomingEngine.reconcileOccurrences(data.items, data.transactions, todayIso)
         val repoOccurrences = repository.snapshot.value.upcomingOccurrences
-        val effectiveOccurrences = if (repoOccurrences.isNotEmpty()) repoOccurrences else reconciliation.occurrences
+        val effectiveOccurrences = if (repoOccurrences.isNotEmpty()) {
+            repoOccurrences
+        } else {
+            UpcomingEngine.reconcileOccurrences(data.items, data.transactions, todayIso).occurrences
+        }
 
         val prefDismissed = repository.preferences.value.dismissedRecurringKeys
         val allDismissed = prefDismissed + localDismissed
@@ -97,12 +137,10 @@ class UpcomingViewModel(
         }.toSet()
         val blockedKeys = itemKeys + allDismissed
 
-        val detected = UpcomingEngine.detectRecurringCandidates(
-            transactions = data.transactions,
-            existingMerchants = blockedKeys,
-            todayDate = todayIso,
-            categoryMap = categoryMap
-        )
+        val detected = rawDetected.asSequence()
+            .filterNot { UpcomingSuggestionEngine.matchesExistingOrDismissed(it.merchant, it.direction, blockedKeys) }
+            .take(30)
+            .toList()
 
         val snapshotSuggestions = repository.snapshot.value.upcomingSuggestions.filterNot { suggestion ->
             UpcomingSuggestionEngine.matchesExistingOrDismissed(suggestion.merchant, suggestion.direction, blockedKeys)
@@ -115,15 +153,18 @@ class UpcomingViewModel(
                     .thenBy { it.nextProjectedDate }
             )
 
+        if (cachedProjTxns !== data.transactions || cachedProjToday != todayIso) {
+            projectedAmountCache.clear()
+            cachedProjTxns = data.transactions
+            cachedProjToday = todayIso
+        }
         val projectedAmounts = data.items.associate { item ->
-            item.id to UpcomingScheduleHelper.computeProjectedAmount(item, data.transactions, todayIso)
+            item.id to projectedAmountCache.getOrPut(item) {
+                UpcomingScheduleHelper.computeProjectedAmount(item, data.transactions, todayIso)
+            }
         }
 
-        val cashFlow = UpcomingScheduleHelper.calculateCashFlow(data.items, data.transactions, todayIso, categoryMap)
-        val recentTxns = data.transactions
-            .filter { !it.effectiveIsIgnored && !it.effectiveIsTransfer }
-            .sortedByDescending { it.effectiveDate }
-            .take(60)
+        val cashFlow = UpcomingScheduleHelper.calculateCashFlow(data.items, data.transactions, todayIso, categoryMap, projectedAmounts)
 
         UpcomingComputedCore(
             data = data,
@@ -147,13 +188,6 @@ class UpcomingViewModel(
         UpcomingControlBundle(filter, date, editing, showSheet, reconciling)
     }
 
-    private val resolvedTodayFlow = todayFlow ?: flow {
-        while (true) {
-            emit(LocalDateUtils.todayLocalDate())
-            delay(60_000)
-        }
-    }.flowOn(Dispatchers.Default).distinctUntilChanged()
-
     private val cardPaymentsFlow = combine(
         repository.accounts,
         repository.transactions,
@@ -170,9 +204,10 @@ class UpcomingViewModel(
         _showSuggestionsSheet,
         _isSuggestionsBannerDismissed,
         _snackbarEvent,
-        _lastAcceptedItemIds
-    ) { showSheet, bannerDismissed, snackbar, lastIds ->
-        UpcomingSuggestionsUiBundle(showSheet, bannerDismissed, snackbar, lastIds)
+        _lastAcceptedItemIds,
+        _itemStableKeys
+    ) { showSheet, bannerDismissed, snackbar, lastIds, stableKeys ->
+        UpcomingSuggestionsUiBundle(showSheet, bannerDismissed, snackbar, lastIds, stableKeys)
     }
 
     val uiState: StateFlow<UpcomingUiState> = combine(
@@ -273,6 +308,7 @@ class UpcomingViewModel(
             isSuggestionsBannerDismissed = suggestionsUi.isSuggestionsBannerDismissed,
             snackbarEvent = suggestionsUi.snackbarEvent,
             lastAcceptedItemIds = suggestionsUi.lastAcceptedItemIds,
+            itemStableKeys = suggestionsUi.itemStableKeys,
             isLoading = false
         )
     }.combine(cardPaymentsFlow) { state, cardPayments ->
@@ -283,94 +319,52 @@ class UpcomingViewModel(
         initialValue = UpcomingUiState(isLoading = true)
     )
 
-    fun setFilter(filter: UpcomingFilter) {
-        _filterOption.value = filter
-    }
-
-    fun setFilterOption(option: UpcomingFilterOption) {
-        _filterOption.value = option
-    }
-
-    fun setSelectedDateFilter(date: String?) {
-        _selectedDateFilter.value = if (_selectedDateFilter.value == date) null else date
-    }
-
-    fun setCashFlowPeriod(period: UpcomingCashFlowPeriod) {
-        _cashFlowPeriod.value = period
-    }
+    fun setFilter(filter: UpcomingFilter) { _filterOption.value = filter }
+    fun setFilterOption(option: UpcomingFilterOption) { _filterOption.value = option }
+    fun setSelectedDateFilter(date: String?) { _selectedDateFilter.value = if (_selectedDateFilter.value == date) null else date }
+    fun setCashFlowPeriod(period: UpcomingCashFlowPeriod) { _cashFlowPeriod.value = period }
 
     fun selectUpcomingForInspect(id: Long?) {
         if (id != null && _inspectingItemId.value == id && !_showEditorSheet.value) {
             _inspectingItemId.value = null
         } else {
-            _inspectingItemId.value = id
-            _showEditorSheet.value = false
-            _editingItem.value = null
+            _inspectingItemId.value = id; _showEditorSheet.value = false; _editingItem.value = null
         }
     }
 
-    fun dismissInspectorPane() {
-        _inspectingItemId.value = null
-        _showEditorSheet.value = false
-        _editingItem.value = null
-    }
+    fun dismissInspectorPane() { _inspectingItemId.value = null; _showEditorSheet.value = false; _editingItem.value = null }
 
     fun openAddUpcoming(kind: UpcomingKind = UpcomingKind.BILL) {
-        val today = LocalDateUtils.todayIsoDate()
         val isIncome = kind == UpcomingKind.INCOME
         _editingItem.value = UpcomingItem(
-            id = 0L,
-            name = "",
-            amountCents = 0L,
-            kind = kind,
+            id = 0L, name = "", amountCents = 0L, kind = kind,
             direction = if (isIncome) "income" else "expense",
-            nextDate = today,
-            status = UpcomingStatus.ACTIVE
+            nextDate = LocalDateUtils.todayIsoDate(), status = UpcomingStatus.ACTIVE,
+            amountStrategy = AmountStrategy.HISTORY_AVERAGE,
+            amountLookbackMonths = UpcomingScheduleHelper.DEFAULT_LOOKBACK_MONTHS
         )
         _showEditorSheet.value = true
     }
 
-    fun openEditUpcoming(item: UpcomingItem) {
-        _inspectingItemId.value = item.id
-        _editingItem.value = item
-        _showEditorSheet.value = true
-    }
-
-    fun closeEditorSheet() {
-        _showEditorSheet.value = false
-        _editingItem.value = null
-    }
+    fun openEditUpcoming(item: UpcomingItem) { _inspectingItemId.value = item.id; _editingItem.value = item; _showEditorSheet.value = true }
+    fun closeEditorSheet() { _showEditorSheet.value = false; _editingItem.value = null }
 
     fun saveUpcoming(item: UpcomingItem) {
-        viewModelScope.launch(computeDispatcher) {
-            repository.saveUpcoming(item)
-            closeEditorSheet()
-        }
+        closeEditorSheet()
+        viewModelScope.launch(computeDispatcher) { repository.saveUpcoming(item, onRemoteIdRemapped = ::recordStableIdRemap) }
     }
 
     fun deleteUpcoming(id: Long) {
         viewModelScope.launch(computeDispatcher) {
             repository.deleteUpcoming(id)
-            if (_inspectingItemId.value == id) {
-                _inspectingItemId.value = null
-            }
+            if (_inspectingItemId.value == id) _inspectingItemId.value = null
             closeEditorSheet()
         }
     }
 
-    fun openReconcileDialog(item: UpcomingItem) {
-        _reconcilingItem.value = item
-        _showReconcileDialog.value = true
-    }
-
-    fun closeReconcileDialog() {
-        _showReconcileDialog.value = false
-        _reconcilingItem.value = null
-    }
-
-    fun reconcileItemPaid(upcomingItemId: Long, occurrenceDate: String) {
-        reconcileOccurrencePaid(upcomingItemId, occurrenceDate, null)
-    }
+    fun openReconcileDialog(item: UpcomingItem) { _reconcilingItem.value = item; _showReconcileDialog.value = true }
+    fun closeReconcileDialog() { _showReconcileDialog.value = false; _reconcilingItem.value = null }
+    fun reconcileItemPaid(upcomingItemId: Long, occurrenceDate: String) = reconcileOccurrencePaid(upcomingItemId, occurrenceDate, null)
 
     fun reconcileOccurrencePaid(
         upcomingItemId: Long,
@@ -452,11 +446,17 @@ class UpcomingViewModel(
         if (!claimAcceptKey(key)) return
         viewModelScope.launch(computeDispatcher) {
             try {
-                val prevIds = repository.upcomingItems.value.mapTo(HashSet()) { it.id }
-                repository.saveUpcoming(UpcomingScheduleHelper.toUpcomingItem(candidate))
-                val addedIds = repository.upcomingItems.value.filter { it.id !in prevIds }.map { it.id }
-                _lastAcceptedItemIds.value = addedIds
-                emitSnackbar("Tracked ${candidate.merchant}", canUndo = addedIds.isNotEmpty())
+                repository.saveUpcoming(
+                    item = UpcomingScheduleHelper.toUpcomingItem(candidate),
+                    onLocalCommitted = { localId ->
+                        _lastAcceptedItemIds.value = listOf(localId)
+                        emitSnackbar("Tracked ${candidate.merchant}", canUndo = true)
+                    },
+                    onRemoteIdRemapped = { localId, remoteId ->
+                        recordStableIdRemap(localId, remoteId)
+                        _lastAcceptedItemIds.value = _lastAcceptedItemIds.value.map { if (it == localId) remoteId else it }
+                    }
+                )
             } finally {
                 _inFlightAcceptKeys.value = _inFlightAcceptKeys.value - key
             }
@@ -474,16 +474,32 @@ class UpcomingViewModel(
         if (claimed.isEmpty()) return
         viewModelScope.launch(computeDispatcher) {
             try {
-                val prevIds = repository.upcomingItems.value.mapTo(HashSet()) { it.id }
-                claimed.forEach { (c, _) -> repository.saveUpcoming(UpcomingScheduleHelper.toUpcomingItem(c)) }
-                val addedIds = repository.upcomingItems.value.filter { it.id !in prevIds }.map { it.id }
-                _lastAcceptedItemIds.value = addedIds
+                val addedIds = mutableListOf<Long>()
+                claimed.forEach { (c, _) ->
+                    repository.saveUpcoming(
+                        item = UpcomingScheduleHelper.toUpcomingItem(c),
+                        onLocalCommitted = { localId -> addedIds.add(localId) },
+                        onRemoteIdRemapped = { localId, remoteId ->
+                            recordStableIdRemap(localId, remoteId)
+                            val idx = addedIds.indexOf(localId)
+                            if (idx >= 0) addedIds[idx] = remoteId
+                            _lastAcceptedItemIds.value = _lastAcceptedItemIds.value.map { if (it == localId) remoteId else it }
+                        }
+                    )
+                }
+                _lastAcceptedItemIds.value = addedIds.toList()
                 emitSnackbar("Tracked ${claimed.size} recurring item${if (claimed.size == 1) "" else "s"}", canUndo = addedIds.isNotEmpty())
                 if (allBefore.size <= claimed.size) _showSuggestionsSheet.value = false
             } finally {
                 _inFlightAcceptKeys.value = _inFlightAcceptKeys.value - claimed.map { it.second }.toSet()
             }
         }
+    }
+
+    private fun recordStableIdRemap(localId: Long, remoteId: Long) {
+        val cur = _itemStableKeys.value
+        val stableKey = cur[localId] ?: localId
+        _itemStableKeys.value = cur + (remoteId to stableKey)
     }
 
     private fun claimAcceptKey(key: String): Boolean {
@@ -515,73 +531,41 @@ class UpcomingViewModel(
     fun dismissSuggestionsBanner() { _isSuggestionsBannerDismissed.value = true }
 
     fun dismissCandidate(candidate: RecurringCandidate) {
-        val key = candidate.key.ifBlank {
-            UpcomingSuggestionEngine.canonicalSuggestionKey(candidate.merchant, candidate.direction)
-        }
-        dismissCandidate(key)
+        dismissCandidate(candidate.key.ifBlank { UpcomingSuggestionEngine.canonicalSuggestionKey(candidate.merchant, candidate.direction) })
     }
 
     fun dismissCandidate(key: String) {
-        viewModelScope.launch(computeDispatcher) {
-            repository.dismissRecurringSuggestion(key)
-            _dismissedKeys.value = _dismissedKeys.value + key.lowercase().trim()
-        }
+        _dismissedKeys.value = _dismissedKeys.value + key.lowercase().trim()
+        viewModelScope.launch(computeDispatcher) { repository.dismissRecurringSuggestion(key) }
     }
 
-    fun openHistoryModal(item: UpcomingItem) {
-        _historyItem.value = item
-        _showHistoryModal.value = true
-    }
-
-    fun closeHistoryModal() {
-        _showHistoryModal.value = false
-        _historyItem.value = null
-    }
-
-    fun openAddFromTxModal() {
-        _showAddFromTxModal.value = true
-    }
-
-    fun closeAddFromTxModal() {
-        _showAddFromTxModal.value = false
-    }
+    fun openHistoryModal(item: UpcomingItem) { _historyItem.value = item; _showHistoryModal.value = true }
+    fun closeHistoryModal() { _showHistoryModal.value = false; _historyItem.value = null }
+    fun openAddFromTxModal() { _showAddFromTxModal.value = true }
+    fun closeAddFromTxModal() { _showAddFromTxModal.value = false }
 
     fun createFromTransaction(transactionId: Long) {
         val tx = repository.transactions.value.find { it.id == transactionId } ?: return
         val isIncome = tx.effectiveAmountCents > 0L
         val kind = if (isIncome) UpcomingKind.INCOME else UpcomingScheduleHelper.detectKind(tx.effectiveMerchant)
-        val draftItem = UpcomingItem(
-            id = 0L,
-            name = tx.effectiveMerchant,
-            merchant = tx.effectiveMerchant,
-            amountCents = abs(tx.effectiveAmountCents),
-            kind = kind,
-            direction = if (isIncome) "income" else "expense",
-            accountId = tx.accountId,
-            categoryId = tx.effectiveCategoryId,
-            nextDate = tx.effectiveDate,
-            status = UpcomingStatus.ACTIVE
-        )
         _showAddFromTxModal.value = false
-        _editingItem.value = draftItem
+        _editingItem.value = UpcomingItem(
+            id = 0L, name = tx.effectiveMerchant, merchant = tx.effectiveMerchant,
+            amountCents = abs(tx.effectiveAmountCents), kind = kind,
+            direction = if (isIncome) "income" else "expense",
+            accountId = tx.accountId, categoryId = tx.effectiveCategoryId,
+            nextDate = tx.effectiveDate, status = UpcomingStatus.ACTIVE,
+            amountStrategy = AmountStrategy.HISTORY_AVERAGE,
+            amountLookbackMonths = UpcomingScheduleHelper.DEFAULT_LOOKBACK_MONTHS
+        )
         _showEditorSheet.value = true
     }
 
-    fun previewRecurringEstimate(
-        merchant: String,
-        direction: String,
-        amountStrategy: AmountStrategy,
-        lookbackMonths: Int
-    ): RecurringEstimatePreview = UpcomingScheduleHelper.buildEstimatePreview(
-        merchant = merchant,
-        direction = direction,
-        amountStrategy = amountStrategy,
-        lookbackMonths = lookbackMonths,
-        transactions = repository.transactions.value
-    )
+    fun previewRecurringEstimate(merchant: String, direction: String, amountStrategy: AmountStrategy, lookbackMonths: Int): RecurringEstimatePreview =
+        UpcomingScheduleHelper.buildEstimatePreview(merchant, direction, amountStrategy, lookbackMonths, repository.transactions.value)
 }
 
 private data class UpcomingDataBundle(val items: List<UpcomingItem>, val transactions: List<Transaction>, val categories: List<Category>, val accounts: List<Account>)
 private data class UpcomingComputedCore(val data: UpcomingDataBundle, val categoryMap: Map<Long, Category>, val accountMap: Map<Long, Account>, val effectiveOccurrences: List<ProjectedOccurrence>, val mergedSuggestions: List<RecurringCandidate>, val projectedAmounts: Map<Long, ProjectedAmountResult>, val cashFlow: UpcomingCashFlowSummary, val recentTxns: List<Transaction>)
 private data class UpcomingControlBundle(val filter: UpcomingFilter, val date: String?, val editing: UpcomingItem?, val showSheet: Boolean, val reconciling: UpcomingItem?)
-private data class UpcomingSuggestionsUiBundle(val showSuggestionsSheet: Boolean, val isSuggestionsBannerDismissed: Boolean, val snackbarEvent: UpcomingSnackbarEvent?, val lastAcceptedItemIds: List<Long>)
+private data class UpcomingSuggestionsUiBundle(val showSuggestionsSheet: Boolean, val isSuggestionsBannerDismissed: Boolean, val snackbarEvent: UpcomingSnackbarEvent?, val lastAcceptedItemIds: List<Long>, val itemStableKeys: Map<Long, Long>)

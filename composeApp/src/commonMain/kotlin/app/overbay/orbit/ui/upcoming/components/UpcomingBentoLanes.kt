@@ -69,6 +69,7 @@ fun UpcomingLaneCard(
     categoryMap: Map<Long, Category>,
     accountMap: Map<Long, Account>,
     projectedAmounts: Map<Long, ProjectedAmountResult>,
+    itemStableKeys: Map<Long, Long> = emptyMap(),
     inspectingItemId: Long?,
     onItemClick: (UpcomingItem) -> Unit,
     onMarkPaid: (UpcomingItem) -> Unit,
@@ -102,10 +103,15 @@ fun UpcomingLaneCard(
     ) {
         val (itemEntries, onItemRemoveFinished) = rememberAnimatedExternalEntries(
             items = items,
-            itemKey = { it.id }
+            itemKey = { itemStableKeys[it.id] ?: it.id }
+        )
+        val visibleSuggestions = suggestedCandidates.take(3)
+        val (suggestionEntries, onSuggestionRemoveFinished) = rememberAnimatedExternalEntries(
+            items = visibleSuggestions,
+            itemKey = { it.key.ifBlank { "${it.merchant}_${it.direction}" } }
         )
         Column(modifier = Modifier.fillMaxWidth()) {
-            OrbitAccordionVisibility(visible = items.isEmpty() && suggestedCandidates.isEmpty()) {
+            OrbitAccordionVisibility(visible = items.isEmpty() && suggestionEntries.isEmpty()) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -145,17 +151,24 @@ fun UpcomingLaneCard(
                 )
             }
 
-            if (suggestedCandidates.isNotEmpty()) {
-                if (items.isNotEmpty()) Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "Suggested (${suggestedCandidates.size})",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(bottom = 6.dp)
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    suggestedCandidates.take(3).forEach { candidate ->
+            OrbitAccordionVisibility(visible = suggestionEntries.isNotEmpty()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (items.isNotEmpty()) Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "Suggested (${suggestedCandidates.size})",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    )
+                    OrbitAnimatedEntryColumn(
+                        entries = suggestionEntries,
+                        onRemoveFinished = onSuggestionRemoveFinished,
+                        minActiveCount = 0,
+                        itemSpacing = 6.dp,
+                        bringIntoViewOnAdd = false
+                    ) { entry, _, _ ->
+                        val candidate = entry.value
                         InlineSuggestedRow(
                             candidate = candidate,
                             onTrack = { onQuickAcceptCandidate(candidate) },
@@ -163,18 +176,20 @@ fun UpcomingLaneCard(
                             onDismiss = { onDismissCandidate(candidate) }
                         )
                     }
-                }
-                if (suggestedCandidates.size > 3) {
-                    TextButton(
-                        onClick = onSeeMoreSuggestions,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        modifier = Modifier.align(Alignment.End).height(30.dp)
-                    ) {
-                        Text(
-                            text = "View ${suggestedCandidates.size - 3} more",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                    OrbitAccordionVisibility(visible = suggestedCandidates.size > 3) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(
+                                onClick = onSeeMoreSuggestions,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                modifier = Modifier.height(30.dp)
+                            ) {
+                                Text(
+                                    text = "View ${suggestedCandidates.size - 3} more",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
                     }
                 }
             }

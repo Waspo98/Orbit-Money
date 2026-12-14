@@ -30,6 +30,7 @@ import app.overbay.orbit.data.model.UpcomingStatus
 import app.overbay.orbit.data.model.labelWithEmoji
 import app.overbay.orbit.domain.LocalDateUtils
 import app.overbay.orbit.domain.RecurringEstimatePreview
+import app.overbay.orbit.domain.UpcomingScheduleHelper
 import app.overbay.orbit.ui.components.DateFieldButton
 import app.overbay.orbit.ui.components.OrbitActionChip
 import app.overbay.orbit.ui.components.OrbitAmountTypeCard
@@ -92,25 +93,24 @@ fun RecurringItemEditorContent(
     var frequency by remember(item) { mutableStateOf(item?.frequencyType ?: RecurrenceFrequency.MONTHLY) }
     var customInterval by remember(item) { mutableStateOf(item?.frequencyInterval ?: 1) }
     var customUnit by remember(item) { mutableStateOf(item?.frequencyUnit ?: "days") }
-    var amountStrategy by remember(item) { mutableStateOf(item?.amountStrategy ?: AmountStrategy.FIXED) }
-    var lookbackMonths by remember(item) { mutableStateOf(item?.amountLookbackMonths ?: 6) }
+    var amountStrategy by remember(item) { mutableStateOf(item?.amountStrategy ?: AmountStrategy.HISTORY_AVERAGE) }
+    var lookbackMonths by remember(item) { mutableStateOf(item?.amountLookbackMonths ?: UpcomingScheduleHelper.DEFAULT_LOOKBACK_MONTHS) }
     var status by remember(item) { mutableStateOf(item?.status ?: UpcomingStatus.ACTIVE) }
     var notes by remember(item) { mutableStateOf(item?.notes ?: "") }
     var estimatePreview by remember(item) { mutableStateOf(RecurringEstimatePreview()) }
 
+    val initialMerchant = remember(item) { (item?.merchant ?: item?.name ?: "").trim() }
     val previewDirection = if (isExpense) "expense" else "income"
     LaunchedEffect(name, previewDirection, amountStrategy, lookbackMonths, onPreviewEstimate) {
         val provider = onPreviewEstimate ?: return@LaunchedEffect
         val trimmed = name.trim()
-        if (trimmed.isEmpty()) {
-            estimatePreview = RecurringEstimatePreview()
-            return@LaunchedEffect
-        }
-        delay(120)
-        estimatePreview = withContext(Dispatchers.Default) {
-            provider(trimmed, previewDirection, amountStrategy, lookbackMonths)
-        }
+        if (trimmed.isEmpty()) { estimatePreview = RecurringEstimatePreview(); return@LaunchedEffect }
+        if (trimmed != initialMerchant || estimatePreview.totalMatchCount > 0) delay(120)
+        estimatePreview = withContext(Dispatchers.Default) { provider(trimmed, previewDirection, amountStrategy, lookbackMonths) }
     }
+    val displayedAmountCents = if (amountStrategy == AmountStrategy.HISTORY_AVERAGE) {
+        estimatePreview.estimatedAverageCents ?: rawAmountCents
+    } else rawAmountCents
 
     val defaultGivingCategoryId = remember(categories) {
         categories.find { it.name.equals("Charitable Donations", ignoreCase = true) }?.id
@@ -196,7 +196,7 @@ fun RecurringItemEditorContent(
             }
         },
         confirmText = "Save",
-        confirmEnabled = name.isNotBlank() && rawAmountCents > 0L,
+        confirmEnabled = name.isNotBlank() && displayedAmountCents > 0L,
         onConfirm = {
             val trimmedName = name.trim()
             val rule = if (frequency == RecurrenceFrequency.MONTHLY || frequency == RecurrenceFrequency.SEMIMONTHLY) {
@@ -217,7 +217,7 @@ fun RecurringItemEditorContent(
             val updated = baseItem.copy(
                 name = trimmedName,
                 merchant = trimmedName,
-                amountCents = rawAmountCents,
+                amountCents = displayedAmountCents,
                 kind = kind,
                 direction = if (isExpense) "expense" else "income",
                 frequencyType = frequency,
@@ -256,26 +256,35 @@ fun RecurringItemEditorContent(
 
         Spacer(modifier = Modifier.height(12.dp))
 
+        val amountLabel = when {
+            amountStrategy == AmountStrategy.FIXED -> "Fixed Amount"
+            estimatePreview.estimatedAverageCents != null -> "History Average (${lookbackMonths}M)"
+            else -> "Fallback Amount (No ${lookbackMonths}M matches)"
+        }
         OrbitAmountTypeCard(
-            cents = rawAmountCents,
-            onCentsChange = { rawAmountCents = it },
+            cents = displayedAmountCents,
+            onCentsChange = { editedCents ->
+                rawAmountCents = editedCents
+                if (amountStrategy == AmountStrategy.HISTORY_AVERAGE) amountStrategy = AmountStrategy.FIXED
+            },
             isExpense = isExpense,
             onIsExpenseChange = { newIsExpense ->
                 isExpense = newIsExpense
-                if (newIsExpense && kind == UpcomingKind.INCOME) {
-                    kind = UpcomingKind.BILL
-                } else if (!newIsExpense && kind != UpcomingKind.INCOME) {
-                    kind = UpcomingKind.INCOME
-                }
-            }
+                if (newIsExpense && kind == UpcomingKind.INCOME) kind = UpcomingKind.BILL
+                else if (!newIsExpense && kind != UpcomingKind.INCOME) kind = UpcomingKind.INCOME
+            },
+            label = amountLabel
         )
-
         Spacer(modifier = Modifier.height(12.dp))
-
         RecurringAmountStrategySection(
             amountStrategy = amountStrategy,
             lookbackMonths = lookbackMonths,
-            onStrategyChanged = { amountStrategy = it },
+            onStrategyChanged = { nextStrategy ->
+                if (nextStrategy == AmountStrategy.FIXED && rawAmountCents == 0L) {
+                    estimatePreview.estimatedAverageCents?.let { rawAmountCents = it }
+                }
+                amountStrategy = nextStrategy
+            },
             onLookbackChanged = { lookbackMonths = it }
         )
 
@@ -355,9 +364,7 @@ fun RecurringItemEditorContent(
             nullOptionLabel = "None",
             onNullSelected = { selectedCategoryId = null }
         )
-
         Spacer(modifier = Modifier.height(10.dp))
-
         val selectedAccount = accounts.find { it.id == selectedAccountId }
         OrbitDropdownField(
             label = "Payment Account",
@@ -368,27 +375,11 @@ fun RecurringItemEditorContent(
             nullOptionLabel = "None",
             onNullSelected = { selectedAccountId = null }
         )
-
         Spacer(modifier = Modifier.height(12.dp))
-
-        RecurringStatusAndNotesSection(
-            status = status,
-            notes = notes,
-            onStatusChanged = { status = it },
-            onNotesChanged = { notes = it }
-        )
-
+        RecurringStatusAndNotesSection(status = status, notes = notes, onStatusChanged = { status = it }, onNotesChanged = { notes = it })
         if (onPreviewEstimate != null) {
             Spacer(modifier = Modifier.height(14.dp))
-            RecurringEstimatePreviewWindow(
-                merchantQuery = name,
-                isExpense = isExpense,
-                amountStrategy = amountStrategy,
-                lookbackMonths = lookbackMonths,
-                preview = estimatePreview,
-                accounts = accounts,
-                categories = categories
-            )
+            RecurringEstimatePreviewWindow(name, isExpense, amountStrategy, lookbackMonths, estimatePreview, accounts, categories)
         }
     }
 }

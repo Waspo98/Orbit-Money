@@ -333,6 +333,7 @@ fun UpcomingScreen(
                                 onDismissCandidate = { candidate -> viewModel.dismissCandidate(candidate) },
                                 onOpenSuggestionsSheet = { viewModel.openSuggestionsSheet() },
                                 projectedAmounts = state.projectedAmounts,
+                                itemStableKeys = state.itemStableKeys,
                                 inspectingItemId = if (isTwoPane) state.inspectingItemId else null
                             )
                         }

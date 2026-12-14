@@ -278,12 +278,14 @@ class UpcomingViewModelTest {
         }
         testScheduler.advanceUntilIdle()
 
-        // Open Add
+        // Open Add defaults to History Average (3M)
         viewModel.openAddUpcoming(UpcomingKind.BILL)
         testScheduler.advanceUntilIdle()
         assertTrue(viewModel.uiState.value.showEditorSheet)
         assertNotNull(viewModel.uiState.value.editingItem)
         assertEquals(UpcomingKind.BILL, viewModel.uiState.value.editingItem?.kind)
+        assertEquals(AmountStrategy.HISTORY_AVERAGE, viewModel.uiState.value.editingItem?.amountStrategy)
+        assertEquals(3, viewModel.uiState.value.editingItem?.amountLookbackMonths)
 
         // Save new item
         val newItem = UpcomingItem(
@@ -472,7 +474,7 @@ class UpcomingViewModelTest {
         testScheduler.advanceUntilIdle()
 
         val preview9M = viewModel.previewRecurringEstimate(
-            merchant = "City Electric",
+            merchant = "City Electric Co",
             direction = "expense",
             amountStrategy = AmountStrategy.HISTORY_AVERAGE,
             lookbackMonths = 9
@@ -482,8 +484,17 @@ class UpcomingViewModelTest {
         assertEquals(140_00L, preview9M.estimatedAverageCents) // avg of 110..170 = 140
         assertEquals(951L, preview9M.matchingTransactions.first().id)
 
-        val preview3M = viewModel.previewRecurringEstimate(
+        // Sub-90% partial name must NOT match
+        val partialPreview = viewModel.previewRecurringEstimate(
             merchant = "City Electric",
+            direction = "expense",
+            amountStrategy = AmountStrategy.HISTORY_AVERAGE,
+            lookbackMonths = 9
+        )
+        assertEquals(0, partialPreview.totalMatchCount)
+
+        val preview3M = viewModel.previewRecurringEstimate(
+            merchant = "City Electric Co",
             direction = "expense",
             amountStrategy = AmountStrategy.HISTORY_AVERAGE,
             lookbackMonths = 3
