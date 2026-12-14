@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -42,6 +44,8 @@ import app.overbay.orbit.theme.OrbitTheme
 import app.overbay.orbit.theme.TabularNumStyle
 import app.overbay.orbit.ui.components.OrbitAccordionVisibility
 import app.overbay.orbit.ui.components.OrbitDropdownField
+import app.overbay.orbit.ui.components.OrbitModalSheet
+import app.overbay.orbit.ui.components.OrbitSheetHeader
 import app.overbay.orbit.util.LocalOrbitHaptics
 import kotlin.math.abs
 
@@ -77,17 +81,64 @@ fun ReconcileOccurrenceDialog(
 
     var selectedTxnId by remember { mutableStateOf<Long?>(candidateMatches.firstOrNull()?.id) }
 
-    AlertDialog(
+    OrbitModalSheet(
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = if (isExpense) "Reconcile Bill Occurrence" else "Reconcile Income Occurrence",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
+        footer = {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TextButton(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Text("Cancel")
+                }
+                OutlinedButton(
+                    onClick = {
+                        haptics.tick()
+                        onSkipMissed(item.id, targetDate)
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Text("Skip Occurrence")
+                }
+                Button(
+                    onClick = {
+                        haptics.confirm()
+                        onMarkPaid(item.id, targetDate, selectedTxnId)
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f).height(48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (isExpense) "Mark Paid" else "Mark Received", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    ) {
+        OrbitSheetHeader(
+            title = if (isExpense) "Reconcile Bill Occurrence" else "Reconcile Income Occurrence",
+            onDismiss = onDismiss,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+        )
+        HorizontalDivider(thickness = 1.dp, color = OrbitTheme.colors.cardBorder)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 14.dp)
+        ) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -211,44 +262,6 @@ fun ReconcileOccurrenceDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    haptics.confirm()
-                    onMarkPaid(item.id, targetDate, selectedTxnId)
-                },
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(if (isExpense) "Mark Paid" else "Mark Received", fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = {
-                        haptics.tick()
-                        onSkipMissed(item.id, targetDate)
-                    },
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text("Skip Occurrence")
-                }
-
-                TextButton(
-                    onClick = onDismiss,
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text("Cancel")
-                }
-            }
         }
-    )
+    }
 }

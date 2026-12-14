@@ -145,92 +145,58 @@ fun GlobalStatusBanners(
             }
         }
 
-        AlertDialog(
+        OrbitModalSheet(
             onDismissRequest = {
                 commitMuteIfChecked()
                 dismissedSimpleFin = true
             },
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.Warning,
-                    contentDescription = "Bank Sync Issue",
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(28.dp)
-                )
+            title = "Bank Sync Issue",
+            confirmText = "Dismiss",
+            dismissText = "Manage Sync",
+            onSecondaryAction = {
+                haptics.tick()
+                commitMuteIfChecked()
+                dismissedSimpleFin = true
+                onNavigate(OrbitNavKey.Settings(SettingsSection.BANK_FEEDS))
             },
-            title = {
-                Text(
-                    text = "Bank Sync Issue",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
+            onConfirm = {
+                haptics.confirm()
+                commitMuteIfChecked()
+                dismissedSimpleFin = true
             },
-            text = {
+            bodySpacing = 12.dp
+        ) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.25f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.25f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            unmutedSimpleFinIssues.forEach { issue ->
-                                Text(
-                                    text = issue.rawMessage,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
+                    unmutedSimpleFinIssues.forEach { issue ->
+                        Text(
+                            text = issue.rawMessage,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                     }
+                }
+            }
 
-                    OrbitSwitchRow(
-                        title = if (distinctAccountLabels.size > 1) {
-                            "Do not warn me about these accounts again"
-                        } else {
-                            "Do not warn me about this account again"
-                        },
-                        subtitle = distinctAccountLabels.joinToString(", "),
-                        checked = doNotWarnAgain,
-                        onCheckedChange = { doNotWarnAgain = it }
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        haptics.tick()
-                        commitMuteIfChecked()
-                        dismissedSimpleFin = true
-                        onNavigate(OrbitNavKey.Settings(SettingsSection.BANK_FEEDS))
-                    }
-                ) {
-                    Text("Manage Sync")
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        haptics.confirm()
-                        commitMuteIfChecked()
-                        dismissedSimpleFin = true
-                    },
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text("Dismiss")
-                }
-            },
-            shape = RoundedCornerShape(24.dp),
-            containerColor = MaterialTheme.colorScheme.surface
-        )
+            OrbitSwitchRow(
+                title = if (distinctAccountLabels.size > 1) {
+                    "Do not warn me about these accounts again"
+                } else {
+                    "Do not warn me about this account again"
+                },
+                subtitle = distinctAccountLabels.joinToString(", "),
+                checked = doNotWarnAgain,
+                onCheckedChange = { doNotWarnAgain = it }
+            )
+        }
     }
 }
 

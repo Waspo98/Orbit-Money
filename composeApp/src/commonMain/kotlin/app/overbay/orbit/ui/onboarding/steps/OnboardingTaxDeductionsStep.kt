@@ -18,7 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material3.DropdownMenu
+import app.overbay.orbit.ui.components.OrbitDropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -117,7 +117,7 @@ fun OnboardingTaxDeductionsStep(
                     value = state.taxFilingStatus.displayName,
                     onClick = { haptics.tick(); filingMenuOpen = true }
                 )
-                DropdownMenu(expanded = filingMenuOpen, onDismissRequest = { filingMenuOpen = false }) {
+                OrbitDropdownMenu(expanded = filingMenuOpen, onDismissRequest = { filingMenuOpen = false }) {
                     FilingStatus.entries.forEach { status ->
                         DropdownMenuItem(
                             text = { Text(status.displayName) },
@@ -136,7 +136,7 @@ fun OnboardingTaxDeductionsStep(
                     value = selectedStateLabel,
                     onClick = { haptics.tick(); stateMenuOpen = true }
                 )
-                DropdownMenu(expanded = stateMenuOpen, onDismissRequest = { stateMenuOpen = false }) {
+                OrbitDropdownMenu(expanded = stateMenuOpen, onDismissRequest = { stateMenuOpen = false }) {
                     MhaTaxEngine.US_STATES.forEach { (code, name) ->
                         DropdownMenuItem(
                             text = { Text("$code — $name") },

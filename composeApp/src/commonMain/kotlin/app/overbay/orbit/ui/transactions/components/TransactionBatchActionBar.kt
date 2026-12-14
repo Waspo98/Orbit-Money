@@ -25,7 +25,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
+import app.overbay.orbit.ui.components.OrbitDropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -155,7 +155,7 @@ fun TransactionBatchActionBar(
                             Text("Categorize")
                         }
 
-                        DropdownMenu(
+                        OrbitDropdownMenu(
                             expanded = showCategoryPicker,
                             onDismissRequest = onDismissCategoryPicker
                         ) {

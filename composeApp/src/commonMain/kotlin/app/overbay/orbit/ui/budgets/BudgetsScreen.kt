@@ -14,7 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
+import app.overbay.orbit.ui.components.OrbitDropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -122,37 +122,35 @@ fun BudgetsScreen(
                                 modifier = Modifier.fillMaxSize()
                             )
 
-                            if (state.showMonthMenu) {
-                                DropdownMenu(
-                                    expanded = true,
-                                    onDismissRequest = { viewModel.setShowMonthMenu(false) }
-                                ) {
-                                    state.activeMonths.forEach { m ->
-                                        val isSelected = m == state.selectedMonth
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(
-                                                    text = LocalDateUtils.formatMonthLabel(m),
-                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            OrbitDropdownMenu(
+                                expanded = state.showMonthMenu,
+                                onDismissRequest = { viewModel.setShowMonthMenu(false) }
+                            ) {
+                                state.activeMonths.forEach { m ->
+                                    val isSelected = m == state.selectedMonth
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = LocalDateUtils.formatMonthLabel(m),
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        },
+                                        trailingIcon = if (isSelected) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(18.dp)
                                                 )
-                                            },
-                                            trailingIcon = if (isSelected) {
-                                                {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Check,
-                                                        contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.primary,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                }
-                                            } else null,
-                                            onClick = {
-                                                viewModel.jumpToMonth(m)
-                                                viewModel.setShowMonthMenu(false)
                                             }
-                                        )
-                                    }
+                                        } else null,
+                                        onClick = {
+                                            viewModel.jumpToMonth(m)
+                                            viewModel.setShowMonthMenu(false)
+                                        }
+                                    )
                                 }
                             }
                         }

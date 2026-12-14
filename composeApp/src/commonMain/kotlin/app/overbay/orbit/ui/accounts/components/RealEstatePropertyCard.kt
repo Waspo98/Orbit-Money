@@ -23,7 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.DropdownMenu
+import app.overbay.orbit.ui.components.OrbitDropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -373,7 +373,7 @@ private fun LinkedPropertyLoanSubRow(
                     }
                 }
 
-                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                OrbitDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                     DropdownMenuItem(text = { Text("Account Details") }, onClick = { menuExpanded = false; onInspect() })
                     if (hasClosureAlert) {
                         DropdownMenuItem(text = { Text("Review Payoff / Closure") }, onClick = { menuExpanded = false; onReviewClosure() })

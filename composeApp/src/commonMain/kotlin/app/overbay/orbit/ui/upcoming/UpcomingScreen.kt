@@ -15,7 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
+import app.overbay.orbit.ui.components.OrbitDropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -151,75 +151,73 @@ fun UpcomingScreen(
                                     badgeCount = activeFilterCount
                                 )
 
-                                if (state.showFilterMenu) {
-                                    DropdownMenu(
-                                        expanded = true,
-                                        onDismissRequest = { viewModel.setShowFilterMenu(false) }
-                                    ) {
-                                        UpcomingFilter.entries.forEach { option ->
-                                            val selected = state.selectedFilter == option
-                                            DropdownMenuItem(
-                                                text = {
-                                                    Text(
-                                                        text = option.label,
-                                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                                    )
-                                                },
-                                                trailingIcon = if (selected) {
-                                                    {
-                                                        Icon(
-                                                            imageVector = Icons.Default.Check,
-                                                            contentDescription = null,
-                                                            tint = MaterialTheme.colorScheme.primary,
-                                                            modifier = Modifier.size(18.dp)
-                                                        )
-                                                    }
-                                                } else null,
-                                                onClick = {
-                                                    viewModel.setFilter(option)
-                                                    viewModel.setShowFilterMenu(false)
-                                                }
-                                            )
-                                        }
-
-                                        if (state.selectedDateFilter != null) {
-                                            DropdownMenuItem(
-                                                text = {
-                                                    Text(
-                                                        text = "Clear Date Filter (${state.selectedDateFilter})",
-                                                        color = MaterialTheme.colorScheme.error,
-                                                        fontWeight = FontWeight.SemiBold
-                                                    )
-                                                },
-                                                onClick = {
-                                                    viewModel.setSelectedDateFilter(null)
-                                                    viewModel.setShowFilterMenu(false)
-                                                }
-                                            )
-                                        }
-
-                                        HorizontalDivider()
+                                OrbitDropdownMenu(
+                                    expanded = state.showFilterMenu,
+                                    onDismissRequest = { viewModel.setShowFilterMenu(false) }
+                                ) {
+                                    UpcomingFilter.entries.forEach { option ->
+                                        val selected = state.selectedFilter == option
                                         DropdownMenuItem(
-                                            leadingIcon = {
-                                                Icon(
-                                                    imageVector = Icons.Default.Add,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            },
                                             text = {
                                                 Text(
-                                                    text = "Add From Transaction",
-                                                    fontWeight = FontWeight.Medium
+                                                    text = option.label,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                                 )
                                             },
+                                            trailingIcon = if (selected) {
+                                                {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Check,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            } else null,
                                             onClick = {
+                                                viewModel.setFilter(option)
                                                 viewModel.setShowFilterMenu(false)
-                                                viewModel.openAddFromTxModal()
                                             }
                                         )
                                     }
+
+                                    if (state.selectedDateFilter != null) {
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = "Clear Date Filter (${state.selectedDateFilter})",
+                                                    color = MaterialTheme.colorScheme.error,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            },
+                                            onClick = {
+                                                viewModel.setSelectedDateFilter(null)
+                                                viewModel.setShowFilterMenu(false)
+                                            }
+                                        )
+                                    }
+
+                                    HorizontalDivider()
+                                    DropdownMenuItem(
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Default.Add,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        text = {
+                                            Text(
+                                                text = "Add From Transaction",
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        },
+                                        onClick = {
+                                            viewModel.setShowFilterMenu(false)
+                                            viewModel.openAddFromTxModal()
+                                        }
+                                    )
                                 }
                             }
 

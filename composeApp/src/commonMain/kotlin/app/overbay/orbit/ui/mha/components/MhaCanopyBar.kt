@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.DropdownMenu
+import app.overbay.orbit.ui.components.OrbitDropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,7 +46,7 @@ internal fun RowScope.MhaCanopyBar(
             modifier = Modifier.fillMaxSize()
         )
 
-        DropdownMenu(
+        OrbitDropdownMenu(
             expanded = showYearMenu,
             onDismissRequest = { onToggleYearMenu(false) }
         ) {
