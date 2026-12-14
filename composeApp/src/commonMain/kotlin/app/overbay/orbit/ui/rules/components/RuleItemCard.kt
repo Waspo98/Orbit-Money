@@ -17,8 +17,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.layout.PaddingValues
+import app.overbay.orbit.ui.components.OrbitSectionCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -90,26 +90,15 @@ fun RuleItemCard(
         label = "ruleBadgeContent"
     )
 
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(
-                if (onClick != null) {
-                    Modifier.clickable {
-                        haptics.tick()
-                        onClick()
-                    }
-                } else {
-                    Modifier
-                }
-            ),
+    OrbitSectionCard(
+        modifier = modifier.fillMaxWidth(),
+        onCardClick = onClick,
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.5.dp, cardBorderColor),
-        colors = CardDefaults.cardColors(
-            containerColor = cardContainerColor
-        )
+        containerColor = cardContainerColor,
+        contentPadding = PaddingValues(16.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,

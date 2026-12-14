@@ -297,7 +297,7 @@ private fun CustomAccentThemeCard(
                     Icon(
                         imageVector = OrbitIcons.Palette,
                         contentDescription = null,
-                        tint = androidx.compose.ui.graphics.Color.White,
+                        tint = OrbitTheme.colors.logoBacking,
                         modifier = Modifier.size(18.dp)
                     )
                 }

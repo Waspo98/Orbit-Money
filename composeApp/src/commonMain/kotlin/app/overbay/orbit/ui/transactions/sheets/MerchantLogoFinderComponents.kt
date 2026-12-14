@@ -164,7 +164,7 @@ internal fun MerchantLogoPreviewAndToolsRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color.White,
+                    color = OrbitTheme.colors.logoBacking,
                     border = BorderStroke(1.dp, OrbitTheme.colors.cardBorder),
                     modifier = Modifier.size(48.dp)
                 ) {
@@ -249,7 +249,7 @@ internal fun CandidateLogoRow(
         ) {
             Surface(
                 shape = RoundedCornerShape(8.dp),
-                color = Color.White,
+                color = OrbitTheme.colors.logoBacking,
                 border = BorderStroke(1.dp, OrbitTheme.colors.cardBorder),
                 modifier = Modifier.size(36.dp)
             ) {

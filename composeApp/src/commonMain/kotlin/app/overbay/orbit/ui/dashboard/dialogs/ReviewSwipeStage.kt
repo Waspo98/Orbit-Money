@@ -141,6 +141,7 @@ internal fun ReviewSwipeStage(
         activeExitJob[0] = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             animOffsetX.snapTo(startX)
             isDragging = false
+            // Directional off-screen fling accelerates out without bouncing back into the viewport
             animOffsetX.animateTo(
                 targetValue = targetX,
                 animationSpec = tween(

@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import app.overbay.orbit.data.model.Category
 import app.overbay.orbit.data.model.CategoryEmojiMapper
 import app.overbay.orbit.theme.OrbitSprings
+import app.overbay.orbit.theme.bestOnColor
 import app.overbay.orbit.theme.toComposeColor
 import app.overbay.orbit.ui.components.OrbitActionChip
 import app.overbay.orbit.ui.components.OrbitModalScaffold
@@ -319,7 +320,7 @@ private fun CategoryEditorFormFields(
                         Icon(
                             imageVector = Icons.Default.Check,
                             contentDescription = "Selected",
-                            tint = Color.White,
+                            tint = bestOnColor(color),
                             modifier = Modifier.size(18.dp)
                         )
                     }

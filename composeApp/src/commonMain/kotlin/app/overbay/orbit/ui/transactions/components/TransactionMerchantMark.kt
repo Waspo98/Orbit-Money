@@ -129,7 +129,7 @@ fun TransactionMerchantMark(
         if (showLogo && logoUrl != null) {
             Surface(
                 shape = shape,
-                color = Color.White,
+                color = OrbitTheme.colors.logoBacking,
                 border = BorderStroke(1.dp, OrbitTheme.colors.cardBorder),
                 modifier = Modifier.size(size).then(clickModifier)
             ) {

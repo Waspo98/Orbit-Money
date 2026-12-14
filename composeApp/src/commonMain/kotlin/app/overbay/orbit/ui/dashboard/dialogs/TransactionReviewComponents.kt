@@ -117,7 +117,7 @@ internal fun ReviewTransactionCardContent(
                     val hasLogo = !txn.merchantLogoUrl.isNullOrBlank()
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = if (hasLogo) Color.White else catColor.copy(alpha = 0.14f),
+                        color = if (hasLogo) colors.logoBacking else catColor.copy(alpha = 0.14f),
                         border = BorderStroke(1.dp, colors.cardBorder),
                         modifier = Modifier.size(54.dp)
                     ) {

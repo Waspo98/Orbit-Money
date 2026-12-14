@@ -26,8 +26,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.layout.PaddingValues
+import app.overbay.orbit.ui.components.OrbitSectionCard
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -127,11 +127,13 @@ fun AccountGroupSection(
         label = "groupHeaderPad"
     )
 
-    Card(
+    OrbitSectionCard(
         modifier = modifier.fillMaxWidth(),
+        edgeToEdgeContent = true,
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, OrbitTheme.colors.cardBorder)
+        containerColor = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, OrbitTheme.colors.cardBorder),
+        contentPadding = PaddingValues(0.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // Group Header Row

@@ -2,9 +2,7 @@ package app.overbay.orbit.ui.onboarding.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -196,10 +194,7 @@ fun OnboardingStepDots(
             val isPast = index < currentIndex
             val dotWidth by animateDpAsState(
                 targetValue = if (isSelected) activeWidth else inactiveWidth,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioLowBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                ),
+                animationSpec = OrbitSprings.DpSpatialFast,
                 label = "onboardingDotWidth"
             )
             val dotColor by animateColorAsState(
@@ -208,7 +203,7 @@ fun OnboardingStepDots(
                     isPast -> MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
                     else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                 },
-                animationSpec = spring(stiffness = Spring.StiffnessLow),
+                animationSpec = OrbitSprings.ColorEffectsDefault,
                 label = "onboardingDotColor"
             )
             Box(
