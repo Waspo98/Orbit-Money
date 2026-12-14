@@ -64,8 +64,8 @@ android {
         applicationId = if (isBeta) "app.overbay.orbit.beta" else "app.overbay.orbit"
         minSdk = 24
         targetSdk = 36
-        versionCode = 2
-        versionName = if (isBeta) "0.9.3-beta" else "0.9.3"
+        versionCode = 3
+        versionName = if (isBeta) "0.9.4-beta" else "0.9.4"
         manifestPlaceholders["appName"] = if (isBeta) "Orbit Beta" else "Orbit Money"
         manifestPlaceholders["appScheme"] = if (isBeta) "orbitmoneybeta" else "orbitmoney"
     }
