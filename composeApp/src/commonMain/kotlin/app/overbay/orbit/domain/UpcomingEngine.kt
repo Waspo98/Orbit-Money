@@ -535,7 +535,7 @@ object UpcomingEngine {
         existingMerchants: Set<String> = emptySet(),
         todayDate: String = "",
         categoryMap: Map<Long, Category> = emptyMap(),
-        maxCandidates: Int? = 30
+        maxCandidates: Int? = null
     ): List<RecurringCandidate> = UpcomingSuggestionEngine.detectRecurringCandidates(
         transactions = transactions,
         existingMerchants = existingMerchants,

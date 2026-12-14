@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.overbay.orbit.data.model.UpcomingItem
 import app.overbay.orbit.data.model.UpcomingKind
+import app.overbay.orbit.domain.CardCycleStatus
 import app.overbay.orbit.domain.LocalDateUtils
 import app.overbay.orbit.domain.UpcomingEngine
 import app.overbay.orbit.theme.OrbitSprings
@@ -43,6 +44,7 @@ fun UpcomingCalendarStrip(
     selectedDate: String?,
     items: List<UpcomingItem>,
     onSelectDate: (String?) -> Unit,
+    annualFees: List<CardCycleStatus> = emptyList(),
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalOrbitHaptics.current
@@ -57,13 +59,17 @@ fun UpcomingCalendarStrip(
     val endDateIso = dates.last()
     val colors = OrbitTheme.colors
 
-    val (incomeDates, expenseDates) = remember(items, todayIso, endDateIso) {
+    val (incomeDates, expenseDates) = remember(items, annualFees, todayIso, endDateIso) {
         val inc = mutableSetOf<String>()
         val exp = mutableSetOf<String>()
         items.forEach { item ->
             val isInc = item.direction.equals("income", ignoreCase = true) || item.kind == UpcomingKind.INCOME
             val projected = UpcomingEngine.generateDates(item, todayIso, endDateIso)
             if (isInc) inc.addAll(projected) else exp.addAll(projected)
+        }
+        annualFees.forEach { fee ->
+            val feeIso = fee.nextAnnualFeeDate?.let { LocalDateUtils.formatIsoDate(it) }
+            if (feeIso != null && feeIso in todayIso..endDateIso) exp.add(feeIso)
         }
         inc to exp
     }

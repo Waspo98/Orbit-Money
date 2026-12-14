@@ -243,13 +243,16 @@ fun UpcomingScreen(
                             contentPadding = PaddingValues(start = startPad, end = endPad, top = 12.dp, bottom = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            // 4-Stat Summary Hero Row/Grid (Income, Giving, Bills, Subscriptions)
+                            // Summary Hero Grid (Income, Giving, Bills, Subscriptions, Card Annual Fees)
                             item(key = "upcoming_summary_stats", contentType = "summary_stats") {
                                 UpcomingSummaryStatsGrid(
                                     incomeCents = state.upcomingIncomeCents,
                                     givingCents = state.upcomingGivingCents,
                                     billsCents = state.upcomingBillsCents,
                                     subscriptionsCents = state.upcomingSubscriptionsCents,
+                                    annualFeesCents = state.upcomingAnnualFeesCents,
+                                    yearlyAnnualFeesCents = state.cardAnnualFees.sumOf { kotlin.math.abs(it.annualFeeCents) },
+                                    annualFeeCardCount = state.cardAnnualFees.size,
                                     selectedFilter = state.selectedFilter,
                                     onFilterSelected = { viewModel.setFilter(it) },
                                     modifier = Modifier.padding(bottom = 2.dp)
@@ -287,6 +290,7 @@ fun UpcomingScreen(
                                     selectedDate = state.selectedDateFilter,
                                     items = state.activeItems,
                                     onSelectDate = { viewModel.setSelectedDateFilter(it) },
+                                    annualFees = state.cardAnnualFees,
                                     modifier = Modifier.padding(bottom = 2.dp)
                                 )
                             }
@@ -332,6 +336,8 @@ fun UpcomingScreen(
                                 onReviewCandidate = { viewModel.reviewCandidate(it) },
                                 onDismissCandidate = { candidate -> viewModel.dismissCandidate(candidate) },
                                 onOpenSuggestionsSheet = { viewModel.openSuggestionsSheet() },
+                                cardAnnualFees = state.cardAnnualFees,
+                                onNavigate = onNavigate,
                                 projectedAmounts = state.projectedAmounts,
                                 itemStableKeys = state.itemStableKeys,
                                 inspectingItemId = if (isTwoPane) state.inspectingItemId else null

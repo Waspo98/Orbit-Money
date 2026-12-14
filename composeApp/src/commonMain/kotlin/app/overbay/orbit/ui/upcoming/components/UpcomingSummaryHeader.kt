@@ -36,6 +36,9 @@ fun UpcomingSummaryStatsGrid(
     givingCents: Cents,
     billsCents: Cents,
     subscriptionsCents: Cents,
+    annualFeesCents: Cents = 0L,
+    yearlyAnnualFeesCents: Cents = 0L,
+    annualFeeCardCount: Int = 0,
     selectedFilter: UpcomingFilter = UpcomingFilter.ALL,
     onFilterSelected: (UpcomingFilter) -> Unit = {},
     modifier: Modifier = Modifier
@@ -105,6 +108,26 @@ fun UpcomingSummaryStatsGrid(
                 modifier = Modifier.weight(1f)
             )
         }
+        if (annualFeeCardCount > 0 || annualFeesCents > 0L) {
+            val subCaption = if (yearlyAnnualFeesCents > 0L) {
+                "${MoneyUtils.formatCents(yearlyAnnualFeesCents, showCents = false)}/yr across $annualFeeCardCount card${if (annualFeeCardCount == 1) "" else "s"}"
+            } else {
+                null
+            }
+            UpcomingStatCard(
+                label = "Credit Card Annual Fees",
+                cents = annualFeesCents,
+                color = colors.expense,
+                prefix = "-",
+                subtitle = subCaption,
+                isSelected = selectedFilter == UpcomingFilter.ANNUAL_FEES,
+                onClick = {
+                    haptics.tick()
+                    onFilterSelected(if (selectedFilter == UpcomingFilter.ANNUAL_FEES) UpcomingFilter.ALL else UpcomingFilter.ANNUAL_FEES)
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 
@@ -114,6 +137,7 @@ private fun UpcomingStatCard(
     cents: Cents,
     color: androidx.compose.ui.graphics.Color,
     prefix: String,
+    subtitle: String? = null,
     isSelected: Boolean = false,
     onClick: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -128,22 +152,35 @@ private fun UpcomingStatCard(
         ),
         modifier = modifier
     ) {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            val display = if (cents > 0L) "$prefix${MoneyUtils.formatCents(cents, showCents = false)}" else "$0"
-            Text(
-                text = display,
-                style = TabularNumStyle.copy(
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = color
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            )
+                Spacer(modifier = Modifier.height(2.dp))
+                val display = if (cents > 0L) "$prefix${MoneyUtils.formatCents(cents, showCents = false)}" else "$0"
+                Text(
+                    text = display,
+                    style = TabularNumStyle.copy(
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = color
+                    )
+                )
+            }
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }

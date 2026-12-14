@@ -41,13 +41,15 @@ data class UpcomingCashFlowSummary(
     val restOfMonthGivingCents: Cents = 0L,
     val restOfMonthBillsCents: Cents = 0L,
     val restOfMonthSubscriptionsCents: Cents = 0L,
+    val restOfMonthAnnualFeesCents: Cents = 0L,
     val next30DaysIncomeCents: Cents = 0L,
     val next30DaysExpenseCents: Cents = 0L,
     val next30DaysNetCents: Cents = 0L,
     val next30DaysCount: Int = 0,
     val next30DaysGivingCents: Cents = 0L,
     val next30DaysBillsCents: Cents = 0L,
-    val next30DaysSubscriptionsCents: Cents = 0L
+    val next30DaysSubscriptionsCents: Cents = 0L,
+    val next30DaysAnnualFeesCents: Cents = 0L
 )
 
 object UpcomingScheduleHelper {
@@ -353,7 +355,8 @@ object UpcomingScheduleHelper {
         transactions: List<Transaction>,
         todayDate: String = LocalDateUtils.todayIsoDate(),
         categoryMap: Map<Long, Category> = emptyMap(),
-        precomputedAmounts: Map<Long, ProjectedAmountResult>? = null
+        precomputedAmounts: Map<Long, ProjectedAmountResult>? = null,
+        cardAnnualFees: List<CardCycleStatus> = emptyList()
     ): UpcomingCashFlowSummary {
         val today = LocalDateUtils.parseIsoDate(todayDate) ?: return UpcomingCashFlowSummary()
         val daysInCurMonth = LocalDateUtils.daysInMonth(today.year, today.monthNumber)
@@ -366,6 +369,7 @@ object UpcomingScheduleHelper {
         var romGiving = 0L
         var romBills = 0L
         var romSubs = 0L
+        var romAnnualFees = 0L
 
         var n30Income = 0L
         var n30Expense = 0L
@@ -373,6 +377,7 @@ object UpcomingScheduleHelper {
         var n30Giving = 0L
         var n30Bills = 0L
         var n30Subs = 0L
+        var n30AnnualFees = 0L
 
         val active = items.filter { it.status == UpcomingStatus.ACTIVE }
 
@@ -419,6 +424,22 @@ object UpcomingScheduleHelper {
             }
         }
 
+        for (card in cardAnnualFees) {
+            val feeCents = abs(card.annualFeeCents)
+            val feeDateIso = card.nextAnnualFeeDate?.let { LocalDateUtils.formatIsoDate(it) } ?: continue
+            if (feeCents <= 0L) continue
+            if (feeDateIso in todayDate..endOfMonthIso) {
+                romExpense += feeCents
+                romAnnualFees += feeCents
+                romCount++
+            }
+            if (feeDateIso in todayDate..next30DaysIso) {
+                n30Expense += feeCents
+                n30AnnualFees += feeCents
+                n30Count++
+            }
+        }
+
         return UpcomingCashFlowSummary(
             restOfMonthIncomeCents = romIncome,
             restOfMonthExpenseCents = romExpense,
@@ -427,13 +448,15 @@ object UpcomingScheduleHelper {
             restOfMonthGivingCents = romGiving,
             restOfMonthBillsCents = romBills,
             restOfMonthSubscriptionsCents = romSubs,
+            restOfMonthAnnualFeesCents = romAnnualFees,
             next30DaysIncomeCents = n30Income,
             next30DaysExpenseCents = n30Expense,
             next30DaysNetCents = n30Income - n30Expense,
             next30DaysCount = n30Count,
             next30DaysGivingCents = n30Giving,
             next30DaysBillsCents = n30Bills,
-            next30DaysSubscriptionsCents = n30Subs
+            next30DaysSubscriptionsCents = n30Subs,
+            next30DaysAnnualFeesCents = n30AnnualFees
         )
     }
 

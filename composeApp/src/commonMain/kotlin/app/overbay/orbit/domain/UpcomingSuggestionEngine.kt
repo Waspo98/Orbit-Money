@@ -14,9 +14,8 @@ import kotlin.math.roundToInt
 
 object UpcomingSuggestionEngine {
 
-    private const val MIN_CONFIDENCE = 40
+    const val MIN_CONFIDENCE = 75
     private const val MAX_CONFIDENCE = 95
-    private const val MAX_CANDIDATES = 30
     private const val SINGLE_HIT_RECENCY_DAYS = 45
 
     private val BANK_NOISE_REGEX = Regex(
@@ -178,7 +177,7 @@ object UpcomingSuggestionEngine {
         existingMerchants: Set<String> = emptySet(),
         todayDate: String = "",
         categoryMap: Map<Long, Category> = emptyMap(),
-        maxCandidates: Int? = MAX_CANDIDATES
+        maxCandidates: Int? = null
     ): List<RecurringCandidate> {
         val activeTxns = transactions.filter {
             !it.effectiveIsIgnored && !it.effectiveIsTransfer && it.effectiveAmountCents != 0L
@@ -388,6 +387,7 @@ object UpcomingSuggestionEngine {
         val kind = matched.first
         val frequency = matched.second
         val (confidence, reason) = matched.third
+        if (confidence < MIN_CONFIDENCE) return null
         val (freqInterval, freqUnit) = frequencyUnitPair(frequency, 30.0)
         val nextDate = projectNextFutureDate(tx.effectiveDate, effectiveToday, frequency, freqInterval, freqUnit)
 

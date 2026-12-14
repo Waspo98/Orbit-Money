@@ -98,6 +98,27 @@ class UpcomingViewModel(
             .take(60)
     }.distinctUntilChanged().flowOn(computeDispatcher)
 
+    private val derivedTxDataFlow = combine(
+        rawDetectedCandidatesFlow,
+        recentTxnsFlow
+    ) { rawDetected, recentTxns -> rawDetected to recentTxns }
+
+    private val cardCycleBundleFlow = combine(
+        repository.accounts,
+        repository.transactions,
+        resolvedTodayFlow,
+        repository.snapshot
+    ) { accounts, transactions, today, snap ->
+        val statuses = CreditCardCycleEngine.summarize(accounts, transactions, today, snap.householdMembers).second
+        val payments = statuses
+            .filter { it.daysUntilDue != null && it.daysUntilDue in 0..35 }
+            .sortedBy { it.daysUntilDue }
+        val annualFees = statuses
+            .filter { it.annualFeeCents > 0L }
+            .sortedWith(compareBy<CardCycleStatus> { it.daysUntilAnnualFee ?: Int.MAX_VALUE }.thenBy { it.cardTitle })
+        payments to annualFees
+    }.distinctUntilChanged().flowOn(computeDispatcher)
+
     private val dataFlow = combine(
         repository.upcomingItems,
         repository.transactions,
@@ -110,10 +131,12 @@ class UpcomingViewModel(
     private val computedCoreFlow = combine(
         dataFlow,
         _dismissedKeys,
-        rawDetectedCandidatesFlow,
-        recentTxnsFlow,
+        derivedTxDataFlow,
+        cardCycleBundleFlow,
         resolvedTodayFlow
-    ) { data, localDismissed, rawDetected, recentTxns, today ->
+    ) { data, localDismissed, derivedTx, cardCycleBundle, today ->
+        val (rawDetected, recentTxns) = derivedTx
+        val (cardPayments, cardAnnualFees) = cardCycleBundle
         val todayIso = LocalDateUtils.formatIsoDate(today)
         val categoryMap = data.categories.associateBy { it.id }
         val accountMap = data.accounts.associateBy { it.id }
@@ -137,13 +160,12 @@ class UpcomingViewModel(
         }.toSet()
         val blockedKeys = itemKeys + allDismissed
 
-        val detected = rawDetected.asSequence()
+        val detected = rawDetected
             .filterNot { UpcomingSuggestionEngine.matchesExistingOrDismissed(it.merchant, it.direction, blockedKeys) }
-            .take(30)
-            .toList()
 
         val snapshotSuggestions = repository.snapshot.value.upcomingSuggestions.filterNot { suggestion ->
-            UpcomingSuggestionEngine.matchesExistingOrDismissed(suggestion.merchant, suggestion.direction, blockedKeys)
+            suggestion.confidenceScore < UpcomingSuggestionEngine.MIN_CONFIDENCE ||
+                UpcomingSuggestionEngine.matchesExistingOrDismissed(suggestion.merchant, suggestion.direction, blockedKeys)
         }
         val mergedSuggestions = (detected + snapshotSuggestions)
             .distinctBy { UpcomingSuggestionEngine.canonicalSuggestionKey(it.merchant, it.direction) }
@@ -164,17 +186,13 @@ class UpcomingViewModel(
             }
         }
 
-        val cashFlow = UpcomingScheduleHelper.calculateCashFlow(data.items, data.transactions, todayIso, categoryMap, projectedAmounts)
+        val cashFlow = UpcomingScheduleHelper.calculateCashFlow(
+            data.items, data.transactions, todayIso, categoryMap, projectedAmounts, cardAnnualFees
+        )
 
         UpcomingComputedCore(
-            data = data,
-            categoryMap = categoryMap,
-            accountMap = accountMap,
-            effectiveOccurrences = effectiveOccurrences,
-            mergedSuggestions = mergedSuggestions,
-            projectedAmounts = projectedAmounts,
-            cashFlow = cashFlow,
-            recentTxns = recentTxns
+            data, categoryMap, accountMap, effectiveOccurrences, mergedSuggestions,
+            projectedAmounts, cashFlow, recentTxns, cardPayments, cardAnnualFees
         )
     }.flowOn(computeDispatcher)
 
@@ -187,18 +205,6 @@ class UpcomingViewModel(
     ) { filter, date, editing, showSheet, reconciling ->
         UpcomingControlBundle(filter, date, editing, showSheet, reconciling)
     }
-
-    private val cardPaymentsFlow = combine(
-        repository.accounts,
-        repository.transactions,
-        resolvedTodayFlow,
-        repository.snapshot
-    ) { accounts, transactions, today, snap ->
-        CreditCardCycleEngine.summarize(accounts, transactions, today, snap.householdMembers)
-            .second
-            .filter { it.daysUntilDue != null && it.daysUntilDue in 0..35 }
-            .sortedBy { it.daysUntilDue }
-    }.distinctUntilChanged().flowOn(computeDispatcher)
 
     private val suggestionsUiFlow = combine(
         _showSuggestionsSheet,
@@ -248,6 +254,7 @@ class UpcomingViewModel(
                 UpcomingFilter.SUBSCRIPTIONS -> isSub
                 UpcomingFilter.BILLS -> isBill
                 UpcomingFilter.SUGGESTIONS -> true
+                UpcomingFilter.ANNUAL_FEES -> false
             }
             if (!matchesFilter) return@filter false
             if (control.date != null) {
@@ -264,15 +271,26 @@ class UpcomingViewModel(
             emptyList()
         }
 
+        val filteredAnnualFees = if (control.date != null) {
+            core.cardAnnualFees.filter { fee ->
+                fee.nextAnnualFeeDate?.let { LocalDateUtils.formatIsoDate(it) } == control.date
+            }
+        } else {
+            core.cardAnnualFees
+        }
+
         val isRom = cfPeriod == UpcomingCashFlowPeriod.REST_OF_MONTH
         val periodIncome = if (isRom) core.cashFlow.restOfMonthIncomeCents else core.cashFlow.next30DaysIncomeCents
         val periodExpense = if (isRom) core.cashFlow.restOfMonthExpenseCents else core.cashFlow.next30DaysExpenseCents
         val periodGiving = if (isRom) core.cashFlow.restOfMonthGivingCents else core.cashFlow.next30DaysGivingCents
         val periodBills = if (isRom) core.cashFlow.restOfMonthBillsCents else core.cashFlow.next30DaysBillsCents
         val periodSubs = if (isRom) core.cashFlow.restOfMonthSubscriptionsCents else core.cashFlow.next30DaysSubscriptionsCents
+        val periodAnnualFees = if (isRom) core.cashFlow.restOfMonthAnnualFeesCents else core.cashFlow.next30DaysAnnualFeesCents
         val periodNet = if (isRom) core.cashFlow.restOfMonthNetCents else core.cashFlow.next30DaysNetCents
 
         UpcomingUiState(
+            cardPayments = core.cardPayments,
+            cardAnnualFees = filteredAnnualFees,
             items = filtered,
             occurrences = core.effectiveOccurrences,
             candidates = core.mergedSuggestions,
@@ -286,6 +304,7 @@ class UpcomingViewModel(
             upcomingGivingCents = periodGiving,
             upcomingBillsCents = periodBills,
             upcomingSubscriptionsCents = periodSubs,
+            upcomingAnnualFeesCents = periodAnnualFees,
             totalUpcomingExpenseCents = periodExpense,
             totalUpcomingIncomeCents = periodIncome,
             netCashflowProjectionCents = periodNet,
@@ -303,7 +322,7 @@ class UpcomingViewModel(
             showAddFromTxModal = showAddFromTx,
             recentTransactions = core.recentTxns,
             candidatesByKind = core.mergedSuggestions.groupBy { it.kind },
-            highConfidenceCandidateCount = core.mergedSuggestions.count { it.confidenceScore >= 70 && !it.isSingleHitDiscovery },
+            highConfidenceCandidateCount = core.mergedSuggestions.count { it.confidenceScore >= 75 && !it.isSingleHitDiscovery },
             showSuggestionsSheet = suggestionsUi.showSuggestionsSheet,
             isSuggestionsBannerDismissed = suggestionsUi.isSuggestionsBannerDismissed,
             snackbarEvent = suggestionsUi.snackbarEvent,
@@ -311,8 +330,6 @@ class UpcomingViewModel(
             itemStableKeys = suggestionsUi.itemStableKeys,
             isLoading = false
         )
-    }.combine(cardPaymentsFlow) { state, cardPayments ->
-        state.copy(cardPayments = cardPayments)
     }.flowOn(computeDispatcher).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -465,7 +482,7 @@ class UpcomingViewModel(
 
     fun acceptHighConfidenceCandidates() {
         val allBefore = uiState.value.candidates
-        val high = allBefore.filter { it.confidenceScore >= 70 && !it.isSingleHitDiscovery }
+        val high = allBefore.filter { it.confidenceScore >= UpcomingSuggestionEngine.MIN_CONFIDENCE && !it.isSingleHitDiscovery }
         if (high.isEmpty()) return
         val claimed = high.mapNotNull { c ->
             val key = c.key.ifBlank { UpcomingSuggestionEngine.canonicalSuggestionKey(c.merchant, c.direction) }
@@ -566,6 +583,6 @@ class UpcomingViewModel(
 }
 
 private data class UpcomingDataBundle(val items: List<UpcomingItem>, val transactions: List<Transaction>, val categories: List<Category>, val accounts: List<Account>)
-private data class UpcomingComputedCore(val data: UpcomingDataBundle, val categoryMap: Map<Long, Category>, val accountMap: Map<Long, Account>, val effectiveOccurrences: List<ProjectedOccurrence>, val mergedSuggestions: List<RecurringCandidate>, val projectedAmounts: Map<Long, ProjectedAmountResult>, val cashFlow: UpcomingCashFlowSummary, val recentTxns: List<Transaction>)
+private data class UpcomingComputedCore(val data: UpcomingDataBundle, val categoryMap: Map<Long, Category>, val accountMap: Map<Long, Account>, val effectiveOccurrences: List<ProjectedOccurrence>, val mergedSuggestions: List<RecurringCandidate>, val projectedAmounts: Map<Long, ProjectedAmountResult>, val cashFlow: UpcomingCashFlowSummary, val recentTxns: List<Transaction>, val cardPayments: List<CardCycleStatus>, val cardAnnualFees: List<CardCycleStatus>)
 private data class UpcomingControlBundle(val filter: UpcomingFilter, val date: String?, val editing: UpcomingItem?, val showSheet: Boolean, val reconciling: UpcomingItem?)
 private data class UpcomingSuggestionsUiBundle(val showSuggestionsSheet: Boolean, val isSuggestionsBannerDismissed: Boolean, val snackbarEvent: UpcomingSnackbarEvent?, val lastAcceptedItemIds: List<Long>, val itemStableKeys: Map<Long, Long>)

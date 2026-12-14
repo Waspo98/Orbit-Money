@@ -539,15 +539,80 @@ class UpcomingViewModelTest {
         assertEquals("Weekly Lawn Care", viewModel.uiState.value.items.first().name)
         viewModel.setSelectedDateFilter(null)
 
-        // Bulk accept with a remaining non-high-confidence candidate must keep Suggestions sheet open
+        // Bulk accept with all remaining candidates >= 75 closes Suggestions sheet when empty
         viewModel.openSuggestionsSheet()
         testScheduler.advanceUntilIdle()
         assertTrue(viewModel.uiState.value.showSuggestionsSheet)
-        assertEquals(2, viewModel.uiState.value.candidates.size)
+        assertEquals(1, viewModel.uiState.value.candidates.size) // single-hit Hulu (<75) excluded
         viewModel.acceptHighConfidenceCandidates()
         testScheduler.advanceUntilIdle()
-        assertEquals(1, viewModel.uiState.value.candidates.size)
-        assertTrue(viewModel.uiState.value.showSuggestionsSheet)
+        assertEquals(0, viewModel.uiState.value.candidates.size)
+        assertFalse(viewModel.uiState.value.showSuggestionsSheet)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun testCardAnnualFees_syncedFromCreditCardsIntoUpcomingAndCashFlow() = runTest(testDispatcher) {
+        val today = LocalDateUtils.todayLocalDate()
+        val feeIn10Days = LocalDateUtils.formatIsoDate(LocalDateUtils.addDays(today, 10))
+        val feeIn120Days = LocalDateUtils.formatIsoDate(LocalDateUtils.addDays(today, 120))
+
+        val cardSoon = Account(
+            id = 201L,
+            name = "Amex Platinum",
+            type = AccountType.CREDIT,
+            currentBalanceCents = -120_00L,
+            creditCardProfile = CreditCardProfile(
+                accountId = 201L,
+                cardName = "Amex Platinum",
+                annualFeeCents = 695_00L,
+                annualFeePostDate = feeIn10Days,
+                strategy = CreditCardStrategy(cardholder = "Neal")
+            )
+        )
+        val cardLater = Account(
+            id = 202L,
+            name = "Sapphire Preferred",
+            type = AccountType.CREDIT,
+            currentBalanceCents = -50_00L,
+            creditCardProfile = CreditCardProfile(
+                accountId = 202L,
+                cardName = "Sapphire Preferred",
+                annualFeeCents = 95_00L,
+                annualFeePostDate = feeIn120Days
+            )
+        )
+        val noFeeCard = Account(
+            id = 203L,
+            name = "Freedom Unlimited",
+            type = AccountType.CREDIT,
+            currentBalanceCents = -25_00L,
+            creditCardProfile = CreditCardProfile(accountId = 203L, annualFeeCents = 0L)
+        )
+        repository.saveAccount(cardLater)
+        repository.saveAccount(cardSoon)
+        repository.saveAccount(noFeeCard)
+
+        val collectJob = launch(testDispatcher) { viewModel.uiState.collect {} }
+        testScheduler.advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(2, state.cardAnnualFees.size)
+        assertEquals(201L, state.cardAnnualFees[0].accountId)
+        assertEquals(202L, state.cardAnnualFees[1].accountId)
+
+        // Switching to NEXT_30_DAYS includes the $695 fee due in 10 days (and excludes the 120-day fee)
+        viewModel.setCashFlowPeriod(UpcomingCashFlowPeriod.NEXT_30_DAYS)
+        testScheduler.advanceUntilIdle()
+        assertEquals(695_00L, viewModel.uiState.value.upcomingAnnualFeesCents)
+        assertEquals(695_00L, viewModel.uiState.value.totalUpcomingExpenseCents)
+
+        // Annual Fees filter clears generic items while keeping synced card annual fees
+        viewModel.setFilter(UpcomingFilter.ANNUAL_FEES)
+        testScheduler.advanceUntilIdle()
+        assertEquals(0, viewModel.uiState.value.items.size)
+        assertEquals(2, viewModel.uiState.value.cardAnnualFees.size)
 
         collectJob.cancel()
     }

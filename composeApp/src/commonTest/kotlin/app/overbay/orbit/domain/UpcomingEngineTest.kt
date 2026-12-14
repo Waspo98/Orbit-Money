@@ -204,12 +204,15 @@ class UpcomingEngineTest {
     }
 
     @Test
-    fun testSuggestionEngine_singleHitDiscoveryAndPunctuationDedupe() {
+    fun testSuggestionEngine_filtersBelowMinConfidence75AndDedupesPunctuation() {
         val txns = listOf(
+            // Single-hit discovery (score < 75) must now be excluded under MIN_CONFIDENCE = 75
             Transaction(id = 741L, accountId = 1L, originalDate = "2026-04-10", originalMerchant = "Spotify USA", originalAmountCents = -12_99L),
             Transaction(id = 742L, accountId = 1L, originalDate = "2026-04-12", originalMerchant = "Blue Bottle Coffee", originalAmountCents = -6_50L),
+            // Existing merchant with punctuation variants must be deduped
             Transaction(id = 743L, accountId = 1L, originalDate = "2026-02-05", originalMerchant = "AT&T WIRELESS #4421", originalAmountCents = -90_00L),
-            Transaction(id = 744L, accountId = 1L, originalDate = "2026-03-05", originalMerchant = "AT&T WIRELESS #4421", originalAmountCents = -90_00L)
+            Transaction(id = 744L, accountId = 1L, originalDate = "2026-03-05", originalMerchant = "AT&T WIRELESS #4421", originalAmountCents = -90_00L),
+            Transaction(id = 745L, accountId = 1L, originalDate = "2026-04-05", originalMerchant = "AT&T WIRELESS #4421", originalAmountCents = -90_00L)
         )
 
         val candidates = UpcomingEngine.detectRecurringCandidates(
@@ -217,14 +220,26 @@ class UpcomingEngineTest {
             existingMerchants = setOf("at&t wireless"),
             todayDate = "2026-04-20"
         )
-        val spotify = candidates.find { it.merchant.contains("spotify", ignoreCase = true) }
-        assertNotNull(spotify)
-        assertTrue(spotify.isSingleHitDiscovery)
-        assertEquals(UpcomingKind.SUBSCRIPTION, spotify.kind)
-
+        assertNull(candidates.find { it.merchant.contains("spotify", ignoreCase = true) })
         assertNull(candidates.find { it.merchant.contains("blue bottle", ignoreCase = true) })
         assertNull(candidates.find { it.merchant.contains("at&t", ignoreCase = true) || it.merchant.contains("at and t", ignoreCase = true) })
         assertFalse(candidates.any { it.merchant.contains("coffee", ignoreCase = true) })
+    }
+
+    @Test
+    fun testSuggestionEngine_returnsAllHighConfidenceCandidatesWithoutThirtyCap() {
+        val txns = buildList {
+            var id = 2000L
+            for (i in 1..35) {
+                val merchant = "Netflix Plan $i"
+                add(Transaction(id = id++, accountId = 1L, originalDate = "2026-02-10", originalMerchant = merchant, originalAmountCents = -15_99L))
+                add(Transaction(id = id++, accountId = 1L, originalDate = "2026-03-10", originalMerchant = merchant, originalAmountCents = -15_99L))
+                add(Transaction(id = id++, accountId = 1L, originalDate = "2026-04-10", originalMerchant = merchant, originalAmountCents = -15_99L))
+            }
+        }
+        val candidates = UpcomingEngine.detectRecurringCandidates(txns, todayDate = "2026-04-20")
+        assertEquals(35, candidates.size)
+        assertTrue(candidates.all { it.confidenceScore >= UpcomingSuggestionEngine.MIN_CONFIDENCE })
     }
 
     @Test
@@ -449,7 +464,7 @@ class UpcomingEngineTest {
         )
         assertEquals(UpcomingKind.BILL, gustoExpenseKind)
 
-        // Single-hit discovery must not match word-internal substrings or warehouse grocery trips
+        // Single-hit discovery & noisy merchants must all be excluded under MIN_CONFIDENCE = 75
         val categories = mapOf(
             1L to app.overbay.orbit.data.model.Category(id = 1L, name = "Dining"),
             2L to app.overbay.orbit.data.model.Category(id = 2L, name = "Groceries"),
@@ -461,7 +476,9 @@ class UpcomingEngineTest {
             Transaction(id = 1103L, accountId = 1L, originalDate = "2026-04-12", originalMerchant = "Costco Wholesale #102", originalAmountCents = -285_40L, originalCategoryId = 2L),
             Transaction(id = 1104L, accountId = 1L, originalDate = "2026-04-13", originalMerchant = "Enterprise Rent-A-Car", originalAmountCents = -190_00L),
             Transaction(id = 1105L, accountId = 1L, originalDate = "2026-04-14", originalMerchant = "Whole Foods Catering", originalAmountCents = -120_00L, originalCategoryId = 2L),
-            Transaction(id = 1106L, accountId = 1L, originalDate = "2026-04-15", originalMerchant = "Ring.com Protect Plan", originalAmountCents = -10_00L),
+            Transaction(id = 1106L, accountId = 1L, originalDate = "2026-02-15", originalMerchant = "Ring.com Protect Plan", originalAmountCents = -10_00L),
+            Transaction(id = 1108L, accountId = 1L, originalDate = "2026-03-15", originalMerchant = "Ring.com Protect Plan", originalAmountCents = -10_00L),
+            Transaction(id = 1109L, accountId = 1L, originalDate = "2026-04-15", originalMerchant = "Ring.com Protect Plan", originalAmountCents = -10_00L),
             Transaction(id = 1107L, accountId = 1L, originalDate = "2026-04-16", originalMerchant = "Netflix", originalAmountCents = 15_99L) // refund credit must not become expense subscription
         )
         val candidates = UpcomingEngine.detectRecurringCandidates(
@@ -479,5 +496,6 @@ class UpcomingEngineTest {
         assertNotNull(ring)
         assertEquals(UpcomingKind.SUBSCRIPTION, ring.kind)
         assertEquals("expense", ring.direction)
+        assertTrue(ring.confidenceScore >= UpcomingSuggestionEngine.MIN_CONFIDENCE)
     }
 }

@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.overbay.orbit.OrbitNavKey
 import app.overbay.orbit.data.model.Account
 import app.overbay.orbit.data.model.Category
 import app.overbay.orbit.data.model.RecurringCandidate
@@ -40,6 +41,7 @@ import app.overbay.orbit.data.model.UpcomingItem
 import app.overbay.orbit.data.model.UpcomingKind
 import app.overbay.orbit.data.model.displayEmoji
 import app.overbay.orbit.data.model.labelWithEmoji
+import app.overbay.orbit.domain.CardCycleStatus
 import app.overbay.orbit.domain.LocalDateUtils
 import app.overbay.orbit.domain.MoneyUtils
 import app.overbay.orbit.domain.ProjectedAmountResult
@@ -69,10 +71,34 @@ fun LazyListScope.upcomingTimelineItems(
     onReviewCandidate: (RecurringCandidate) -> Unit,
     onDismissCandidate: (RecurringCandidate) -> Unit,
     onOpenSuggestionsSheet: () -> Unit,
+    cardAnnualFees: List<CardCycleStatus> = emptyList(),
+    onNavigate: (OrbitNavKey) -> Unit = {},
     projectedAmounts: Map<Long, ProjectedAmountResult> = emptyMap(),
     itemStableKeys: Map<Long, Long> = emptyMap(),
     inspectingItemId: Long? = null
 ) {
+    if (selectedFilter == UpcomingFilter.ANNUAL_FEES) {
+        if (cardAnnualFees.isEmpty()) {
+            item(key = "upcoming_annual_fees_empty", contentType = "empty_state") {
+                EmptyStateCard(
+                    title = "No Card Annual Fees",
+                    description = "Credit cards with an annual fee configured in Accounts / Card Perks automatically appear here.",
+                    actionButtonText = "Open Cards",
+                    onActionClick = { onNavigate(OrbitNavKey.Accounts()) },
+                    modifier = Modifier.animateItem(OrbitSprings.FloatEffectsDefault, OrbitSprings.IntOffsetSpatialDefault, OrbitSprings.FloatEffectsFast)
+                )
+            }
+        } else {
+            items(items = cardAnnualFees, key = { "card_annual_fee_${it.accountId}" }, contentType = { "card_annual_fee_row" }) { card ->
+                CardAnnualFeeRow(
+                    card = card,
+                    onClick = { onNavigate(OrbitNavKey.Accounts(card.accountId)) },
+                    modifier = Modifier.animateItem(OrbitSprings.FloatEffectsDefault, OrbitSprings.IntOffsetSpatialDefault, OrbitSprings.FloatEffectsFast)
+                )
+            }
+        }
+        return
+    }
     if (selectedFilter == UpcomingFilter.SUGGESTIONS) {
         if (candidates.isEmpty()) {
             item(key = "upcoming_suggestions_empty", contentType = "empty_state") {
@@ -128,29 +154,23 @@ fun LazyListScope.upcomingTimelineItems(
         lanes.forEach { lane ->
             item(key = "upcoming_lane_${lane.kind.name}", contentType = "bento_lane") {
                 UpcomingLaneCard(
-                    title = lane.title,
-                    laneKind = lane.kind,
-                    items = lane.items,
-                    categoryMap = categoryMap,
-                    accountMap = accountMap,
-                    projectedAmounts = projectedAmounts,
-                    itemStableKeys = itemStableKeys,
-                    inspectingItemId = inspectingItemId,
-                    onItemClick = onItemClick,
-                    onMarkPaid = onMarkPaid,
-                    onAddClick = onAddClick,
+                    title = lane.title, laneKind = lane.kind, items = lane.items,
+                    categoryMap = categoryMap, accountMap = accountMap, projectedAmounts = projectedAmounts,
+                    itemStableKeys = itemStableKeys, inspectingItemId = inspectingItemId,
+                    onItemClick = onItemClick, onMarkPaid = onMarkPaid, onAddClick = onAddClick,
                     suggestedCandidates = candidatesByKind[lane.kind].orEmpty(),
-                    onQuickAcceptCandidate = onQuickAcceptCandidate,
-                    onReviewCandidate = onReviewCandidate,
-                    onDismissCandidate = onDismissCandidate,
-                    onSeeMoreSuggestions = onOpenSuggestionsSheet,
-                    modifier = Modifier.animateItem(
-                        fadeInSpec = OrbitSprings.FloatEffectsDefault,
-                        placementSpec = OrbitSprings.IntOffsetSpatialDefault,
-                        fadeOutSpec = OrbitSprings.FloatEffectsFast
-                    )
+                    onQuickAcceptCandidate = onQuickAcceptCandidate, onReviewCandidate = onReviewCandidate,
+                    onDismissCandidate = onDismissCandidate, onSeeMoreSuggestions = onOpenSuggestionsSheet,
+                    modifier = Modifier.animateItem(OrbitSprings.FloatEffectsDefault, OrbitSprings.IntOffsetSpatialDefault, OrbitSprings.FloatEffectsFast)
                 )
             }
+        }
+        item(key = "upcoming_lane_ANNUAL_FEES", contentType = "bento_lane") {
+            UpcomingAnnualFeesLaneCard(
+                cardAnnualFees = cardAnnualFees,
+                onNavigate = onNavigate,
+                modifier = Modifier.animateItem(OrbitSprings.FloatEffectsDefault, OrbitSprings.IntOffsetSpatialDefault, OrbitSprings.FloatEffectsFast)
+            )
         }
         return
     }
@@ -168,7 +188,9 @@ fun LazyListScope.upcomingTimelineItems(
         emptyList()
     }
 
-    if (items.isEmpty() && matchingSuggestions.isEmpty()) {
+    val dateMatchedAnnualFees = if (selectedDateFilter != null && selectedFilter == UpcomingFilter.ALL) cardAnnualFees else emptyList()
+
+    if (items.isEmpty() && matchingSuggestions.isEmpty() && dateMatchedAnnualFees.isEmpty()) {
         item(key = "upcoming_empty_state", contentType = "empty_state") {
             EmptyStateCard(
                 title = "No Upcoming Items",
@@ -189,19 +211,21 @@ fun LazyListScope.upcomingTimelineItems(
             contentType = { "upcoming_item_row" }
         ) { item ->
             UpcomingItemRow(
-                item = item,
-                category = item.categoryId?.let { categoryMap[it] },
-                accountName = item.accountId?.let { accountMap[it]?.name },
-                projected = projectedAmounts[item.id],
-                isInspected = item.id == inspectingItemId,
-                onClick = { onItemClick(item) },
-                onMarkPaid = { onMarkPaid(item) },
-                modifier = Modifier.animateItem(
-                    fadeInSpec = OrbitSprings.FloatEffectsDefault,
-                    placementSpec = OrbitSprings.IntOffsetSpatialDefault,
-                    fadeOutSpec = OrbitSprings.FloatEffectsFast
-                )
+                item = item, category = item.categoryId?.let { categoryMap[it] },
+                accountName = item.accountId?.let { accountMap[it]?.name }, projected = projectedAmounts[item.id],
+                isInspected = item.id == inspectingItemId, onClick = { onItemClick(item) }, onMarkPaid = { onMarkPaid(item) },
+                modifier = Modifier.animateItem(OrbitSprings.FloatEffectsDefault, OrbitSprings.IntOffsetSpatialDefault, OrbitSprings.FloatEffectsFast)
             )
+        }
+
+        if (dateMatchedAnnualFees.isNotEmpty()) {
+            items(items = dateMatchedAnnualFees, key = { "date_annual_fee_${it.accountId}" }, contentType = { "card_annual_fee_row" }) { card ->
+                CardAnnualFeeRow(
+                    card = card,
+                    onClick = { onNavigate(OrbitNavKey.Accounts(card.accountId)) },
+                    modifier = Modifier.animateItem(OrbitSprings.FloatEffectsDefault, OrbitSprings.IntOffsetSpatialDefault, OrbitSprings.FloatEffectsFast)
+                )
+            }
         }
 
         if (matchingSuggestions.isNotEmpty()) {
@@ -349,33 +373,18 @@ fun UpcomingItemRow(
                 val prefix = if (isExpense) "-" else "+"
                 Text(
                     text = "$prefix${MoneyUtils.formatCents(abs(effectiveAmountCents))}",
-                    style = TabularNumStyle.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp
-                    ),
+                    style = TabularNumStyle.copy(fontWeight = FontWeight.Bold, fontSize = 15.sp),
                     color = amountColor
                 )
-
                 Spacer(modifier = Modifier.height(4.dp))
-
                 OutlinedButton(
-                    onClick = {
-                        haptics.confirm()
-                        onMarkPaid()
-                    },
+                    onClick = { haptics.confirm(); onMarkPaid() },
                     contentPadding = ButtonDefaults.TextButtonContentPadding,
                     modifier = Modifier.height(28.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = "Mark Paid",
-                        modifier = Modifier.size(13.dp)
-                    )
+                    Icon(Icons.Default.Check, contentDescription = "Mark Paid", modifier = Modifier.size(13.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = if (isExpense) "Mark Paid" else "Mark Received",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp)
-                    )
+                    Text(if (isExpense) "Mark Paid" else "Mark Received", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp))
                 }
             }
         }

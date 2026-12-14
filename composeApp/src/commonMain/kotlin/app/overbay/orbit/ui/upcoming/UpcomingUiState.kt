@@ -26,7 +26,8 @@ enum class UpcomingFilter(val label: String) {
     INCOME("Income"),
     BILLS("Bills"),
     SUBSCRIPTIONS("Subscriptions"),
-    GIVING("Giving")
+    GIVING("Giving"),
+    ANNUAL_FEES("Annual Fees")
 }
 
 typealias UpcomingFilterOption = UpcomingFilter
@@ -38,6 +39,7 @@ enum class UpcomingCashFlowPeriod {
 
 data class UpcomingUiState(
     val cardPayments: List<CardCycleStatus> = emptyList(),
+    val cardAnnualFees: List<CardCycleStatus> = emptyList(),
     val items: List<UpcomingItem> = emptyList(),
     val occurrences: List<ProjectedOccurrence> = emptyList(),
     val candidates: List<RecurringCandidate> = emptyList(),
@@ -51,6 +53,7 @@ data class UpcomingUiState(
     val upcomingGivingCents: Cents = 0L,
     val upcomingBillsCents: Cents = 0L,
     val upcomingSubscriptionsCents: Cents = 0L,
+    val upcomingAnnualFeesCents: Cents = 0L,
     val totalUpcomingExpenseCents: Cents = 0L,
     val totalUpcomingIncomeCents: Cents = 0L,
     val netCashflowProjectionCents: Cents = 0L,
