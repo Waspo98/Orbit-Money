@@ -327,6 +327,35 @@ class UpcomingEngineTest {
     }
 
     @Test
+    fun testSuggestionEngine_candidateAmountMatchesThreeMonthHistoryAverage() {
+        val txns = listOf(
+            // Older lower paychecks (> 3 months ago) that would drag down an all-time median
+            Transaction(id = 1301L, accountId = 1L, originalDate = "2025-11-15", originalMerchant = "PepsiCo Payroll", originalAmountCents = 1800_00L),
+            Transaction(id = 1302L, accountId = 1L, originalDate = "2025-12-15", originalMerchant = "PepsiCo Payroll", originalAmountCents = 1850_00L),
+            Transaction(id = 1303L, accountId = 1L, originalDate = "2026-01-15", originalMerchant = "PepsiCo Payroll", originalAmountCents = 1900_00L),
+            Transaction(id = 1304L, accountId = 1L, originalDate = "2026-02-15", originalMerchant = "PepsiCo Payroll", originalAmountCents = 1950_00L),
+            // Recent 3M paychecks + 1 huge bonus outlier
+            Transaction(id = 1305L, accountId = 1L, originalDate = "2026-10-15", originalMerchant = "PepsiCo Payroll", originalAmountCents = 2270_00L),
+            Transaction(id = 1306L, accountId = 1L, originalDate = "2026-11-15", originalMerchant = "PepsiCo Payroll", originalAmountCents = 2280_00L),
+            Transaction(id = 1307L, accountId = 1L, originalDate = "2026-12-01", originalMerchant = "PepsiCo Payroll", originalAmountCents = 2280_00L),
+            Transaction(id = 1308L, accountId = 1L, originalDate = "2026-11-20", originalMerchant = "PepsiCo Payroll", originalAmountCents = 9000_00L)
+        )
+        val candidates = UpcomingEngine.detectRecurringCandidates(txns, todayDate = "2026-12-13")
+        val payroll = candidates.find { it.merchant.contains("pepsico", ignoreCase = true) }
+        assertNotNull(payroll)
+        val preview = UpcomingScheduleHelper.buildEstimatePreview(
+            merchant = payroll.merchant,
+            direction = payroll.direction,
+            amountStrategy = AmountStrategy.HISTORY_AVERAGE,
+            lookbackMonths = 3,
+            transactions = txns,
+            todayDate = "2026-12-13"
+        )
+        assertEquals(preview.estimatedAverageCents, payroll.amountCents)
+        assertEquals(2276_66L, payroll.amountCents)
+    }
+
+    @Test
     fun testTextMatchScore_rejectsGenericOnlyTokenOverlap() {
         // Distinct merchants sharing only generic descriptors must NOT match
         assertEquals(0, UpcomingEngine.textMatchScore("PepsiCo Payroll", "InterVarsity Payroll"))

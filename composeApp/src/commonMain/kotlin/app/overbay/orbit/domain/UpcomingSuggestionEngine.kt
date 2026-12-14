@@ -305,10 +305,18 @@ object UpcomingSuggestionEngine {
         )
         val tier = confidenceTier(confidence)
         val reason = buildReason(frequency, lastTxn.effectiveDate, sorted.size, typicalDev, kind, suggestedStrategy, description)
+        val projectedAmountCents = UpcomingScheduleHelper.buildEstimatePreview(
+            merchant = displayMerchant,
+            direction = direction,
+            amountStrategy = AmountStrategy.HISTORY_AVERAGE,
+            lookbackMonths = UpcomingScheduleHelper.DEFAULT_LOOKBACK_MONTHS,
+            transactions = sorted,
+            todayDate = effectiveToday
+        ).estimatedAverageCents ?: medianAmount
 
         return RecurringCandidate(
             merchant = displayMerchant,
-            amountCents = medianAmount,
+            amountCents = projectedAmountCents,
             frequency = frequency,
             transactionCount = sorted.size,
             confidenceScore = confidence,

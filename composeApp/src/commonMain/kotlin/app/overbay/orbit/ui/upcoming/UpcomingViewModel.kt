@@ -145,7 +145,7 @@ class UpcomingViewModel(
         val snapshotSuggestions = repository.snapshot.value.upcomingSuggestions.filterNot { suggestion ->
             UpcomingSuggestionEngine.matchesExistingOrDismissed(suggestion.merchant, suggestion.direction, blockedKeys)
         }
-        val mergedSuggestions = (snapshotSuggestions + detected)
+        val mergedSuggestions = (detected + snapshotSuggestions)
             .distinctBy { UpcomingSuggestionEngine.canonicalSuggestionKey(it.merchant, it.direction) }
             .sortedWith(
                 compareByDescending<RecurringCandidate> { it.confidenceScore }
