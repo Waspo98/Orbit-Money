@@ -183,6 +183,22 @@ function matchesCondition(transaction, condition) {
     );
   }
 
+  if (field === 'transaction_type') {
+    const expected = String(value ?? '').trim().toLowerCase();
+    if (expected !== 'income' && expected !== 'expense') return false;
+    const amount = Number(transaction.amount);
+    const actualType = amount > 0 ? 'income' : amount < 0 ? 'expense' : null;
+    switch (operator) {
+      case 'is':
+      case 'equals':
+        return actualType === expected;
+      case 'is_not':
+        return actualType !== expected;
+      default:
+        return false;
+    }
+  }
+
   let actual;
   switch (field) {
     case 'original_description':

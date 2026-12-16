@@ -102,6 +102,30 @@ fun ConditionEditorRow(
             modifier = Modifier.fillMaxWidth()
         ) { (targetField, isBetween) ->
             when (targetField) {
+                RuleConditionField.TRANSACTION_TYPE -> {
+                    val normalized = condition.value.trim().lowercase()
+                    val selectedType = RuleDraftDefaults.TRANSACTION_TYPE_OPTIONS.find { it == normalized }
+                    OrbitCompactDropdownPill(
+                        selectedText = selectedType?.let(RuleDraftDefaults::transactionTypeLabel) ?: "Select Type",
+                        options = RuleDraftDefaults.TRANSACTION_TYPE_OPTIONS,
+                        optionLabel = RuleDraftDefaults::transactionTypeLabel,
+                        onOptionSelected = { nextType ->
+                            onConditionChanged(
+                                condition.copy(
+                                    value = nextType,
+                                    targetId = null,
+                                    amountCentsValue = null,
+                                    minAmountCentsValue = null,
+                                    maxAmountCentsValue = null
+                                )
+                            )
+                        },
+                        fillWidth = true,
+                        isPlaceholder = selectedType == null,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    )
+                }
+
                 RuleConditionField.ACCOUNT_ID -> {
                     val selectedId = condition.targetId ?: condition.value.toLongOrNull()
                     val selectedAccount = accounts.find { it.id == selectedId }

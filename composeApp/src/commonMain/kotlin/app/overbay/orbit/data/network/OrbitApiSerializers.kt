@@ -332,6 +332,7 @@ object RuleWireMapper {
         val resolvedField = when (dto.field.lowercase()) {
             "merchant" -> RuleConditionField.MERCHANT
             "amount" -> RuleConditionField.AMOUNT
+            "transaction_type" -> RuleConditionField.TRANSACTION_TYPE
             "account", "account_id" -> RuleConditionField.ACCOUNT_ID
             "notes" -> RuleConditionField.NOTES
             "original_description" -> RuleConditionField.ORIGINAL_DESCRIPTION
@@ -349,7 +350,8 @@ object RuleWireMapper {
             "is_not" -> RuleOperator.IS_NOT
             else -> RuleOperator.CONTAINS
         }
-        val strValue = jsonElementToRuleString(dto.value)
+        val rawValue = jsonElementToRuleString(dto.value)
+        val strValue = if (resolvedField == RuleConditionField.TRANSACTION_TYPE) rawValue.trim().lowercase() else rawValue
         val isIdField = resolvedField == RuleConditionField.ACCOUNT_ID || resolvedField == RuleConditionField.CATEGORY_ID
         val rangeParts = if (resolvedField == RuleConditionField.AMOUNT && resolvedOp == RuleOperator.BETWEEN && dto.value is JsonArray && dto.value.size == 2) {
             val a = abs(MoneyUtils.dollarsToCents((dto.value[0] as? JsonPrimitive)?.content))
@@ -404,6 +406,7 @@ object RuleWireMapper {
             RuleConditionField.MERCHANT -> "merchant"
             RuleConditionField.ORIGINAL_DESCRIPTION -> "original_description"
             RuleConditionField.AMOUNT -> "amount"
+            RuleConditionField.TRANSACTION_TYPE -> "transaction_type"
             RuleConditionField.ACCOUNT, RuleConditionField.ACCOUNT_ID -> "account_id"
             RuleConditionField.CATEGORY, RuleConditionField.CATEGORY_ID -> "category_id"
             RuleConditionField.NOTES -> "notes"
@@ -432,6 +435,9 @@ object RuleWireMapper {
             cond.field == RuleConditionField.AMOUNT -> {
                 val cents = cond.amountCentsValue ?: abs(MoneyUtils.dollarsToCents(cond.value))
                 JsonPrimitive(MoneyUtils.centsToDollars(cents))
+            }
+            cond.field == RuleConditionField.TRANSACTION_TYPE -> {
+                JsonPrimitive(cond.value.trim().lowercase())
             }
             cond.field in setOf(RuleConditionField.ACCOUNT, RuleConditionField.ACCOUNT_ID, RuleConditionField.CATEGORY, RuleConditionField.CATEGORY_ID) -> {
                 val id = cond.targetId ?: cond.value.toLongOrNull()

@@ -40,6 +40,7 @@ import app.overbay.orbit.data.model.TransactionRule
 import app.overbay.orbit.data.model.labelWithEmoji
 import app.overbay.orbit.theme.OrbitSprings
 import app.overbay.orbit.ui.components.OrbitBadge
+import app.overbay.orbit.ui.rules.RuleDraftDefaults
 import app.overbay.orbit.util.LocalOrbitHaptics
 
 @Composable
@@ -245,6 +246,7 @@ internal fun formatRuleCondition(
         RuleConditionField.ORIGINAL_DESCRIPTION -> "Description"
         RuleConditionField.NOTES -> "Notes"
         RuleConditionField.AMOUNT -> "Amount"
+        RuleConditionField.TRANSACTION_TYPE -> "Type"
         RuleConditionField.ACCOUNT, RuleConditionField.ACCOUNT_ID -> "Account"
         RuleConditionField.CATEGORY, RuleConditionField.CATEGORY_ID -> "Category"
     }
@@ -260,6 +262,7 @@ internal fun formatRuleCondition(
         RuleOperator.REGEX -> "matches"
     }
     val valueText = when (cond.field) {
+        RuleConditionField.TRANSACTION_TYPE -> RuleDraftDefaults.transactionTypeLabel(cond.value)
         RuleConditionField.CATEGORY, RuleConditionField.CATEGORY_ID -> {
             val catId = cond.targetId ?: cond.value.toLongOrNull()
             catId?.let { categoryMap[it]?.labelWithEmoji } ?: "\"${cond.value}\""

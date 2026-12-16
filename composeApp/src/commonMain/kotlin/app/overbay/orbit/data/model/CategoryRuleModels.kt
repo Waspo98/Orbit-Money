@@ -67,6 +67,7 @@ val Category.labelWithEmoji: String
 enum class RuleConditionField {
     MERCHANT,
     AMOUNT,
+    TRANSACTION_TYPE,
     ACCOUNT,
     CATEGORY,
     NOTES,

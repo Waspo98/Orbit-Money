@@ -15,10 +15,15 @@ import kotlin.math.abs
 
 object RuleDraftDefaults {
 
+    const val TRANSACTION_TYPE_INCOME = "income"
+    const val TRANSACTION_TYPE_EXPENSE = "expense"
+    val TRANSACTION_TYPE_OPTIONS: List<String> = listOf(TRANSACTION_TYPE_INCOME, TRANSACTION_TYPE_EXPENSE)
+
     val SUPPORTED_FIELDS: List<RuleConditionField> = listOf(
         RuleConditionField.MERCHANT,
         RuleConditionField.ORIGINAL_DESCRIPTION,
         RuleConditionField.AMOUNT,
+        RuleConditionField.TRANSACTION_TYPE,
         RuleConditionField.ACCOUNT,
         RuleConditionField.CATEGORY
     )
@@ -27,6 +32,7 @@ object RuleDraftDefaults {
         RuleConditionField.MERCHANT,
         RuleConditionField.ORIGINAL_DESCRIPTION,
         RuleConditionField.AMOUNT,
+        RuleConditionField.TRANSACTION_TYPE,
         RuleConditionField.ACCOUNT_ID,
         RuleConditionField.CATEGORY_ID
     )
@@ -68,9 +74,16 @@ object RuleDraftDefaults {
         RuleConditionField.MERCHANT -> "Merchant Name"
         RuleConditionField.ORIGINAL_DESCRIPTION -> "Original Description"
         RuleConditionField.AMOUNT -> "Amount"
+        RuleConditionField.TRANSACTION_TYPE -> "Transaction Type"
         RuleConditionField.ACCOUNT, RuleConditionField.ACCOUNT_ID -> "Account"
         RuleConditionField.CATEGORY, RuleConditionField.CATEGORY_ID -> "Category"
         else -> "Field"
+    }
+
+    fun transactionTypeLabel(value: String): String = when (value.trim().lowercase()) {
+        TRANSACTION_TYPE_INCOME -> "Income"
+        TRANSACTION_TYPE_EXPENSE -> "Expense"
+        else -> value
     }
 
     fun operatorsForField(field: RuleConditionField): List<RuleOperator> = when (canonicalField(field)) {
@@ -80,7 +93,7 @@ object RuleDraftDefaults {
             RuleOperator.LESS_THAN,
             RuleOperator.BETWEEN
         )
-        RuleConditionField.ACCOUNT_ID, RuleConditionField.CATEGORY_ID -> listOf(
+        RuleConditionField.TRANSACTION_TYPE, RuleConditionField.ACCOUNT_ID, RuleConditionField.CATEGORY_ID -> listOf(
             RuleOperator.IS,
             RuleOperator.IS_NOT
         )
@@ -201,6 +214,14 @@ object RuleDraftDefaults {
                     RuleCondition(field = resolvedField, operator = resolvedOp, value = "")
                 }
             }
+            RuleConditionField.TRANSACTION_TYPE -> {
+                val typeValue = if (sourceTransaction != null && sourceTransaction.effectiveAmountCents < 0L) {
+                    TRANSACTION_TYPE_EXPENSE
+                } else {
+                    TRANSACTION_TYPE_INCOME
+                }
+                RuleCondition(field = resolvedField, operator = resolvedOp, value = typeValue)
+            }
             RuleConditionField.ACCOUNT, RuleConditionField.ACCOUNT_ID -> {
                 val acctId = sourceTransaction?.accountId
                     ?.takeIf { id -> accounts.any { it.id == id } }
@@ -297,6 +318,10 @@ object RuleDraftDefaults {
     }
 
     fun isConditionValid(condition: RuleCondition): Boolean = when (canonicalField(condition.field)) {
+        RuleConditionField.TRANSACTION_TYPE -> {
+            val v = condition.value.trim().lowercase()
+            v == TRANSACTION_TYPE_INCOME || v == TRANSACTION_TYPE_EXPENSE
+        }
         RuleConditionField.ACCOUNT_ID, RuleConditionField.CATEGORY_ID -> {
             (condition.targetId ?: condition.value.toLongOrNull()) != null
         }
@@ -327,6 +352,7 @@ object RuleDraftDefaults {
         val fLabel = fieldLabel(condition.field)
         val opLabel = operatorLabel(condition.operator)
         val valLabel = when (canonicalField(condition.field)) {
+            RuleConditionField.TRANSACTION_TYPE -> transactionTypeLabel(condition.value)
             RuleConditionField.ACCOUNT_ID -> {
                 val id = condition.targetId ?: condition.value.toLongOrNull()
                 accounts.find { it.id == id }?.name ?: "account #${condition.value}"

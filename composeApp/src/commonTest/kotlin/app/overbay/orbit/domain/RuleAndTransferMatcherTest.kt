@@ -9,8 +9,11 @@ import app.overbay.orbit.data.model.RuleConditionField
 import app.overbay.orbit.data.model.RuleOperator
 import app.overbay.orbit.data.model.Transaction
 import app.overbay.orbit.data.model.TransactionRule
+import app.overbay.orbit.data.network.RuleWireMapper
+import app.overbay.orbit.ui.rules.RuleDraftDefaults
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class RuleAndTransferMatcherTest {
@@ -142,6 +145,99 @@ class RuleAndTransferMatcherTest {
         val evaluated = RuleMatcherEngine.applyRules(listOf(txn), listOf(lowPriorityRule, highPriorityRule)).first()
         // High priority rule (priority 100) claims the category first
         assertEquals(20L, evaluated.effectiveCategoryId)
+    }
+
+    @Test
+    fun testRuleMatcher_transactionTypeIncomeAndExpense() {
+        val incomeTxn = Transaction(
+            id = 110L,
+            accountId = 1L,
+            originalDate = "2026-04-14",
+            originalMerchant = "Interest Dividend",
+            originalAmountCents = 300L
+        )
+        val expenseTxn = Transaction(
+            id = 111L,
+            accountId = 1L,
+            originalDate = "2026-04-14",
+            originalMerchant = "Coffee Shop",
+            originalAmountCents = -300L
+        )
+        val zeroTxn = Transaction(
+            id = 112L,
+            accountId = 1L,
+            originalDate = "2026-04-14",
+            originalMerchant = "Zero Auth",
+            originalAmountCents = 0L
+        )
+
+        val isIncome = listOf(RuleCondition(RuleConditionField.TRANSACTION_TYPE, RuleOperator.IS, "income"))
+        assertTrue(RuleMatcherEngine.evalConditions(incomeTxn, isIncome))
+        assertFalse(RuleMatcherEngine.evalConditions(expenseTxn, isIncome))
+        assertFalse(RuleMatcherEngine.evalConditions(zeroTxn, isIncome))
+
+        val isExpense = listOf(RuleCondition(RuleConditionField.TRANSACTION_TYPE, RuleOperator.IS, "expense"))
+        assertFalse(RuleMatcherEngine.evalConditions(incomeTxn, isExpense))
+        assertTrue(RuleMatcherEngine.evalConditions(expenseTxn, isExpense))
+        assertFalse(RuleMatcherEngine.evalConditions(zeroTxn, isExpense))
+
+        val isNotIncome = listOf(RuleCondition(RuleConditionField.TRANSACTION_TYPE, RuleOperator.IS_NOT, "Income"))
+        assertFalse(RuleMatcherEngine.evalConditions(incomeTxn, isNotIncome))
+        assertTrue(RuleMatcherEngine.evalConditions(expenseTxn, isNotIncome))
+        assertTrue(RuleMatcherEngine.evalConditions(zeroTxn, isNotIncome))
+
+        val smallIncome = listOf(
+            RuleCondition(RuleConditionField.TRANSACTION_TYPE, RuleOperator.IS, "income"),
+            RuleCondition(RuleConditionField.AMOUNT, RuleOperator.LESS_THAN, "5.00", amountCentsValue = 500L)
+        )
+        assertTrue(RuleMatcherEngine.evalConditions(incomeTxn, smallIncome))
+        assertFalse(RuleMatcherEngine.evalConditions(expenseTxn, smallIncome))
+    }
+
+    @Test
+    fun testRuleDraftDefaultsAndWireMapper_transactionType() {
+        val incomeTxn = Transaction(
+            id = 120L,
+            accountId = 1L,
+            originalDate = "2026-04-14",
+            originalMerchant = "Bank Interest",
+            originalAmountCents = 300L
+        )
+        val expenseTxn = incomeTxn.copy(id = 121L, originalAmountCents = -300L)
+
+        val seededIncome = RuleDraftDefaults.conditionFromTransaction(
+            field = RuleConditionField.TRANSACTION_TYPE,
+            sourceTransaction = incomeTxn
+        )
+        assertEquals(RuleConditionField.TRANSACTION_TYPE, seededIncome.field)
+        assertEquals(RuleOperator.IS, seededIncome.operator)
+        assertEquals("income", seededIncome.value)
+        assertTrue(RuleDraftDefaults.isConditionValid(seededIncome))
+
+        val seededExpense = RuleDraftDefaults.conditionFromTransaction(
+            field = RuleConditionField.TRANSACTION_TYPE,
+            sourceTransaction = expenseTxn
+        )
+        assertEquals("expense", seededExpense.value)
+        assertFalse(
+            RuleDraftDefaults.isConditionValid(
+                RuleCondition(RuleConditionField.TRANSACTION_TYPE, RuleOperator.IS, "")
+            )
+        )
+
+        val rule = TransactionRule(
+            id = 55L,
+            name = "Capture Small Income",
+            conditions = listOf(seededIncome),
+            actions = listOf(RuleAction(type = RuleActionType.CATEGORIZE, value = "12", targetCategoryId = 12L))
+        )
+        val dto = RuleWireMapper.toDto(rule)
+        assertEquals("transaction_type", dto.conditions.first().field)
+        assertEquals("is", dto.conditions.first().operator)
+        val roundTripped = dto.conditions.first().toDomain()
+        assertEquals(RuleConditionField.TRANSACTION_TYPE, roundTripped.field)
+        assertEquals(RuleOperator.IS, roundTripped.operator)
+        assertEquals("income", roundTripped.value)
     }
 
     // -------------------------------------------------------------------------

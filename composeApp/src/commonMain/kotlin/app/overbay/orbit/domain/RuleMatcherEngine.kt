@@ -358,6 +358,23 @@ object RuleMatcherEngine {
                 else -> false
             }
         }
+        RuleConditionField.TRANSACTION_TYPE -> {
+            val expected = cond.targetLower
+            if (expected != "income" && expected != "expense") {
+                false
+            } else {
+                val actualType = when {
+                    transaction.originalAmountCents > 0L -> "income"
+                    transaction.originalAmountCents < 0L -> "expense"
+                    else -> null
+                }
+                when (cond.operator) {
+                    RuleOperator.IS, RuleOperator.EQUALS, RuleOperator.EXACT -> actualType == expected
+                    RuleOperator.IS_NOT -> actualType != expected
+                    else -> false
+                }
+            }
+        }
         RuleConditionField.ACCOUNT, RuleConditionField.ACCOUNT_ID -> {
             when (cond.operator) {
                 RuleOperator.IS, RuleOperator.EQUALS, RuleOperator.EXACT -> transaction.accountId == cond.targetId

@@ -49,6 +49,30 @@ function parseCategoryActionValue(value) {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
+function validateAndNormalizeConditions(conditions) {
+  const normalized = [];
+  for (const condition of conditions) {
+    if (!condition || typeof condition !== 'object') {
+      return { error: 'Each condition must be an object.' };
+    }
+    const field = String(condition.field || '').trim().toLowerCase();
+    if (field === 'transaction_type') {
+      const operator = String(condition.operator || '').trim().toLowerCase();
+      if (!['is', 'is_not', 'equals'].includes(operator)) {
+        return { error: 'Transaction Type conditions must use "is" or "is not".' };
+      }
+      const value = String(condition.value ?? '').trim().toLowerCase();
+      if (value !== 'income' && value !== 'expense') {
+        return { error: 'Transaction Type conditions must choose "income" or "expense".' };
+      }
+      normalized.push({ ...condition, field, operator, value });
+      continue;
+    }
+    normalized.push(condition);
+  }
+  return { conditions: normalized };
+}
+
 function validateActions(householdId, actions) {
   const categoryIds = [];
   const loanAccountIds = [];
@@ -226,6 +250,10 @@ router.post('/', requireAuth, (req, res) => {
   if (!Array.isArray(conditions) || conditions.length === 0) {
     return sendBadRequest(res, 'At least one condition is required.');
   }
+  const conditionCheck = validateAndNormalizeConditions(conditions);
+  if (conditionCheck.error) {
+    return sendBadRequest(res, conditionCheck.error);
+  }
   if (!Array.isArray(actions) || actions.length === 0) {
     return sendBadRequest(res, 'At least one action is required.');
   }
@@ -243,7 +271,7 @@ router.post('/', requireAuth, (req, res) => {
       .run(
         householdId,
         name.trim(),
-        JSON.stringify(conditions),
+        JSON.stringify(conditionCheck.conditions),
         JSON.stringify(actions),
         parseInteger(priority) || 0,
         enabled ? 1 : 0
@@ -291,8 +319,12 @@ router.put('/:id', requireAuth, (req, res) => {
     if (!Array.isArray(body.conditions) || body.conditions.length === 0) {
       return sendBadRequest(res, 'At least one condition is required.');
     }
+    const conditionCheck = validateAndNormalizeConditions(body.conditions);
+    if (conditionCheck.error) {
+      return sendBadRequest(res, conditionCheck.error);
+    }
     sets.push('conditions = ?');
-    values.push(JSON.stringify(body.conditions));
+    values.push(JSON.stringify(conditionCheck.conditions));
   }
   if (body.actions !== undefined) {
     if (!Array.isArray(body.actions) || body.actions.length === 0) {
