@@ -76,6 +76,12 @@ internal fun SingleAllocationCard(
     val pool = remember(currentBalance, allocation, otherAllocs) {
         GoalAllocationEngine.computeAccountPool(currentBalance, otherAllocs + allocation)
     }
+    val otherFixedCents = remember(otherAllocs) {
+        otherAllocs
+            .filter { it.allocationType == GoalAllocationType.FIXED }
+            .sumOf { it.allocationAmountCents.coerceAtLeast(0L) }
+    }
+    val availableForFixedCents = max(0L, pool.allocatableCents - otherFixedCents)
     val maxOtherReserveCents = remember(otherAllocs) {
         otherAllocs.maxOfOrNull { it.reserveAmountCents.coerceAtLeast(0L) } ?: 0L
     }
@@ -281,8 +287,8 @@ internal fun SingleAllocationCard(
                         }
                     }
                 } else {
-                    val maxFixedDollars = max(10f, (pool.percentPoolCents / 100L).toFloat())
                     val currentDollars = (allocation.allocationAmountCents / 100L).toFloat()
+                    val maxFixedDollars = maxOf(10f, (availableForFixedCents / 100L).toFloat(), currentDollars)
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),

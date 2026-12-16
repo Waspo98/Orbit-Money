@@ -262,6 +262,107 @@ class Wave2ParityEngineAndRepoTest {
     }
 
     @Test
+    fun testGoalAllocationEngine_oddCentSplitNoFalseConflictAndStealZeroesEmptiedGoal() = runTest(testDispatcher) {
+        // Odd-cent balance ($100.01) split 50% / 50% must not produce a false over-allocation conflict.
+        val oddAccount = Account(
+            id = 20L,
+            name = "Odd Cent Savings",
+            type = AccountType.SAVINGS,
+            currentBalanceCents = 10_001L
+        )
+        repository.saveAccount(oddAccount)
+
+        val goalA = Goal(
+            id = 11L,
+            name = "Half A",
+            targetAmountCents = 10_000L,
+            allocations = listOf(
+                GoalAllocation(
+                    goalId = 11L,
+                    accountId = 20L,
+                    allocationType = GoalAllocationType.PERCENT,
+                    allocationPercent = 50.0
+                )
+            )
+        )
+        val goalB = Goal(
+            id = 12L,
+            name = "Half B",
+            targetAmountCents = 10_000L,
+            allocations = listOf(
+                GoalAllocation(
+                    goalId = 12L,
+                    accountId = 20L,
+                    allocationType = GoalAllocationType.PERCENT,
+                    allocationPercent = 50.0
+                )
+            )
+        )
+
+        val oddConflicts = GoalAllocationEngine.detectConflicts(
+            draftGoal = goalB,
+            existingGoals = listOf(goalA),
+            accounts = listOf(oddAccount)
+        )
+        assertTrue(oddConflicts.isEmpty(), "50% + 50% on an odd-cent balance should not trigger a false conflict")
+
+        val oddSummary = GoalAllocationEngine.computeAccountSummaries(
+            accounts = listOf(oddAccount),
+            goals = listOf(goalA, goalB)
+        ).first()
+        assertEquals(10_001L, oddSummary.allocatedAmountCents)
+        assertEquals(0L, oddSummary.remainingAmountCents)
+        assertFalse(oddSummary.isOverAllocated)
+
+        // Stealing 100% of a fixed account must zero out an emptied goal's currentAmountCents (no phantom balance).
+        val fixedAccount = Account(
+            id = 21L,
+            name = "Fixed Vault",
+            type = AccountType.SAVINGS,
+            currentBalanceCents = 2_000_000L
+        )
+        repository.saveAccount(fixedAccount)
+
+        val oldFixed = Goal(
+            id = 13L,
+            name = "Old Fixed",
+            targetAmountCents = 1_500_000L,
+            allocations = listOf(
+                GoalAllocation(
+                    goalId = 13L,
+                    accountId = 21L,
+                    allocationType = GoalAllocationType.FIXED,
+                    allocationAmountCents = 1_500_000L
+                )
+            )
+        )
+        repository.saveGoalWithAllocations(oldFixed, stealFromOthers = false)
+        assertEquals(1_500_000L, repository.goals.value.find { it.id == 13L }?.currentAmountCents)
+
+        val takeoverFixed = Goal(
+            id = 14L,
+            name = "Full Takeover",
+            targetAmountCents = 2_000_000L,
+            allocations = listOf(
+                GoalAllocation(
+                    goalId = 14L,
+                    accountId = 21L,
+                    allocationType = GoalAllocationType.FIXED,
+                    allocationAmountCents = 2_000_000L
+                )
+            )
+        )
+        repository.saveGoalWithAllocations(takeoverFixed, stealFromOthers = true)
+        val emptiedOld = repository.goals.value.find { it.id == 13L }
+        val savedTakeover = repository.goals.value.find { it.id == 14L }
+        assertNotNull(emptiedOld)
+        assertNotNull(savedTakeover)
+        assertTrue(emptiedOld.allocations.isEmpty())
+        assertEquals(0L, emptiedOld.currentAmountCents, "Emptied goal must not retain stale phantom balance")
+        assertEquals(2_000_000L, savedTakeover.currentAmountCents)
+    }
+
+    @Test
     fun testGoalPaceEtaAndWhatIfSimulation() {
         val currentYm = LocalDateUtils.currentYearMonth()
         val m2 = LocalDateUtils.addMonthsToYearMonth(currentYm, -2)

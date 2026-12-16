@@ -94,9 +94,12 @@ fun GoalEditorContent(
 
     val editingGoalId = goal?.id ?: 0L
     val totalAllocatedCents = remember(allocations, accounts, existingGoals, editingGoalId) {
-        val draftGoal = (goal ?: Goal(name = name, targetAmountCents = targetAmountCents))
-            .copy(id = editingGoalId, allocations = allocations.map { it.copy(goalId = editingGoalId) })
-        GoalAllocationEngine.resolveGoalAmountCents(draftGoal, existingGoals, accounts)
+        if (allocations.isEmpty()) 0L
+        else {
+            val draftGoal = (goal ?: Goal(name = name, targetAmountCents = targetAmountCents))
+                .copy(id = editingGoalId, allocations = allocations.map { it.copy(goalId = editingGoalId) })
+            GoalAllocationEngine.resolveGoalAmountCents(draftGoal, existingGoals, accounts)
+        }
     }
 
     if (conflicts.isNotEmpty() && pendingGoalToSave != null) {

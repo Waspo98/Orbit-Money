@@ -110,8 +110,8 @@ function estimateEta(currentAmount, targetAmount, monthlyAmount) {
   };
 }
 
-function fetchGoals(householdId) {
-  return db
+function fetchGoals(householdId, database = db) {
+  return database
     .prepare(
       `SELECT id, name, target_amount, current_amount, target_date,
               linked_account_id, kind, icon, notes, sort_order, created_at, updated_at
@@ -122,8 +122,8 @@ function fetchGoals(householdId) {
     .all(householdId);
 }
 
-function fetchEligibleAccounts(householdId) {
-  return db
+function fetchEligibleAccounts(householdId, database = db) {
+  return database
     .prepare(
       `SELECT id, name, type, institution, account_number_last4,
               current_balance, estimated_value, is_archived, sort_order
@@ -136,8 +136,8 @@ function fetchEligibleAccounts(householdId) {
     .filter((account) => ELIGIBLE_ACCOUNT_TYPES.has(account.type));
 }
 
-function fetchAllocations(householdId) {
-  return db
+function fetchAllocations(householdId, database = db) {
+  return database
     .prepare(
       `SELECT ga.id, ga.goal_id, ga.account_id, ga.allocation_type,
               ga.allocation_percent, ga.allocation_amount,
@@ -152,11 +152,11 @@ function fetchAllocations(householdId) {
     .all(householdId, householdId);
 }
 
-function buildHistories(householdId, accounts, goals, allocations, months) {
-  const latestTransaction = db
+function buildHistories(householdId, accounts, goals, allocations, months, database = db) {
+  const latestTransaction = database
     .prepare('SELECT MAX(date) AS latest, MIN(date) AS earliest FROM transactions WHERE household_id = ?')
     .get(householdId);
-  const latestRecord = db
+  const latestRecord = database
     .prepare(
       `SELECT MAX(record_date) AS latest, MIN(record_date) AS earliest
          FROM account_balance_records
@@ -178,7 +178,7 @@ function buildHistories(householdId, accounts, goals, allocations, months) {
   ].filter(Boolean).sort()[0] || latestMonth;
   const firstMonth = earliestMonth > floorMonth ? earliestMonth : floorMonth;
 
-  const monthlyDeltas = db
+  const monthlyDeltas = database
     .prepare(
       `SELECT account_id, substr(date, 1, 7) AS month, SUM(amount) AS amount
          FROM transactions
@@ -188,7 +188,7 @@ function buildHistories(householdId, accounts, goals, allocations, months) {
         ORDER BY month ASC`
     )
     .all(householdId, `${firstMonth}-01`);
-  const balanceRecords = db
+  const balanceRecords = database
     .prepare(
       `SELECT account_id, record_date, balance
          FROM account_balance_records
@@ -268,11 +268,11 @@ function buildHistories(householdId, accounts, goals, allocations, months) {
   return histories;
 }
 
-function buildGoalsPayload(householdId, monthCount = 24) {
+function buildGoalsPayload(householdId, monthCount = 24, database = db) {
   const months = Math.min(60, Math.max(3, Number.isFinite(monthCount) ? monthCount : 24));
-  const goals = fetchGoals(householdId);
-  const accounts = fetchEligibleAccounts(householdId);
-  const allocations = fetchAllocations(householdId);
+  const goals = fetchGoals(householdId, database);
+  const accounts = fetchEligibleAccounts(householdId, database);
+  const allocations = fetchAllocations(householdId, database);
   const accountById = new Map(accounts.map((account) => [account.id, account]));
   const allocationsByGoal = new Map();
   const allocationsByAccount = new Map();
@@ -286,7 +286,7 @@ function buildGoalsPayload(householdId, monthCount = 24) {
     allocationsByAccount.get(allocation.account_id).push(allocation);
   }
 
-  const histories = buildHistories(householdId, accounts, goals, allocations, months);
+  const histories = buildHistories(householdId, accounts, goals, allocations, months, database);
 
   const hydratedGoals = goals.map((goal) => {
     const goalAllocations = allocationsByGoal.get(goal.id) || [];
@@ -333,10 +333,17 @@ function buildGoalsPayload(householdId, monthCount = 24) {
     const accountAllocations = allocationsByAccount.get(account.id) || [];
     const reserveAmount = reserves.get(account.id) || 0;
     const basis = allocatableBasis(account, reserves);
-    const allocatedAmount = accountAllocations.reduce(
+    const totalFixed = fixedTotals.get(account.id) || 0;
+    const totalPercent = accountAllocations
+      .filter((allocation) => allocation.allocation_type === 'percent')
+      .reduce((sum, allocation) => sum + Math.max(0, Number(allocation.allocation_percent) || 0), 0);
+    const rawAllocatedAmount = accountAllocations.reduce(
       (sum, allocation) => sum + allocationAmount(allocation, account, reserves, fixedTotals, null, false),
       0
     );
+    const allocatedAmount = totalPercent <= 100.001 && totalFixed <= basis
+      ? Math.min(rawAllocatedAmount, basis)
+      : rawAllocatedAmount;
     const allocationItems = accountAllocations.map((allocation) => ({
       id: allocation.id,
       goal_id: allocation.goal_id,
@@ -443,12 +450,12 @@ function normalizeGoalBody(body) {
   };
 }
 
-function validateAccounts(householdId, allocations) {
+function validateAccounts(householdId, allocations, database = db) {
   if (allocations.length === 0) {
     throw goalError('Connect at least one account and add an allocation.');
   }
   const placeholders = allocations.map(() => '?').join(',');
-  const rows = db
+  const rows = database
     .prepare(`SELECT id, type, is_archived FROM accounts WHERE household_id = ? AND id IN (${placeholders})`)
     .all(householdId, ...allocations.map((row) => row.account_id));
   const byId = new Map(rows.map((row) => [row.id, row]));
@@ -464,25 +471,25 @@ function validateAccounts(householdId, allocations) {
   }
 }
 
-function reduceOtherFixedAllocations(householdId, accountId, protectedGoalId, overflow, rows) {
+function reduceOtherFixedAllocations(householdId, accountId, protectedGoalId, overflow, rows, database = db) {
   const candidates = rows
     .filter((row) => row.goal_id !== protectedGoalId && row.allocation_type === 'fixed')
     .map((row) => ({ ...row, amount: Math.max(0, Number(row.allocation_amount) || 0) }))
     .filter((row) => row.amount > 0);
 
   const reducible = candidates.reduce((sum, row) => sum + row.amount, 0);
-  if (reducible < overflow) {
+  if (reducible <= 0) {
     throw goalError('This allocation is larger than the account has available to steal.');
   }
 
-  const update = db.prepare(
+  const update = database.prepare(
     `UPDATE goal_account_allocations
         SET allocation_amount = ?, updated_at = datetime('now')
       WHERE id = ? AND household_id = ?`
   );
-  const remove = db.prepare('DELETE FROM goal_account_allocations WHERE id = ? AND household_id = ?');
+  const remove = database.prepare('DELETE FROM goal_account_allocations WHERE id = ? AND household_id = ?');
 
-  let remaining = overflow;
+  let remaining = Math.min(overflow, reducible);
   candidates.forEach((row, idx) => {
     const removeAmount = idx === candidates.length - 1
       ? Math.min(row.amount, remaining)
@@ -496,12 +503,12 @@ function reduceOtherFixedAllocations(householdId, accountId, protectedGoalId, ov
     }
   });
 
-  return db
+  return database
     .prepare('SELECT * FROM goal_account_allocations WHERE account_id = ? AND household_id = ?')
     .all(accountId, householdId);
 }
 
-function reduceOtherPercentAllocations(householdId, accountId, protectedGoalId, overflowPercent, rows) {
+function reduceOtherPercentAllocations(householdId, accountId, protectedGoalId, overflowPercent, rows, database = db) {
   const candidates = rows
     .filter((row) => row.goal_id !== protectedGoalId && row.allocation_type === 'percent')
     .map((row) => ({ ...row, percent: Math.max(0, Number(row.allocation_percent) || 0) }))
@@ -512,12 +519,12 @@ function reduceOtherPercentAllocations(householdId, accountId, protectedGoalId, 
     throw goalError('Percent allocations on this account exceed 100% and cannot be reduced further.');
   }
 
-  const update = db.prepare(
+  const update = database.prepare(
     `UPDATE goal_account_allocations
         SET allocation_percent = ?, updated_at = datetime('now')
       WHERE id = ? AND household_id = ?`
   );
-  const remove = db.prepare('DELETE FROM goal_account_allocations WHERE id = ? AND household_id = ?');
+  const remove = database.prepare('DELETE FROM goal_account_allocations WHERE id = ? AND household_id = ?');
 
   let remaining = overflowPercent;
   candidates.forEach((row, idx) => {
@@ -533,22 +540,22 @@ function reduceOtherPercentAllocations(householdId, accountId, protectedGoalId, 
     }
   });
 
-  return db
+  return database
     .prepare('SELECT * FROM goal_account_allocations WHERE account_id = ? AND household_id = ?')
     .all(accountId, householdId);
 }
 
-function rebalanceAccounts(householdId, accountIds, protectedGoalId, stealFromOthers) {
+function rebalanceAccounts(householdId, accountIds, protectedGoalId, stealFromOthers, database = db) {
   const uniqueIds = Array.from(new Set(accountIds));
   if (uniqueIds.length === 0) return;
 
   for (const accountId of uniqueIds) {
-    const account = db
+    const account = database
       .prepare('SELECT id, current_balance FROM accounts WHERE id = ? AND household_id = ?')
       .get(accountId, householdId);
     if (!account) continue;
 
-    let rows = db
+    let rows = database
       .prepare('SELECT * FROM goal_account_allocations WHERE account_id = ? AND household_id = ?')
       .all(accountId, householdId);
     let reserves = reserveByAccount(rows);
@@ -561,7 +568,7 @@ function rebalanceAccounts(householdId, accountIds, protectedGoalId, stealFromOt
       if (!stealFromOthers) {
         throw goalError('This account does not have enough open balance for that allocation.');
       }
-      rows = reduceOtherFixedAllocations(householdId, accountId, protectedGoalId, totalFixed - basis, rows);
+      rows = reduceOtherFixedAllocations(householdId, accountId, protectedGoalId, totalFixed - basis, rows, database);
       reserves = reserveByAccount(rows);
       basis = allocatableBasis(account, reserves);
       totalFixed = rows
@@ -580,7 +587,7 @@ function rebalanceAccounts(householdId, accountIds, protectedGoalId, stealFromOt
       if (!stealFromOthers) {
         throw goalError('Percent allocations on this account exceed 100%.');
       }
-      rows = reduceOtherPercentAllocations(householdId, accountId, protectedGoalId, totalPercent - 100, rows);
+      rows = reduceOtherPercentAllocations(householdId, accountId, protectedGoalId, totalPercent - 100, rows, database);
       totalPercent = rows
         .filter((row) => row.allocation_type === 'percent')
         .reduce((sum, row) => sum + Math.max(0, Number(row.allocation_percent) || 0), 0);
@@ -591,16 +598,16 @@ function rebalanceAccounts(householdId, accountIds, protectedGoalId, stealFromOt
   }
 }
 
-function saveGoal(householdId, existingId, body) {
+function saveGoal(householdId, existingId, body, database = db) {
   const normalized = normalizeGoalBody(body);
-  validateAccounts(householdId, normalized.allocations);
+  validateAccounts(householdId, normalized.allocations, database);
 
-  const run = db.transaction(() => {
+  const run = database.transaction(() => {
     let goalId = existingId;
     if (goalId) {
-      const existing = db.prepare('SELECT id FROM goals WHERE id = ? AND household_id = ?').get(goalId, householdId);
+      const existing = database.prepare('SELECT id FROM goals WHERE id = ? AND household_id = ?').get(goalId, householdId);
       if (!existing) throw goalError('Goal not found.', 404);
-      db.prepare(
+      database.prepare(
         `UPDATE goals
             SET name = ?, target_amount = ?, target_date = ?, kind = ?, icon = ?,
                 notes = ?, updated_at = datetime('now')
@@ -615,10 +622,10 @@ function saveGoal(householdId, existingId, body) {
         goalId,
         householdId
       );
-      db.prepare('DELETE FROM goal_account_allocations WHERE goal_id = ? AND household_id = ?').run(goalId, householdId);
+      database.prepare('DELETE FROM goal_account_allocations WHERE goal_id = ? AND household_id = ?').run(goalId, householdId);
     } else {
-      const nextOrder = db.prepare('SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order FROM goals WHERE household_id = ?').get(householdId).next_order;
-      const result = db
+      const nextOrder = database.prepare('SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order FROM goals WHERE household_id = ?').get(householdId).next_order;
+      const result = database
         .prepare(
           `INSERT INTO goals (household_id, name, target_amount, current_amount, target_date, kind, icon, notes, sort_order)
            VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?)`
@@ -636,7 +643,7 @@ function saveGoal(householdId, existingId, body) {
       goalId = result.lastInsertRowid;
     }
 
-    const insertAllocation = db.prepare(
+    const insertAllocation = database.prepare(
       `INSERT INTO goal_account_allocations
          (household_id, goal_id, account_id, allocation_type, allocation_percent, allocation_amount, reserve_amount)
        VALUES (?, ?, ?, ?, ?, ?, ?)`
@@ -657,7 +664,8 @@ function saveGoal(householdId, existingId, body) {
       householdId,
       normalized.allocations.map((row) => row.account_id),
       goalId,
-      normalized.stealFromOthers
+      normalized.stealFromOthers,
+      database
     );
 
     return goalId;
@@ -746,5 +754,15 @@ router.delete('/:id', requireAuth, (req, res) => {
     sendServerError(res, err);
   }
 });
+
+export {
+  reserveByAccount,
+  fixedByAccount,
+  allocatableBasis,
+  allocationAmount,
+  rebalanceAccounts,
+  saveGoal,
+  buildGoalsPayload
+};
 
 export default router;

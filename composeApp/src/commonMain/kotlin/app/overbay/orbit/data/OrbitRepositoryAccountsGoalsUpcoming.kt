@@ -255,7 +255,6 @@ suspend fun OrbitRepository.saveGoalWithAllocations(
 ): Result<Goal> = runCatching {
     val currentGoals = goals.value
     val accountsList = accounts.value
-    val accountsMap = accountsList.associateBy { it.id }
 
     val exists = currentGoals.any { it.id == goal.id && goal.id != 0L }
     val assignedId = if (exists) goal.id else if (goal.id == 0L) (currentGoals.maxOfOrNull { it.id } ?: 0L) + 1L else goal.id
@@ -263,91 +262,12 @@ suspend fun OrbitRepository.saveGoalWithAllocations(
     val draftSavedGoal = goal.copy(id = assignedId, allocations = normalizedAllocs)
     val baseList = if (exists) currentGoals.map { if (it.id == goal.id) draftSavedGoal else it } else currentGoals + draftSavedGoal
 
-    var workingGoals = baseList
-
-    if (stealFromOthers && draftSavedGoal.allocations.isNotEmpty()) {
-        for (newAlloc in draftSavedGoal.allocations) {
-            val acctId = newAlloc.accountId
-            val acctBalance = (accountsMap[acctId]?.currentBalanceCents ?: 0L).coerceAtLeast(0L)
-            val allAcctAllocs = workingGoals.flatMap { g -> g.allocations.filter { it.accountId == acctId } }
-            val pool = GoalAllocationEngine.computeAccountPool(acctBalance, allAcctAllocs)
-
-            // 1. Reduce other FIXED allocations if total fixed exceeds allocatable balance (after reserve)
-            val fixedOverflow = pool.totalFixedCents - pool.allocatableCents
-            if (fixedOverflow > 0L) {
-                val otherFixed = workingGoals.filter { it.id != draftSavedGoal.id }.mapNotNull { g ->
-                    val a = g.allocations.find { it.accountId == acctId && it.allocationType == GoalAllocationType.FIXED }
-                        ?: return@mapNotNull null
-                    g.id to a.allocationAmountCents.coerceAtLeast(0L)
-                }.filter { it.second > 0L }
-                val reducibleFixed = otherFixed.sumOf { it.second }
-                if (reducibleFixed > 0L) {
-                    var remaining = fixedOverflow
-                    val cuts = mutableMapOf<Long, Long>()
-                    otherFixed.forEachIndexed { idx, (gId, amt) ->
-                        val cut = if (idx == otherFixed.lastIndex) remaining.coerceAtMost(amt)
-                        else ((fixedOverflow * amt) / reducibleFixed).coerceAtMost(amt)
-                        cuts[gId] = cut
-                        remaining = (remaining - cut).coerceAtLeast(0L)
-                    }
-                    workingGoals = workingGoals.map { g ->
-                        val cut = cuts[g.id] ?: return@map g
-                        val nextAllocs = g.allocations.mapNotNull { a ->
-                            if (a.accountId != acctId || a.allocationType != GoalAllocationType.FIXED) a
-                            else {
-                                val nextAmt = (a.allocationAmountCents - cut).coerceAtLeast(0L)
-                                if (nextAmt <= 0L) null else a.copy(allocationAmountCents = nextAmt)
-                            }
-                        }
-                        g.copy(allocations = nextAllocs)
-                    }
-                }
-            }
-
-            // 2. Reduce other PERCENT allocations if combined percent exceeds 100%
-            val refreshedAcctAllocs = workingGoals.flatMap { g -> g.allocations.filter { it.accountId == acctId } }
-            val totalPercent = refreshedAcctAllocs
-                .filter { it.allocationType == GoalAllocationType.PERCENT }
-                .sumOf { it.allocationPercent }
-            val percentOverflow = totalPercent - 100.0
-            if (percentOverflow > 0.001) {
-                val otherPct = workingGoals.filter { it.id != draftSavedGoal.id }.mapNotNull { g ->
-                    val a = g.allocations.find { it.accountId == acctId && it.allocationType == GoalAllocationType.PERCENT }
-                        ?: return@mapNotNull null
-                    g.id to a.allocationPercent.coerceAtLeast(0.0)
-                }.filter { it.second > 0.0 }
-                val reduciblePct = otherPct.sumOf { it.second }
-                if (reduciblePct > 0.0) {
-                    var remainingPct = percentOverflow
-                    val pctCuts = mutableMapOf<Long, Double>()
-                    otherPct.forEachIndexed { idx, (gId, pct) ->
-                        val cut = if (idx == otherPct.lastIndex) remainingPct.coerceAtMost(pct)
-                        else (percentOverflow * (pct / reduciblePct)).coerceAtMost(pct)
-                        pctCuts[gId] = cut
-                        remainingPct = (remainingPct - cut).coerceAtLeast(0.0)
-                    }
-                    workingGoals = workingGoals.map { g ->
-                        val cut = pctCuts[g.id] ?: return@map g
-                        val nextAllocs = g.allocations.mapNotNull { a ->
-                            if (a.accountId != acctId || a.allocationType != GoalAllocationType.PERCENT) a
-                            else {
-                                val nextPct = (a.allocationPercent - cut).coerceAtLeast(0.0)
-                                if (nextPct < 0.01) null else a.copy(allocationPercent = nextPct)
-                            }
-                        }
-                        g.copy(allocations = nextAllocs)
-                    }
-                }
-            }
-        }
-    }
-
-    // Recompute live Waterfall currentAmountCents across all allocated goals
-    val updatedGoalsList = workingGoals.map { g ->
-        if (g.allocations.isNotEmpty()) {
-            g.copy(currentAmountCents = GoalAllocationEngine.resolveGoalAmountCents(g, workingGoals, accountsList))
-        } else g
-    }
+    val updatedGoalsList = GoalAllocationEngine.rebalanceAndResolveGoals(
+        baseGoals = baseList,
+        savedGoal = draftSavedGoal,
+        accounts = accountsList,
+        stealFromOthers = stealFromOthers
+    )
     val updatedGoal = updatedGoalsList.find { it.id == assignedId } ?: draftSavedGoal
 
     commitSnapshot(snapshot.value.copy(goals = updatedGoalsList))

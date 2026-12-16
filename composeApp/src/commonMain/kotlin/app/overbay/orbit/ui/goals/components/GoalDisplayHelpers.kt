@@ -3,7 +3,6 @@ package app.overbay.orbit.ui.goals.components
 import app.overbay.orbit.data.model.Account
 import app.overbay.orbit.data.model.Goal
 import app.overbay.orbit.data.model.GoalAllocation
-import app.overbay.orbit.data.model.GoalAllocationType
 import app.overbay.orbit.domain.Cents
 import app.overbay.orbit.domain.GoalAllocationEngine
 import app.overbay.orbit.domain.LocalDateUtils

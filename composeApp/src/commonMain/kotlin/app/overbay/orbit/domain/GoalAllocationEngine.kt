@@ -117,14 +117,24 @@ object GoalAllocationEngine {
             val allocs = allocationsByAccount[acct.id] ?: emptyList()
             val pool = computeAccountPool(acct.currentBalanceCents, allocs)
 
+            var totalPercent = 0.0
             var totalAllocated = 0L
             for (alloc in allocs) {
+                if (alloc.allocationType == GoalAllocationType.PERCENT) {
+                    totalPercent += alloc.allocationPercent
+                }
                 totalAllocated += resolveAllocationAmountCents(alloc, pool, capFixedToAllocatable = false)
             }
 
-            val remaining = max(0L, pool.allocatableCents - totalAllocated)
+            // Clamp half-up cent rounding drift (e.g. 50% + 50% of $100.01) when allocations are within bounds.
+            val effectiveAllocated = if (totalPercent <= 100.001 && pool.totalFixedCents <= pool.allocatableCents) {
+                min(totalAllocated, pool.allocatableCents)
+            } else {
+                totalAllocated
+            }
+            val remaining = max(0L, pool.allocatableCents - effectiveAllocated)
             val allocatedPct = if (pool.allocatableCents > 0L) {
-                ((totalAllocated.toDouble() / pool.allocatableCents.toDouble()) * 100.0).coerceIn(0.0, 100.0)
+                ((effectiveAllocated.toDouble() / pool.allocatableCents.toDouble()) * 100.0).coerceIn(0.0, 100.0)
             } else {
                 0.0
             }
@@ -136,7 +146,7 @@ object GoalAllocationEngine {
                 currentBalanceCents = acct.currentBalanceCents,
                 reserveAmountCents = pool.reserveCents,
                 allocatableAmountCents = pool.allocatableCents,
-                allocatedAmountCents = totalAllocated,
+                allocatedAmountCents = effectiveAllocated,
                 remainingAmountCents = remaining,
                 allocatedPercent = allocatedPct
             )
@@ -188,9 +198,8 @@ object GoalAllocationEngine {
 
             val hasPercentOver = totalPercent > 100.001
             val hasFixedOver = pool.totalFixedCents > pool.allocatableCents
-            val hasBalanceOver = totalAllocated > pool.allocatableCents && pool.allocatableCents > 0L
 
-            if ((hasPercentOver || hasFixedOver || hasBalanceOver) && relevantGoals.size > 1) {
+            if ((hasPercentOver || hasFixedOver) && relevantGoals.size > 1) {
                 val conflictingOthers = relevantGoals.filter { it.id != draftGoal.id }
                 conflicts.add(
                     AllocationConflict(
@@ -206,6 +215,109 @@ object GoalAllocationEngine {
         }
 
         return conflicts
+    }
+
+    /**
+     * Applies optional Waterfall stealing for [savedGoal] against [baseGoals], then recomputes live
+     * [Goal.currentAmountCents] across all allocated goals (zeroing any goal whose last allocation was stolen).
+     */
+    fun rebalanceAndResolveGoals(
+        baseGoals: List<Goal>,
+        savedGoal: Goal,
+        accounts: List<Account>,
+        stealFromOthers: Boolean
+    ): List<Goal> {
+        val accountsMap = accounts.associateBy { it.id }
+        var workingGoals = baseGoals
+        val emptiedGoalIds = mutableSetOf<Long>()
+
+        if (stealFromOthers && savedGoal.allocations.isNotEmpty()) {
+            for (acctId in savedGoal.allocations.map { it.accountId }.distinct()) {
+                val acctBalance = (accountsMap[acctId]?.currentBalanceCents ?: 0L).coerceAtLeast(0L)
+                val allAcctAllocs = workingGoals.flatMap { g -> g.allocations.filter { it.accountId == acctId } }
+                val pool = computeAccountPool(acctBalance, allAcctAllocs)
+
+                // 1. Reduce other FIXED allocations if total fixed exceeds allocatable balance (after reserve)
+                val fixedOverflow = pool.totalFixedCents - pool.allocatableCents
+                if (fixedOverflow > 0L) {
+                    val otherFixed = workingGoals.filter { it.id != savedGoal.id }.mapNotNull { g ->
+                        val a = g.allocations.find { it.accountId == acctId && it.allocationType == GoalAllocationType.FIXED }
+                            ?: return@mapNotNull null
+                        g.id to a.allocationAmountCents.coerceAtLeast(0L)
+                    }.filter { it.second > 0L }
+                    val reducibleFixed = otherFixed.sumOf { it.second }
+                    if (reducibleFixed > 0L) {
+                        var remaining = fixedOverflow
+                        val cuts = mutableMapOf<Long, Long>()
+                        otherFixed.forEachIndexed { idx, (gId, amt) ->
+                            val cut = if (idx == otherFixed.lastIndex) remaining.coerceAtMost(amt)
+                            else ((fixedOverflow * amt) / reducibleFixed).coerceAtMost(amt)
+                            cuts[gId] = cut
+                            remaining = (remaining - cut).coerceAtLeast(0L)
+                        }
+                        workingGoals = workingGoals.map { g ->
+                            val cut = cuts[g.id] ?: return@map g
+                            val nextAllocs = g.allocations.mapNotNull { a ->
+                                if (a.accountId != acctId || a.allocationType != GoalAllocationType.FIXED) a
+                                else {
+                                    val nextAmt = (a.allocationAmountCents - cut).coerceAtLeast(0L)
+                                    if (nextAmt <= 0L) null else a.copy(allocationAmountCents = nextAmt)
+                                }
+                            }
+                            if (nextAllocs.isEmpty()) emptiedGoalIds.add(g.id)
+                            g.copy(allocations = nextAllocs)
+                        }
+                    }
+                }
+
+                // 2. Reduce other PERCENT allocations if combined percent exceeds 100%
+                val refreshedAcctAllocs = workingGoals.flatMap { g -> g.allocations.filter { it.accountId == acctId } }
+                val totalPercent = refreshedAcctAllocs
+                    .filter { it.allocationType == GoalAllocationType.PERCENT }
+                    .sumOf { it.allocationPercent }
+                val percentOverflow = totalPercent - 100.0
+                if (percentOverflow > 0.001) {
+                    val otherPct = workingGoals.filter { it.id != savedGoal.id }.mapNotNull { g ->
+                        val a = g.allocations.find { it.accountId == acctId && it.allocationType == GoalAllocationType.PERCENT }
+                            ?: return@mapNotNull null
+                        g.id to a.allocationPercent.coerceAtLeast(0.0)
+                    }.filter { it.second > 0.0 }
+                    val reduciblePct = otherPct.sumOf { it.second }
+                    if (reduciblePct > 0.0) {
+                        var remainingPct = percentOverflow
+                        val pctCuts = mutableMapOf<Long, Double>()
+                        otherPct.forEachIndexed { idx, (gId, pct) ->
+                            val cut = if (idx == otherPct.lastIndex) remainingPct.coerceAtMost(pct)
+                            else (percentOverflow * (pct / reduciblePct)).coerceAtMost(pct)
+                            pctCuts[gId] = cut
+                            remainingPct = (remainingPct - cut).coerceAtLeast(0.0)
+                        }
+                        workingGoals = workingGoals.map { g ->
+                            val cut = pctCuts[g.id] ?: return@map g
+                            val nextAllocs = g.allocations.mapNotNull { a ->
+                                if (a.accountId != acctId || a.allocationType != GoalAllocationType.PERCENT) a
+                                else {
+                                    val nextPct = (a.allocationPercent - cut).coerceAtLeast(0.0)
+                                    if (nextPct < 0.01) null else a.copy(allocationPercent = nextPct)
+                                }
+                            }
+                            if (nextAllocs.isEmpty()) emptiedGoalIds.add(g.id)
+                            g.copy(allocations = nextAllocs)
+                        }
+                    }
+                }
+            }
+        }
+
+        return workingGoals.map { g ->
+            when {
+                g.allocations.isNotEmpty() ->
+                    g.copy(currentAmountCents = resolveGoalAmountCents(g, workingGoals, accounts))
+                g.id in emptiedGoalIds ->
+                    g.copy(currentAmountCents = 0L)
+                else -> g
+            }
+        }
     }
 
     /**

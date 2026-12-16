@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.overbay.orbit.data.model.Category
 import app.overbay.orbit.domain.ReviewQueueCandidate
@@ -336,10 +337,8 @@ internal fun ReviewSwipeStage(
             color = colors.expense,
             modifier = Modifier
                 .graphicsLayer {
-                    val progress = (-currentOffsetX() / thresholdPx).coerceIn(0f, 1f)
-                    val s = 1f + 0.14f * progress
-                    scaleX = s
-                    scaleY = s
+                    val s = 1f + 0.14f * (-currentOffsetX() / thresholdPx).coerceIn(0f, 1f)
+                    scaleX = s; scaleY = s
                 }
                 .clip(RoundedCornerShape(8.dp))
                 .clickable { triggerReject() }
@@ -365,10 +364,8 @@ internal fun ReviewSwipeStage(
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier
                 .graphicsLayer {
-                    val progress = (currentOffsetX() / thresholdPx).coerceIn(0f, 1f)
-                    val s = 1f + 0.14f * progress
-                    scaleX = s
-                    scaleY = s
+                    val s = 1f + 0.14f * (currentOffsetX() / thresholdPx).coerceIn(0f, 1f)
+                    scaleX = s; scaleY = s
                 }
                 .clip(RoundedCornerShape(8.dp))
                 .clickable { triggerApprove() }
@@ -384,32 +381,16 @@ internal fun ReviewSwipeStage(
         modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        val actionPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+        val actionModifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
         OutlinedButton(
             onClick = { haptics.tick(); onAction(DashboardAction.OpenReviewTransactionEditor) },
-            enabled = !isExiting,
-            shape = RoundedCornerShape(12.dp),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-            modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
-        ) {
-            Text(
-                text = "Edit Transaction",
-                fontWeight = FontWeight.SemiBold,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-            )
-        }
+            enabled = !isExiting, shape = RoundedCornerShape(12.dp), contentPadding = actionPadding, modifier = actionModifier
+        ) { Text("Edit Transaction", fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center) }
         OutlinedButton(
             onClick = { haptics.tick(); onAction(DashboardAction.OpenReviewRuleCreator) },
-            enabled = !isExiting,
-            shape = RoundedCornerShape(12.dp),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-            modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
-        ) {
-            Text(
-                text = "Create A Rule",
-                fontWeight = FontWeight.SemiBold,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-            )
-        }
+            enabled = !isExiting, shape = RoundedCornerShape(12.dp), contentPadding = actionPadding, modifier = actionModifier
+        ) { Text("Create A Rule", fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center) }
     }
     Spacer(modifier = Modifier.height(10.dp))
     OutlinedButton(
