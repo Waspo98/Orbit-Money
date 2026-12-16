@@ -5,14 +5,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -116,7 +117,8 @@ fun RetirementAccountsListCard(
                                 haptics.tick()
                                 onResetToAutoAccounts()
                             },
-                            modifier = Modifier.height(34.dp)
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.heightIn(min = 34.dp)
                         ) {
                             Text("Auto", style = MaterialTheme.typography.labelSmall)
                         }
@@ -127,7 +129,8 @@ fun RetirementAccountsListCard(
                                 haptics.tick()
                                 onResetCurrentBalance()
                             },
-                            modifier = Modifier.height(34.dp)
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.heightIn(min = 34.dp)
                         ) {
                             Text("Reset", style = MaterialTheme.typography.labelSmall)
                         }
@@ -138,8 +141,8 @@ fun RetirementAccountsListCard(
                             onEditStartingBalance()
                         },
                         border = BorderStroke(1.dp, OrbitTheme.colors.cardBorder),
-                        contentPadding = ButtonDefaults.TextButtonContentPadding,
-                        modifier = Modifier.height(34.dp)
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.heightIn(min = 34.dp)
                     ) {
                         Text("Override", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                     }

@@ -5,6 +5,7 @@ import app.overbay.orbit.data.model.Goal
 import app.overbay.orbit.data.model.GoalAllocation
 import app.overbay.orbit.data.model.GoalAllocationType
 import app.overbay.orbit.domain.Cents
+import app.overbay.orbit.domain.GoalAllocationEngine
 import app.overbay.orbit.domain.LocalDateUtils
 import app.overbay.orbit.domain.MoneyUtils
 import kotlinx.datetime.LocalDate
@@ -54,13 +55,17 @@ internal fun formatMonthlyPace(paceCents: Cents): String = when {
     else -> "$0/mo"
 }
 
-internal fun GoalAllocation.resolvedFundedCents(accountBalanceCents: Cents): Cents =
-    if (allocationType == GoalAllocationType.PERCENT) {
-        val allocatable = (accountBalanceCents - reserveAmountCents).coerceAtLeast(0L)
-        MoneyUtils.multiplyPercent(allocatable, allocationPercent)
-    } else {
-        allocationAmountCents
-    }
+internal fun GoalAllocation.resolvedFundedCents(
+    accountBalanceCents: Cents,
+    allGoals: List<Goal> = emptyList()
+): Cents {
+    val otherAllocs = allGoals
+        .filter { it.id != goalId }
+        .flatMap { it.allocations }
+        .filter { it.accountId == accountId }
+    val pool = GoalAllocationEngine.computeAccountPool(accountBalanceCents, otherAllocs + this)
+    return GoalAllocationEngine.resolveAllocationAmountCents(this, pool, capFixedToAllocatable = true)
+}
 
 internal fun formatCurrencySmart(cents: Cents): String =
     MoneyUtils.formatCents(cents, showCents = cents % 100L != 0L)

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
@@ -196,7 +197,7 @@ fun LazyListScope.mhaCountedTransactionsItems(
                     OutlinedButton(
                         onClick = onShowExcluded,
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.height(48.dp)
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Text("Search Excluded Outflows")
                     }
@@ -204,7 +205,7 @@ fun LazyListScope.mhaCountedTransactionsItems(
                     OutlinedButton(
                         onClick = onClearFilters,
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.height(48.dp)
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Text("Clear Filters")
                     }

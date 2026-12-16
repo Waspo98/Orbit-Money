@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.sp
 import app.overbay.orbit.data.model.Account
 import app.overbay.orbit.data.model.GOAL_PRESETS
 import app.overbay.orbit.data.model.Goal
-import app.overbay.orbit.data.model.GoalAllocationType
 import app.overbay.orbit.data.model.resolvedEmoji
 import app.overbay.orbit.domain.GoalAllocationEngine
 import app.overbay.orbit.domain.GoalAllocationEngine.AllocationConflict
@@ -58,8 +57,6 @@ import app.overbay.orbit.ui.components.OrbitTextField
 import app.overbay.orbit.ui.goals.components.GoalAllocationRowEditor
 import app.overbay.orbit.util.LocalOrbitHaptics
 import kotlinx.datetime.LocalDate
-import kotlin.math.max
-import kotlin.math.min
 
 private val GOAL_EMOJI_OPTIONS = listOf(
     "🎯", "🚗", "🎓", "🏠", "🛡️", "✈️", "💍", "🏥", "💻", "🏖️", "👶", "💰"
@@ -95,19 +92,11 @@ fun GoalEditorContent(
     var conflicts by remember { mutableStateOf<List<AllocationConflict>>(emptyList()) }
     var pendingGoalToSave by remember { mutableStateOf<Goal?>(null) }
 
-    val totalAllocatedCents = remember(allocations, accounts) {
-        val accountMap = accounts.associateBy { it.id }
-        allocations.sumOf { alloc ->
-            val acct = accountMap[alloc.accountId]
-            if (acct != null) {
-                val allocatable = max(0L, acct.currentBalanceCents - alloc.reserveAmountCents)
-                if (alloc.allocationType == GoalAllocationType.PERCENT) {
-                    MoneyUtils.multiplyPercent(allocatable, alloc.allocationPercent)
-                } else {
-                    min(allocatable, alloc.allocationAmountCents)
-                }
-            } else 0L
-        }
+    val editingGoalId = goal?.id ?: 0L
+    val totalAllocatedCents = remember(allocations, accounts, existingGoals, editingGoalId) {
+        val draftGoal = (goal ?: Goal(name = name, targetAmountCents = targetAmountCents))
+            .copy(id = editingGoalId, allocations = allocations.map { it.copy(goalId = editingGoalId) })
+        GoalAllocationEngine.resolveGoalAmountCents(draftGoal, existingGoals, accounts)
     }
 
     if (conflicts.isNotEmpty() && pendingGoalToSave != null) {
@@ -358,6 +347,7 @@ fun GoalEditorContent(
             allocations = allocations,
             accounts = accounts,
             existingGoals = existingGoals,
+            editingGoalId = editingGoalId,
             onAllocationsChange = { allocations = it },
             resetKey = goal ?: 0L
         )

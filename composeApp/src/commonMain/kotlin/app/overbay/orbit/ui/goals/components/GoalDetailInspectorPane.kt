@@ -117,6 +117,7 @@ fun GoalDetailInspectorPane(
                 if (inspecting != null) {
                     GoalReadOnlyDetailContent(
                         goal = inspecting,
+                        allGoals = state.goals,
                         accountMap = state.accountMap,
                         monthlyNeededCents = viewModel.calculateMonthlyRequiredCents(inspecting, state.todayDate),
                         today = state.todayDate,
@@ -148,6 +149,7 @@ fun GoalDetailInspectorPane(
 @Composable
 private fun GoalReadOnlyDetailContent(
     goal: Goal,
+    allGoals: List<Goal>,
     accountMap: Map<Long, Account>,
     monthlyNeededCents: Cents?,
     today: LocalDate,
@@ -278,7 +280,7 @@ private fun GoalReadOnlyDetailContent(
         val sourceChips = goal.allocations.mapNotNull { alloc ->
             val acct = accountMap[alloc.accountId]
             val acctName = acct?.name ?: alloc.accountName.takeIf { it.isNotBlank() }
-            val fundedCents = alloc.resolvedFundedCents(acct?.currentBalanceCents ?: 0L)
+            val fundedCents = alloc.resolvedFundedCents(acct?.currentBalanceCents ?: 0L, allGoals)
             acctName?.let { Triple(alloc.accountId, it, formatCurrencySmart(fundedCents)) }
         }.ifEmpty {
             listOfNotNull(

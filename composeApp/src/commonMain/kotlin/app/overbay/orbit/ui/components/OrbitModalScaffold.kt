@@ -5,13 +5,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -104,7 +108,7 @@ fun OrbitSheetHeader(
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (subtitle != null) {
@@ -268,7 +272,8 @@ fun OrbitModalFooter(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -276,38 +281,30 @@ fun OrbitModalFooter(
                 OutlinedButton(
                     onClick = {
                         haptics.tick()
-                        if (onSecondaryAction != null) {
-                            onSecondaryAction()
-                        } else {
-                            sheetDismiss?.invoke(onDismiss) ?: onDismiss()
-                        }
+                        if (onSecondaryAction != null) onSecondaryAction()
+                        else sheetDismiss?.invoke(onDismiss) ?: onDismiss()
                     },
                     enabled = !isSaving,
                     shape = RoundedCornerShape(14.dp),
                     border = BorderStroke(1.dp, OrbitTheme.colors.cardBorder),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                    modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
                 ) {
-                    Text(dismissText, fontWeight = FontWeight.SemiBold)
+                    Text(dismissText, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                 }
             }
 
             Button(
-                onClick = {
-                    haptics.confirm()
-                    onConfirm()
-                },
+                onClick = { haptics.confirm(); onConfirm() },
                 enabled = confirmEnabled && !isSaving,
                 shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 modifier = Modifier
                     .weight(if (dismissText.isNullOrBlank()) 1f else 1.25f)
-                    .height(48.dp)
+                    .fillMaxHeight()
+                    .heightIn(min = 48.dp)
             ) {
-                OrbitHorizontalReveal(
-                    visible = isSaving,
-                    expandFrom = Alignment.Start
-                ) {
+                OrbitHorizontalReveal(visible = isSaving, expandFrom = Alignment.Start) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
@@ -317,7 +314,7 @@ fun OrbitModalFooter(
                         Spacer(modifier = Modifier.width(8.dp))
                     }
                 }
-                Text(confirmText, fontWeight = FontWeight.Bold)
+                Text(confirmText, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             }
         }
     }

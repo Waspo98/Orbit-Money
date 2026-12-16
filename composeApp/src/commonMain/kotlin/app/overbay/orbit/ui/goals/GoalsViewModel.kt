@@ -53,15 +53,22 @@ class GoalsViewModel(
         _goalSortOverrides
     ) { input, sortOverrides ->
         val enrichedGoals = input.goals.map { goal ->
+            val liveCurrentCents = if (goal.allocations.isNotEmpty()) {
+                GoalAllocationEngine.resolveGoalAmountCents(goal, input.goals, input.accounts)
+            } else {
+                goal.currentAmountCents
+            }
+            val liveGoal = goal.copy(currentAmountCents = liveCurrentCents)
             val history = GoalAllocationEngine.reconstructGoalHistory(
-                goal = goal,
+                goal = liveGoal,
                 accounts = input.accounts,
                 balanceRecords = input.balanceRecords,
                 transactions = input.transactions,
-                monthsCount = 24
+                monthsCount = 24,
+                allGoals = input.goals
             )
-            val (pace, eta) = GoalAllocationEngine.computeMonthlyPaceAndEta(goal, history)
-            goal.copy(
+            val (pace, eta) = GoalAllocationEngine.computeMonthlyPaceAndEta(liveGoal, history)
+            liveGoal.copy(
                 history = history,
                 monthlyPaceCents = pace,
                 eta = eta

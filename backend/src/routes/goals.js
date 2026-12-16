@@ -60,21 +60,34 @@ function reserveByAccount(allocations) {
   const reserves = new Map();
   for (const allocation of allocations) {
     const current = reserves.get(allocation.account_id) || 0;
-    reserves.set(allocation.account_id, Math.max(current, Number(allocation.reserve_amount) || 0));
+    reserves.set(allocation.account_id, Math.max(current, Math.max(0, Number(allocation.reserve_amount) || 0)));
   }
   return reserves;
+}
+
+function fixedByAccount(allocations) {
+  const fixed = new Map();
+  for (const allocation of allocations) {
+    if (allocation.allocation_type === 'fixed') {
+      const current = fixed.get(allocation.account_id) || 0;
+      fixed.set(allocation.account_id, current + Math.max(0, Number(allocation.allocation_amount) || 0));
+    }
+  }
+  return fixed;
 }
 
 function allocatableBasis(account, reserves, balancesByAccount = null) {
   return Math.max(0, accountBalance(account, balancesByAccount) - (reserves.get(account.id) || 0));
 }
 
-function allocationAmount(allocation, account, reserves, balancesByAccount = null) {
-  const basis = allocatableBasis(account, reserves, balancesByAccount);
+function allocationAmount(allocation, account, reserves, fixedTotals = null, balancesByAccount = null, capFixedToAllocatable = true) {
+  const allocatable = allocatableBasis(account, reserves, balancesByAccount);
   if (allocation.allocation_type === 'percent') {
-    return Math.round(basis * ((Number(allocation.allocation_percent) || 0) / 100));
+    const percentPool = Math.max(0, allocatable - (fixedTotals?.get(account.id) || 0));
+    return Math.round(percentPool * ((Number(allocation.allocation_percent) || 0) / 100));
   }
-  return Math.min(Number(allocation.allocation_amount) || 0, basis);
+  const fixed = Math.max(0, Number(allocation.allocation_amount) || 0);
+  return capFixedToAllocatable ? Math.min(fixed, allocatable) : fixed;
 }
 
 function monthlyPace(history) {
@@ -189,6 +202,7 @@ function buildHistories(householdId, accounts, goals, allocations, months) {
   const balancesByAccount = new Map(accounts.map((account) => [account.id, Number(account.current_balance) || 0]));
   const allocationsByGoal = new Map();
   const reserves = reserveByAccount(allocations);
+  const fixedTotals = fixedByAccount(allocations);
 
   for (const allocation of allocations) {
     if (!allocationsByGoal.has(allocation.goal_id)) allocationsByGoal.set(allocation.goal_id, []);
@@ -235,7 +249,7 @@ function buildHistories(householdId, accounts, goals, allocations, months) {
       const total = (allocationsByGoal.get(goal.id) || []).reduce((sum, allocation) => {
         const account = accountById.get(allocation.account_id);
         if (!account) return sum;
-        return sum + allocationAmount(allocation, account, reserves, monthBalances);
+        return sum + allocationAmount(allocation, account, reserves, fixedTotals, monthBalances);
       }, 0);
       histories.get(goal.id).push({ month: cursor, amount: total });
     }
@@ -263,6 +277,7 @@ function buildGoalsPayload(householdId, monthCount = 24) {
   const allocationsByGoal = new Map();
   const allocationsByAccount = new Map();
   const reserves = reserveByAccount(allocations);
+  const fixedTotals = fixedByAccount(allocations);
 
   for (const allocation of allocations) {
     if (!allocationsByGoal.has(allocation.goal_id)) allocationsByGoal.set(allocation.goal_id, []);
@@ -279,7 +294,7 @@ function buildGoalsPayload(householdId, monthCount = 24) {
     const currentAmount = goalAllocations.reduce((sum, allocation) => {
       const account = accountById.get(allocation.account_id);
       if (!account) return sum;
-      return sum + allocationAmount(allocation, account, reserves);
+      return sum + allocationAmount(allocation, account, reserves, fixedTotals);
     }, 0);
     const targetAmount = Number(goal.target_amount) || 0;
     const pace = monthlyPace(history);
@@ -308,7 +323,7 @@ function buildGoalsPayload(householdId, monthCount = 24) {
             ? Number(allocation.allocation_percent) || 0
             : centsToDollars(allocation.allocation_amount),
           reserve_amount: centsToDollars(allocation.reserve_amount),
-          current_amount: account ? centsToDollars(allocationAmount(allocation, account, reserves)) : 0
+          current_amount: account ? centsToDollars(allocationAmount(allocation, account, reserves, fixedTotals)) : 0
         };
       })
     };
@@ -319,7 +334,7 @@ function buildGoalsPayload(householdId, monthCount = 24) {
     const reserveAmount = reserves.get(account.id) || 0;
     const basis = allocatableBasis(account, reserves);
     const allocatedAmount = accountAllocations.reduce(
-      (sum, allocation) => sum + allocationAmount(allocation, account, reserves),
+      (sum, allocation) => sum + allocationAmount(allocation, account, reserves, fixedTotals, null, false),
       0
     );
     const allocationItems = accountAllocations.map((allocation) => ({
@@ -331,7 +346,7 @@ function buildGoalsPayload(householdId, monthCount = 24) {
         ? Number(allocation.allocation_percent) || 0
         : centsToDollars(allocation.allocation_amount),
       reserve_amount: centsToDollars(allocation.reserve_amount),
-      current_amount: centsToDollars(allocationAmount(allocation, account, reserves))
+      current_amount: centsToDollars(allocationAmount(allocation, account, reserves, fixedTotals))
     }));
 
     return {
@@ -424,7 +439,7 @@ function normalizeGoalBody(body) {
     icon,
     notes,
     allocations,
-    stealFromOthers: !!body?.stealFromOthers && allocations.some((row) => row.allocation_type === 'fixed')
+    stealFromOthers: !!body?.stealFromOthers
   };
 }
 
@@ -449,20 +464,10 @@ function validateAccounts(householdId, allocations) {
   }
 }
 
-function accountAllocationTotal(rows, account, reserves) {
-  return rows.reduce((sum, row) => sum + allocationAmount(row, account, reserves), 0);
-}
-
-function reduceOtherAllocations(householdId, accountId, protectedGoalId, overflow, basis, rows) {
+function reduceOtherFixedAllocations(householdId, accountId, protectedGoalId, overflow, rows) {
   const candidates = rows
-    .filter((row) => row.goal_id !== protectedGoalId)
-    .map((row) => ({
-      ...row,
-      amount:
-        row.allocation_type === 'percent'
-          ? Math.round(basis * ((Number(row.allocation_percent) || 0) / 100))
-          : Number(row.allocation_amount) || 0
-    }))
+    .filter((row) => row.goal_id !== protectedGoalId && row.allocation_type === 'fixed')
+    .map((row) => ({ ...row, amount: Math.max(0, Number(row.allocation_amount) || 0) }))
     .filter((row) => row.amount > 0);
 
   const reducible = candidates.reduce((sum, row) => sum + row.amount, 0);
@@ -472,29 +477,61 @@ function reduceOtherAllocations(householdId, accountId, protectedGoalId, overflo
 
   const update = db.prepare(
     `UPDATE goal_account_allocations
-        SET allocation_percent = ?, allocation_amount = ?, updated_at = datetime('now')
+        SET allocation_amount = ?, updated_at = datetime('now')
       WHERE id = ? AND household_id = ?`
   );
   const remove = db.prepare('DELETE FROM goal_account_allocations WHERE id = ? AND household_id = ?');
 
-  for (const row of candidates) {
-    const removeAmount = Math.min(row.amount, Math.round(overflow * (row.amount / reducible)));
-    let nextPercent = Number(row.allocation_percent) || 0;
-    let nextAmount = Number(row.allocation_amount) || 0;
-    if (row.allocation_type === 'percent') {
-      nextPercent = Math.max(0, nextPercent - ((removeAmount / basis) * 100));
-    } else {
-      nextAmount = Math.max(0, nextAmount - removeAmount);
-    }
-    const isEmpty = row.allocation_type === 'percent'
-      ? nextPercent < 0.01
-      : nextAmount < 1;
-    if (isEmpty) {
+  let remaining = overflow;
+  candidates.forEach((row, idx) => {
+    const removeAmount = idx === candidates.length - 1
+      ? Math.min(row.amount, remaining)
+      : Math.min(row.amount, Math.round(overflow * (row.amount / reducible)));
+    remaining = Math.max(0, remaining - removeAmount);
+    const nextAmount = Math.max(0, row.amount - removeAmount);
+    if (nextAmount < 1) {
       remove.run(row.id, householdId);
     } else {
-      update.run(nextPercent, nextAmount, row.id, householdId);
+      update.run(nextAmount, row.id, householdId);
     }
+  });
+
+  return db
+    .prepare('SELECT * FROM goal_account_allocations WHERE account_id = ? AND household_id = ?')
+    .all(accountId, householdId);
+}
+
+function reduceOtherPercentAllocations(householdId, accountId, protectedGoalId, overflowPercent, rows) {
+  const candidates = rows
+    .filter((row) => row.goal_id !== protectedGoalId && row.allocation_type === 'percent')
+    .map((row) => ({ ...row, percent: Math.max(0, Number(row.allocation_percent) || 0) }))
+    .filter((row) => row.percent > 0);
+
+  const reducible = candidates.reduce((sum, row) => sum + row.percent, 0);
+  if (reducible + 0.001 < overflowPercent) {
+    throw goalError('Percent allocations on this account exceed 100% and cannot be reduced further.');
   }
+
+  const update = db.prepare(
+    `UPDATE goal_account_allocations
+        SET allocation_percent = ?, updated_at = datetime('now')
+      WHERE id = ? AND household_id = ?`
+  );
+  const remove = db.prepare('DELETE FROM goal_account_allocations WHERE id = ? AND household_id = ?');
+
+  let remaining = overflowPercent;
+  candidates.forEach((row, idx) => {
+    const removePct = idx === candidates.length - 1
+      ? Math.min(row.percent, remaining)
+      : Math.min(row.percent, overflowPercent * (row.percent / reducible));
+    remaining = Math.max(0, remaining - removePct);
+    const nextPercent = Math.max(0, row.percent - removePct);
+    if (nextPercent < 0.01) {
+      remove.run(row.id, householdId);
+    } else {
+      update.run(nextPercent, row.id, householdId);
+    }
+  });
 
   return db
     .prepare('SELECT * FROM goal_account_allocations WHERE account_id = ? AND household_id = ?')
@@ -516,23 +553,40 @@ function rebalanceAccounts(householdId, accountIds, protectedGoalId, stealFromOt
       .all(accountId, householdId);
     let reserves = reserveByAccount(rows);
     let basis = allocatableBasis(account, reserves);
-    let total = accountAllocationTotal(rows, account, reserves);
+    let totalFixed = rows
+      .filter((row) => row.allocation_type === 'fixed')
+      .reduce((sum, row) => sum + Math.max(0, Number(row.allocation_amount) || 0), 0);
 
-    if (total <= basis) continue;
-    if (!stealFromOthers) {
-      throw goalError('This account does not have enough open balance for that allocation.');
+    if (totalFixed > basis) {
+      if (!stealFromOthers) {
+        throw goalError('This account does not have enough open balance for that allocation.');
+      }
+      rows = reduceOtherFixedAllocations(householdId, accountId, protectedGoalId, totalFixed - basis, rows);
+      reserves = reserveByAccount(rows);
+      basis = allocatableBasis(account, reserves);
+      totalFixed = rows
+        .filter((row) => row.allocation_type === 'fixed')
+        .reduce((sum, row) => sum + Math.max(0, Number(row.allocation_amount) || 0), 0);
+      if (totalFixed > basis) {
+        throw goalError('Allocation is still above the account balance after stealing from other goals.');
+      }
     }
-    if (basis <= 0) {
-      throw goalError('This account has no allocatable balance after reserve.');
-    }
 
-    rows = reduceOtherAllocations(householdId, accountId, protectedGoalId, total - basis, basis, rows);
-    reserves = reserveByAccount(rows);
-    basis = allocatableBasis(account, reserves);
-    total = accountAllocationTotal(rows, account, reserves);
+    let totalPercent = rows
+      .filter((row) => row.allocation_type === 'percent')
+      .reduce((sum, row) => sum + Math.max(0, Number(row.allocation_percent) || 0), 0);
 
-    if (total > basis) {
-      throw goalError('Allocation is still above the account balance after stealing from other goals.');
+    if (totalPercent > 100.001) {
+      if (!stealFromOthers) {
+        throw goalError('Percent allocations on this account exceed 100%.');
+      }
+      rows = reduceOtherPercentAllocations(householdId, accountId, protectedGoalId, totalPercent - 100, rows);
+      totalPercent = rows
+        .filter((row) => row.allocation_type === 'percent')
+        .reduce((sum, row) => sum + Math.max(0, Number(row.allocation_percent) || 0), 0);
+      if (totalPercent > 100.001) {
+        throw goalError('Percent allocations are still above 100% after stealing from other goals.');
+      }
     }
   }
 }

@@ -4,13 +4,16 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -44,6 +47,7 @@ import kotlin.math.roundToInt
  * Single consolidated modal for secondary modeling assumptions: Market Return Preset,
  * Target Calculation Strategy, Starting Portfolio Balance Override, and Life Expectancy.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AssumptionsSheet(
     uiState: RetirementUiState,
@@ -229,48 +233,46 @@ fun AssumptionsSheet(
 
             // 3. Starting Portfolio Override
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
+                Text(
+                    text = "Starting Portfolio Balance",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = "Starting Portfolio Balance",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(
+                        onClick = {
+                            haptics.tick()
+                            onDismiss()
+                            onOpenIncludedAccounts()
+                        },
+                        border = BorderStroke(1.dp, OrbitTheme.colors.cardBorder),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.heightIn(min = 32.dp)
+                    ) {
+                        Text(
+                            text = "Accounts (${uiState.linkedAccounts.size})",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                    if (uiState.currentBalanceOverridden) {
                         OutlinedButton(
                             onClick = {
                                 haptics.tick()
-                                onDismiss()
-                                onOpenIncludedAccounts()
+                                onResetCurrentBalance()
                             },
                             border = BorderStroke(1.dp, OrbitTheme.colors.cardBorder),
-                            contentPadding = ButtonDefaults.TextButtonContentPadding,
-                            modifier = Modifier.height(30.dp)
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.heightIn(min = 32.dp)
                         ) {
                             Text(
-                                text = "Accounts (${uiState.linkedAccounts.size})",
+                                text = "Use Linked (${MoneyUtils.formatCompactCents(uiState.connectedBalanceCents)})",
                                 style = MaterialTheme.typography.labelSmall
                             )
-                        }
-                        if (uiState.currentBalanceOverridden) {
-                            OutlinedButton(
-                                onClick = {
-                                    haptics.tick()
-                                    onResetCurrentBalance()
-                                },
-                                border = BorderStroke(1.dp, OrbitTheme.colors.cardBorder),
-                                contentPadding = ButtonDefaults.TextButtonContentPadding,
-                                modifier = Modifier.height(30.dp)
-                            ) {
-                                Text(
-                                    text = "Use Linked (${MoneyUtils.formatCompactCents(uiState.connectedBalanceCents)})",
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            }
                         }
                     }
                 }

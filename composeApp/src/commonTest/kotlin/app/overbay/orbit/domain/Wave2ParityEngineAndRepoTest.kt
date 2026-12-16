@@ -160,6 +160,108 @@ class Wave2ParityEngineAndRepoTest {
     }
 
     @Test
+    fun testGoalAllocationEngine_waterfallLeaveUnallocatedFixedAnd100PercentRemainder() = runTest(testDispatcher) {
+        // Betterment HYSA = $50,546.52, Emergency Fund = Fixed $15,000,
+        // New Goal = Leave Unallocated $20,000 + 100% of remaining ($15,546.52) -> ZERO conflict.
+        val betterment = Account(
+            id = 10L,
+            name = "Betterment High Yield Savings",
+            type = AccountType.SAVINGS,
+            currentBalanceCents = 5_054_652L
+        )
+        repository.saveAccount(betterment)
+
+        val emergencyFund = Goal(
+            id = 1L,
+            name = "Emergency Fund",
+            targetAmountCents = 1_500_000L,
+            allocations = listOf(
+                GoalAllocation(
+                    goalId = 1L,
+                    accountId = 10L,
+                    allocationType = GoalAllocationType.FIXED,
+                    allocationAmountCents = 1_500_000L
+                )
+            )
+        )
+        val remainderGoal = Goal(
+            id = 2L,
+            name = "House Fund",
+            targetAmountCents = 5_000_000L,
+            allocations = listOf(
+                GoalAllocation(
+                    goalId = 2L,
+                    accountId = 10L,
+                    allocationType = GoalAllocationType.PERCENT,
+                    allocationPercent = 100.0,
+                    reserveAmountCents = 2_000_000L
+                )
+            )
+        )
+
+        val conflicts = GoalAllocationEngine.detectConflicts(
+            draftGoal = remainderGoal,
+            existingGoals = listOf(emergencyFund),
+            accounts = listOf(betterment)
+        )
+        assertTrue(conflicts.isEmpty(), "100% of remainder after Leave Unallocated + fixed goal should not conflict")
+
+        repository.saveGoalWithAllocations(emergencyFund, stealFromOthers = false)
+        repository.saveGoalWithAllocations(remainderGoal, stealFromOthers = false)
+
+        val savedEmergency = repository.goals.value.find { it.id == 1L }
+        val savedHouse = repository.goals.value.find { it.id == 2L }
+        assertNotNull(savedEmergency)
+        assertNotNull(savedHouse)
+        assertEquals(1_500_000L, savedEmergency.currentAmountCents)
+        assertEquals(1_554_652L, savedHouse.currentAmountCents)
+
+        val summary = GoalAllocationEngine.computeAccountSummaries(
+            accounts = listOf(betterment),
+            goals = repository.goals.value
+        ).first()
+        assertEquals(2_000_000L, summary.reserveAmountCents)
+        assertEquals(3_054_652L, summary.allocatableAmountCents)
+        assertEquals(3_054_652L, summary.allocatedAmountCents)
+        assertEquals(0L, summary.remainingAmountCents)
+        assertFalse(summary.isOverAllocated)
+
+        // Adding a 3rd goal requesting 60% of remaining with stealFromOthers = true trims House Fund to 40%
+        val carGoal = Goal(
+            id = 3L,
+            name = "New Car",
+            targetAmountCents = 2_000_000L,
+            allocations = listOf(
+                GoalAllocation(
+                    goalId = 3L,
+                    accountId = 10L,
+                    allocationType = GoalAllocationType.PERCENT,
+                    allocationPercent = 60.0,
+                    reserveAmountCents = 2_000_000L
+                )
+            )
+        )
+        val pctConflicts = GoalAllocationEngine.detectConflicts(
+            draftGoal = carGoal,
+            existingGoals = repository.goals.value,
+            accounts = listOf(betterment)
+        )
+        assertEquals(1, pctConflicts.size)
+        assertEquals(160.0, pctConflicts.first().totalPercent)
+
+        repository.saveGoalWithAllocations(carGoal, stealFromOthers = true)
+        val houseAfterSteal = repository.goals.value.find { it.id == 2L }
+        val carAfterSteal = repository.goals.value.find { it.id == 3L }
+        val emergencyAfterSteal = repository.goals.value.find { it.id == 1L }
+        assertNotNull(houseAfterSteal)
+        assertNotNull(carAfterSteal)
+        assertNotNull(emergencyAfterSteal)
+        assertEquals(40.0, houseAfterSteal.allocations.first().allocationPercent, 0.01)
+        assertEquals(60.0, carAfterSteal.allocations.first().allocationPercent, 0.01)
+        assertEquals(1_500_000L, emergencyAfterSteal.currentAmountCents)
+    }
+
+    @Test
     fun testGoalPaceEtaAndWhatIfSimulation() {
         val currentYm = LocalDateUtils.currentYearMonth()
         val m2 = LocalDateUtils.addMonthsToYearMonth(currentYm, -2)

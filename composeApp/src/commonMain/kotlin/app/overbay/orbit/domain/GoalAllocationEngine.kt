@@ -29,8 +29,81 @@ object GoalAllocationEngine {
         return !account.isArchived && account.type.isAsset
     }
 
+    data class AccountWaterfallPool(
+        val balanceCents: Cents,
+        val reserveCents: Cents,
+        val allocatableCents: Cents,
+        val totalFixedCents: Cents,
+        val percentPoolCents: Cents
+    )
+
     /**
-     * Computes per-account allocation summaries across all active goals.
+     * Computes Waterfall allocation pools for a single account:
+     * 1. Leave Unallocated (reserve) is protected first: allocatable = max(0, balance - reserve)
+     * 2. Fixed-dollar goals claim their amounts next.
+     * 3. Percent goals draw from the remaining open balance: percentPool = max(0, allocatable - totalFixed)
+     */
+    fun computeAccountPool(
+        accountBalanceCents: Cents,
+        accountAllocations: List<GoalAllocation>
+    ): AccountWaterfallPool {
+        val balance = max(0L, accountBalanceCents)
+        val maxReserve = accountAllocations.maxOfOrNull { it.reserveAmountCents.coerceAtLeast(0L) } ?: 0L
+        val allocatable = max(0L, balance - maxReserve)
+        val totalFixed = accountAllocations
+            .filter { it.allocationType == GoalAllocationType.FIXED }
+            .sumOf { it.allocationAmountCents.coerceAtLeast(0L) }
+        val percentPool = max(0L, allocatable - totalFixed)
+        return AccountWaterfallPool(
+            balanceCents = balance,
+            reserveCents = maxReserve,
+            allocatableCents = allocatable,
+            totalFixedCents = totalFixed,
+            percentPoolCents = percentPool
+        )
+    }
+
+    /**
+     * Resolves the funded dollar amount (in cents) for [allocation] given its account's Waterfall [pool].
+     * When [capFixedToAllocatable] is true, fixed amounts are capped to available allocatable balance
+     * (used for live/historical goal balances). Set false when summing requested totals for conflict detection.
+     */
+    fun resolveAllocationAmountCents(
+        allocation: GoalAllocation,
+        pool: AccountWaterfallPool,
+        capFixedToAllocatable: Boolean = true
+    ): Cents = if (allocation.allocationType == GoalAllocationType.PERCENT) {
+        MoneyUtils.multiplyPercent(pool.percentPoolCents, allocation.allocationPercent)
+    } else {
+        val fixed = allocation.allocationAmountCents.coerceAtLeast(0L)
+        if (capFixedToAllocatable) min(pool.allocatableCents, fixed) else fixed
+    }
+
+    /**
+     * Resolves the live current funded total (in cents) for [goal] across all of its allocations
+     * using Waterfall rules against [allGoals] and [accounts].
+     */
+    fun resolveGoalAmountCents(
+        goal: Goal,
+        allGoals: List<Goal>,
+        accounts: List<Account>
+    ): Cents {
+        if (goal.allocations.isEmpty()) return goal.currentAmountCents
+        val accountMap = accounts.associateBy { it.id }
+        val otherGoals = allGoals.filter { it.id != goal.id }
+        val allocationsByAccount = (otherGoals + goal)
+            .flatMap { it.allocations }
+            .groupBy { it.accountId }
+        return goal.allocations.sumOf { alloc ->
+            val acct = accountMap[alloc.accountId] ?: return@sumOf 0L
+            val acctAllocs = allocationsByAccount[alloc.accountId] ?: listOf(alloc)
+            val pool = computeAccountPool(acct.currentBalanceCents, acctAllocs)
+            resolveAllocationAmountCents(alloc, pool, capFixedToAllocatable = true)
+        }
+    }
+
+    /**
+     * Computes per-account allocation summaries across all active goals using the Waterfall model.
      */
     fun computeAccountSummaries(
         accounts: List<Account>,
@@ -42,22 +115,16 @@ object GoalAllocationEngine {
 
         return eligible.map { acct ->
             val allocs = allocationsByAccount[acct.id] ?: emptyList()
-            val maxReserve = allocs.maxOfOrNull { it.reserveAmountCents } ?: 0L
-            val allocatable = max(0L, acct.currentBalanceCents - maxReserve)
+            val pool = computeAccountPool(acct.currentBalanceCents, allocs)
 
             var totalAllocated = 0L
             for (alloc in allocs) {
-                val amt = if (alloc.allocationType == GoalAllocationType.PERCENT) {
-                    ((allocatable * alloc.allocationPercent) / 100.0).toLong()
-                } else {
-                    alloc.allocationAmountCents
-                }
-                totalAllocated += amt
+                totalAllocated += resolveAllocationAmountCents(alloc, pool, capFixedToAllocatable = false)
             }
 
-            val remaining = max(0L, allocatable - totalAllocated)
-            val allocatedPct = if (allocatable > 0L) {
-                ((totalAllocated.toDouble() / allocatable.toDouble()) * 100.0).coerceIn(0.0, 100.0)
+            val remaining = max(0L, pool.allocatableCents - totalAllocated)
+            val allocatedPct = if (pool.allocatableCents > 0L) {
+                ((totalAllocated.toDouble() / pool.allocatableCents.toDouble()) * 100.0).coerceIn(0.0, 100.0)
             } else {
                 0.0
             }
@@ -67,8 +134,8 @@ object GoalAllocationEngine {
                 accountName = acct.name,
                 accountType = acct.type,
                 currentBalanceCents = acct.currentBalanceCents,
-                reserveAmountCents = maxReserve,
-                allocatableAmountCents = allocatable,
+                reserveAmountCents = pool.reserveCents,
+                allocatableAmountCents = pool.allocatableCents,
                 allocatedAmountCents = totalAllocated,
                 remainingAmountCents = remaining,
                 allocatedPercent = allocatedPct
@@ -107,8 +174,7 @@ object GoalAllocationEngine {
             val relevantGoals = combinedGoals.filter { g -> g.allocations.any { it.accountId == acctId } }
             val allocs = relevantGoals.flatMap { it.allocations.filter { a -> a.accountId == acctId } }
 
-            val maxReserve = allocs.maxOfOrNull { it.reserveAmountCents } ?: 0L
-            val allocatable = max(0L, acct.currentBalanceCents - maxReserve)
+            val pool = computeAccountPool(acct.currentBalanceCents, allocs)
 
             var totalPercent = 0.0
             var totalAllocated = 0L
@@ -116,16 +182,15 @@ object GoalAllocationEngine {
             for (alloc in allocs) {
                 if (alloc.allocationType == GoalAllocationType.PERCENT) {
                     totalPercent += alloc.allocationPercent
-                    totalAllocated += ((allocatable * alloc.allocationPercent) / 100.0).toLong()
-                } else {
-                    totalAllocated += alloc.allocationAmountCents
                 }
+                totalAllocated += resolveAllocationAmountCents(alloc, pool, capFixedToAllocatable = false)
             }
 
             val hasPercentOver = totalPercent > 100.001
-            val hasBalanceOver = totalAllocated > allocatable && allocatable > 0L
+            val hasFixedOver = pool.totalFixedCents > pool.allocatableCents
+            val hasBalanceOver = totalAllocated > pool.allocatableCents && pool.allocatableCents > 0L
 
-            if ((hasPercentOver || hasBalanceOver) && relevantGoals.size > 1) {
+            if ((hasPercentOver || hasFixedOver || hasBalanceOver) && relevantGoals.size > 1) {
                 val conflictingOthers = relevantGoals.filter { it.id != draftGoal.id }
                 conflicts.add(
                     AllocationConflict(
@@ -133,7 +198,7 @@ object GoalAllocationEngine {
                         accountName = acct.name,
                         totalPercent = totalPercent,
                         totalAllocatedCents = totalAllocated,
-                        allocatableCents = allocatable,
+                        allocatableCents = pool.allocatableCents,
                         conflictingGoals = conflictingOthers
                     )
                 )
@@ -152,7 +217,8 @@ object GoalAllocationEngine {
         accounts: List<Account>,
         balanceRecords: List<BalanceRecord>,
         transactions: List<Transaction>,
-        monthsCount: Int = 12
+        monthsCount: Int = 12,
+        allGoals: List<Goal> = listOf(goal)
     ): List<GoalMonthlyPoint> {
         val currentYm = LocalDateUtils.currentYearMonth()
         val (currentYear, currentMonthNum) = LocalDateUtils.parseYearMonth(currentYm) ?: Pair(2026, 1)
@@ -162,6 +228,9 @@ object GoalAllocationEngine {
         }
 
         val accountMap = accounts.associateBy { it.id }
+        val allocationsByAccount = (allGoals.filter { it.id != goal.id } + goal)
+            .flatMap { it.allocations }
+            .groupBy { it.accountId }
         val points = mutableListOf<GoalMonthlyPoint>()
 
         for (m in months) {
@@ -180,12 +249,9 @@ object GoalAllocationEngine {
                             balanceRecords = balanceRecords,
                             transactions = transactions
                         )
-                        val allocatable = max(0L, histAcctBal - alloc.reserveAmountCents)
-                        if (alloc.allocationType == GoalAllocationType.PERCENT) {
-                            ((allocatable * alloc.allocationPercent) / 100.0).toLong()
-                        } else {
-                            min(allocatable, alloc.allocationAmountCents)
-                        }
+                        val acctAllocs = allocationsByAccount[alloc.accountId] ?: listOf(alloc)
+                        val pool = computeAccountPool(histAcctBal, acctAllocs)
+                        resolveAllocationAmountCents(alloc, pool, capFixedToAllocatable = true)
                     } else 0L
                 }
             } else if (goal.linkedAccountId != null) {

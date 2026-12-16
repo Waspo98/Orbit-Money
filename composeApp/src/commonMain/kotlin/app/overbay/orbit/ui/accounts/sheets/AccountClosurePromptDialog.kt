@@ -11,10 +11,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.overbay.orbit.domain.AccountClosureCandidate
@@ -106,7 +111,8 @@ fun AccountClosurePromptDialog(
                         onClick = { haptics.confirm(); onConfirm() },
                         enabled = !isResolving,
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     ) {
                         if (isResolving) {
                             CircularProgressIndicator(
@@ -116,29 +122,31 @@ fun AccountClosurePromptDialog(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                         }
-                        Text("Confirm", fontWeight = FontWeight.Bold)
+                        Text("Confirm", fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                     }
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         OutlinedButton(
                             onClick = { haptics.tick(); onSnooze() },
                             enabled = !isResolving,
                             shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.weight(1f).height(44.dp)
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 44.dp)
                         ) {
-                            Text("Ask Later", fontWeight = FontWeight.SemiBold)
+                            Text("Ask Later", fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                         }
 
                         OutlinedButton(
                             onClick = { haptics.tick(); onDismissPrompt() },
                             enabled = !isResolving,
                             shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.weight(1f).height(44.dp)
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 44.dp)
                         ) {
-                            Text("Still Open", fontWeight = FontWeight.SemiBold)
+                            Text("Still Open", fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                         }
                     }
                 }

@@ -8,8 +8,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -377,15 +380,36 @@ internal fun ReviewSwipeStage(
     HorizontalDivider(color = colors.cardBorder)
     Spacer(modifier = Modifier.height(12.dp))
 
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(
+        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
         OutlinedButton(
             onClick = { haptics.tick(); onAction(DashboardAction.OpenReviewTransactionEditor) },
-            enabled = !isExiting, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-        ) { Text("Edit Transaction", fontWeight = FontWeight.SemiBold, maxLines = 1) }
+            enabled = !isExiting,
+            shape = RoundedCornerShape(12.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
+        ) {
+            Text(
+                text = "Edit Transaction",
+                fontWeight = FontWeight.SemiBold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+        }
         OutlinedButton(
             onClick = { haptics.tick(); onAction(DashboardAction.OpenReviewRuleCreator) },
-            enabled = !isExiting, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-        ) { Text("Create A Rule", fontWeight = FontWeight.SemiBold, maxLines = 1) }
+            enabled = !isExiting,
+            shape = RoundedCornerShape(12.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
+        ) {
+            Text(
+                text = "Create A Rule",
+                fontWeight = FontWeight.SemiBold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+        }
     }
     Spacer(modifier = Modifier.height(10.dp))
     OutlinedButton(

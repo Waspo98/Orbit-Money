@@ -36,6 +36,7 @@ import app.overbay.orbit.data.model.AccountAllocationSummary
 import app.overbay.orbit.data.model.Goal
 import app.overbay.orbit.data.model.GoalAllocationType
 import app.overbay.orbit.data.model.resolvedEmoji
+import app.overbay.orbit.domain.GoalAllocationEngine
 import app.overbay.orbit.domain.MoneyUtils
 import app.overbay.orbit.theme.OrbitTheme
 import app.overbay.orbit.theme.TabularNumStyle
@@ -208,14 +209,14 @@ private fun AllocatedAccountRowCard(
     val linkedGoals = remember(goals, summary.accountId) {
         goals.filter { g -> g.allocations.any { it.accountId == summary.accountId } }
     }
-    val goalAllocations = remember(linkedGoals, summary, palette) {
+    val accountPool = remember(linkedGoals, summary) {
+        val acctAllocs = linkedGoals.flatMap { g -> g.allocations.filter { it.accountId == summary.accountId } }
+        GoalAllocationEngine.computeAccountPool(summary.currentBalanceCents, acctAllocs)
+    }
+    val goalAllocations = remember(linkedGoals, accountPool, summary.accountId, palette) {
         linkedGoals.mapNotNull { g ->
             val alloc = g.allocations.firstOrNull { it.accountId == summary.accountId } ?: return@mapNotNull null
-            val amt = if (alloc.allocationType == GoalAllocationType.PERCENT) {
-                MoneyUtils.multiplyPercent(summary.allocatableAmountCents, alloc.allocationPercent)
-            } else {
-                alloc.allocationAmountCents
-            }
+            val amt = GoalAllocationEngine.resolveAllocationAmountCents(alloc, accountPool, capFixedToAllocatable = true)
             Triple(g, amt, goalSliceColor(g.id, palette))
         }
     }
@@ -344,7 +345,7 @@ private fun AllocatedAccountRowCard(
                     HorizontalDivider(thickness = 1.dp, color = colors.cardBorder)
                     if (summary.reserveAmountCents > 0L) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Protected Reserve", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Leave Unallocated", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(
                                 text = MoneyUtils.formatCents(summary.reserveAmountCents),
                                 style = TabularNumStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
@@ -356,11 +357,11 @@ private fun AllocatedAccountRowCard(
                     linkedGoals.forEach { goal ->
                         val alloc = goal.allocations.firstOrNull { it.accountId == summary.accountId }
                         val allocText = if (alloc != null) {
+                            val resolved = GoalAllocationEngine.resolveAllocationAmountCents(alloc, accountPool, capFixedToAllocatable = true)
                             if (alloc.allocationType == GoalAllocationType.PERCENT) {
-                                val resolved = MoneyUtils.multiplyPercent(summary.allocatableAmountCents, alloc.allocationPercent)
                                 "${alloc.allocationPercent.roundToInt()}% (${MoneyUtils.formatCents(resolved)})"
                             } else {
-                                MoneyUtils.formatCents(alloc.allocationAmountCents)
+                                MoneyUtils.formatCents(resolved)
                             }
                         } else ""
 

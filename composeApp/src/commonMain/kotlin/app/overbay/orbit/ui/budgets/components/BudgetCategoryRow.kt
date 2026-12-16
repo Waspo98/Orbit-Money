@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -147,7 +148,7 @@ internal fun BudgetCategoryExpandedDrawer(
                                 shape = CircleShape,
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                 border = BorderStroke(1.dp, OrbitTheme.colors.cardBorder),
-                                modifier = Modifier.height(32.dp)
+                                modifier = Modifier.heightIn(min = 32.dp)
                             ) {
                                 Text(
                                     text = if (item.amountCents > 0L) "Edit Budget" else "Set Budget",
@@ -167,7 +168,7 @@ internal fun BudgetCategoryExpandedDrawer(
                                 shape = CircleShape,
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                 border = BorderStroke(1.dp, colors.danger),
-                                modifier = Modifier.height(32.dp)
+                                modifier = Modifier.heightIn(min = 32.dp)
                             ) {
                                 Text(
                                     text = "Delete Budget",

@@ -34,7 +34,7 @@ fun GoalConflictDialog(
     OrbitModalSheet(
         onDismissRequest = onDismiss,
         title = "Account Over-Allocation Detected",
-        confirmText = "Reduce Other Goals & Save",
+        confirmText = "Reduce & Save",
         dismissText = "Adjust Allocations",
         onConfirm = {
             haptics.confirm()

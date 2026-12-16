@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -112,8 +113,8 @@ fun WhatIfSandboxCard(
                                 haptics.tick()
                                 onOpenHousehold()
                             },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                            modifier = Modifier.height(28.dp)
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.heightIn(min = 28.dp)
                         ) {
                             Text("Edit Household", style = MaterialTheme.typography.labelSmall)
                         }
@@ -196,8 +197,8 @@ fun WhatIfSandboxCard(
                             haptics.tick()
                             actions.onResetMonthlySavings()
                         },
-                        contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.height(24.dp)
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                        modifier = Modifier.heightIn(min = 24.dp)
                     ) {
                         Text(
                             text = "Reset (${MoneyUtils.formatCompactCents(uiState.plannedMonthlySavingsCents)}/mo)",
