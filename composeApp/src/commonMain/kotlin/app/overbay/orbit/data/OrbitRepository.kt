@@ -232,6 +232,8 @@ class OrbitRepository(
         completeOnboarding: Boolean = true
     ) = markAuthenticatedImpl(serverUrl, userLabel, authMethod, completeOnboarding)
 
+    fun markSignedOutImmediately() = markSignedOutImmediatelyImpl()
+
     suspend fun logout() = logoutImpl()
 
     suspend fun completeOidcNativeExchange(code: String): Result<String> = runCatching {
@@ -306,26 +308,8 @@ class OrbitRepository(
         refreshLoansFromServerIfNeeded()
     }
 
-    /** Resets user edits: Clears all edited_* fields and resets editSource to NONE. */
-    suspend fun resetTransaction(id: Long) {
-        val current = _transactions.value
-        val target = current.find { it.id == id } ?: return
-        val reset = resolveLocalTransactionLogoIfNeeded(
-            target.copy(
-                editedMerchant = null, editedMerchantSource = null, editedAmountCents = null, editedDate = null,
-                editedCategoryId = null, editedCategoryIdSource = null, editedIsTransfer = null, editedIsTransferSource = null,
-                editedIsIgnored = null, editedIsIgnoredSource = null, editedMhaEligible = null, editedMhaEligibleSource = null,
-                editSource = EditSource.NONE
-            ),
-            current
-        )
-        commitTransactionsWithManualBalanceSync(current, current.map { if (it.id == id) reset else it })
-        val pushed = activeEngine.resetTransaction(id).getOrNull()
-        if (_storageMode.value == StorageMode.SELF_HOSTED && pushed != null && pushed.merchantLogo != reset.merchantLogo) {
-            commitSnapshot(_snapshot.value.copy(transactions = _transactions.value.map { if (it.id == id) it.copy(merchantLogo = pushed.merchantLogo) else it }))
-        }
-        refreshLoansFromServerIfNeeded()
-    }
+    /** Resets user edits: Clears all edited_* fields and re-applies rules/syncs server state. */
+    suspend fun resetTransaction(id: Long) = resetTransactionImpl(id)
     suspend fun deleteTransaction(id: Long) {
         val current = _transactions.value
         commitTransactionsWithManualBalanceSync(current, current.filterNot { it.id == id })
@@ -365,31 +349,8 @@ class OrbitRepository(
         refreshLoansFromServerIfNeeded()
     }
 
-    suspend fun splitTransaction(parentTransactionId: Long, splits: List<Pair<Cents, Long?>>) {
-        val current = _transactions.value
-        val parent = current.find { it.id == parentTransactionId } ?: return
-        if (splits.isEmpty()) return
-        var nextId = (current.maxOfOrNull { it.id } ?: 0L) + 1L
-        val newTransactions = splits.mapIndexed { index, (amount, categoryId) ->
-            if (index == 0) {
-                parent.copy(editedAmountCents = amount, editedCategoryId = categoryId, editedCategoryIdSource = "user", editSource = EditSource.USER)
-            } else {
-                resolveLocalTransactionLogoIfNeeded(
-                    Transaction(
-                        id = nextId++, householdId = parent.householdId, accountId = parent.accountId, accountName = parent.accountName,
-                        originalDate = parent.effectiveDate, originalMerchant = parent.effectiveMerchant, originalAmountCents = amount,
-                        originalCategoryId = categoryId, originalDescription = "Split from #${parent.id}: ${parent.notes ?: ""}".trim(),
-                        externalId = "${parent.externalId ?: parent.id}_split_$index", editSource = EditSource.USER, source = "split"
-                    ),
-                    current
-                )
-            }
-        }
-        val updatedList = current.map { if (it.id == parentTransactionId) newTransactions[0] else it } + newTransactions.drop(1)
-        commitTransactionsWithManualBalanceSync(current, updatedList)
-        activeEngine.pushTransaction(newTransactions[0])
-        newTransactions.drop(1).forEach { activeEngine.pushTransaction(it.copy(id = 0L)) }
-    }
+    suspend fun splitTransaction(parentTransactionId: Long, splits: List<Pair<Cents, Long?>>) =
+        splitTransactionImpl(parentTransactionId, splits)
 
     // Accounts
     suspend fun saveAccount(account: Account): Account {
@@ -425,26 +386,8 @@ class OrbitRepository(
         ))
         activeEngine.deleteAccount(id)
     }
-    suspend fun mergeAccounts(sourceAccountId: Long, targetAccountId: Long, combineBalances: Boolean = false) {
-        val currentAccounts = _accounts.value
-        val source = currentAccounts.find { it.id == sourceAccountId } ?: return
-        val target = currentAccounts.find { it.id == targetAccountId } ?: return
-        val updatedTxns = _transactions.value.map { txn ->
-            if (txn.accountId == sourceAccountId) txn.copy(accountId = targetAccountId, accountName = target.name) else txn
-        }
-        val mergedCardProfile = target.creditCardProfile ?: source.creditCardProfile?.copy(accountId = targetAccountId)
-        val updatedTarget = target.copy(
-            currentBalanceCents = if (combineBalances) target.currentBalanceCents + source.currentBalanceCents else target.currentBalanceCents,
-            creditCardProfile = mergedCardProfile
-        )
-        val remainingAccounts = currentAccounts.filterNot { it.id == sourceAccountId }.map { if (it.id == targetAccountId) updatedTarget else it }
-        val cleanedProfiles = _snapshot.value.creditCardProfiles.filterNot { it.accountId == sourceAccountId || it.accountId == targetAccountId } +
-            listOfNotNull(mergedCardProfile)
-        val mergedRecords = BalanceHistoryEngine.mergeAccountRecords(_snapshot.value.balanceRecords, updatedTarget, sourceAccountId, LocalDateUtils.todayIsoDate())
-        commitSnapshot(_snapshot.value.copy(accounts = remainingAccounts, transactions = updatedTxns, creditCardProfiles = cleanedProfiles, balanceRecords = mergedRecords))
-        activeEngine.mergeAccounts(sourceAccountId, targetAccountId)
-        activeEngine.pushAccount(updatedTarget)
-    }
+    suspend fun mergeAccounts(sourceAccountId: Long, targetAccountId: Long, combineBalances: Boolean = false) =
+        mergeAccountsImpl(sourceAccountId, targetAccountId, combineBalances)
     suspend fun saveCategory(category: Category) {
         val current = _categories.value
         val exists = current.any { it.id == category.id && category.id != 0L }
@@ -456,20 +399,7 @@ class OrbitRepository(
             commitSnapshot(_snapshot.value.copy(categories = _categories.value.map { if (it.id == localId) it.copy(id = pushed.id) else it }))
         }
     }
-    suspend fun deleteCategory(id: Long) {
-        val updatedCategories = _categories.value.filterNot { it.id == id }
-        val updatedTransactions = _transactions.value.map { tx ->
-            if (tx.originalCategoryId == id || tx.editedCategoryId == id) {
-                tx.copy(
-                    originalCategoryId = tx.originalCategoryId.takeUnless { it == id },
-                    editedCategoryId = tx.editedCategoryId.takeUnless { it == id },
-                    editedCategoryIdSource = if (tx.editedCategoryId == id) null else tx.editedCategoryIdSource
-                )
-            } else tx
-        }
-        commitSnapshot(_snapshot.value.copy(categories = updatedCategories, transactions = updatedTransactions, budgets = _budgets.value.filterNot { it.categoryId == id }))
-        activeEngine.deleteCategory(id)
-    }
+    suspend fun deleteCategory(id: Long) = deleteCategoryImpl(id)
     suspend fun saveBudget(categoryId: Long, amountCents: Cents, rollover: Boolean = false) {
         val current = _budgets.value
         val existing = current.find { it.categoryId == categoryId }
@@ -531,7 +461,13 @@ class OrbitRepository(
         refreshLoansFromServerIfNeeded()
     }
 
-    suspend fun pairTransfers() = commitSnapshot(_snapshot.value.copy(transactions = reconcileLocalTransactionsIfNeeded(TransferMatcherEngine.matchTransfers(_transactions.value))))
+    suspend fun pairTransfers() = commitSnapshot(
+        _snapshot.value.copy(
+            transactions = reconcileLocalTransactionsIfNeeded(
+                TransferMatcherEngine.matchTransfers(_transactions.value, _categories.value.associateBy { it.id }).updatedTransactions
+            )
+        )
+    )
 
     // Upcoming Items
     suspend fun saveUpcoming(item: UpcomingItem, onLocalCommitted: ((Long) -> Unit)? = null, onRemoteIdRemapped: ((Long, Long) -> Unit)? = null) {
@@ -565,6 +501,9 @@ class OrbitRepository(
     }
 
     suspend fun sync(force: Boolean = false): SyncResult {
+        if (_storageMode.value == StorageMode.LOCAL) {
+            flushCoordinator.flushImmediate(_snapshot.value, localEngine)
+        }
         val prevSnapshot = _snapshot.value
         val prevTxIds = prevSnapshot.transactions.mapTo(HashSet(prevSnapshot.transactions.size)) { it.id }
         val prevAcctIds = prevSnapshot.accounts.mapTo(HashSet(prevSnapshot.accounts.size)) { it.id }

@@ -292,7 +292,7 @@ object UpcomingScheduleHelper {
         val rule = item.recurrenceRule
         if (rule != null) {
             val fromParsed = LocalDateUtils.parseIsoDate(fromDate) ?: return fromDate
-            val horizon = LocalDateUtils.formatIsoDate(LocalDateUtils.addDays(fromParsed, 75))
+            val horizon = LocalDateUtils.formatIsoDate(LocalDateUtils.addDays(fromParsed, 400))
             val futureDates = UpcomingEngine.generateDates(item, fromDate, horizon)
             val next = futureDates.firstOrNull { it > fromDate }
             if (next != null) return next

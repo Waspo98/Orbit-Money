@@ -12,6 +12,10 @@ import app.overbay.orbit.data.model.Transaction
 import app.overbay.orbit.data.model.TransactionRule
 import app.overbay.orbit.data.model.UpcomingItem
 import app.overbay.orbit.data.network.SimpleFinDirectClient
+import app.overbay.orbit.domain.LoanEngine
+import app.overbay.orbit.domain.LocalDateUtils
+import app.overbay.orbit.domain.RuleMatcherEngine
+import app.overbay.orbit.domain.TransferMatcherEngine
 import app.overbay.orbit.util.PlatformStorage
 import kotlinx.serialization.json.Json
 
@@ -77,12 +81,24 @@ class LocalSnapshotEngine(
                 snapshot = snapshot,
                 cutoverDateIso = snapshot.preferences.simpleFinCutoverDate
             )
+            val rulesAppliedTxns = RuleMatcherEngine.evaluateAll(
+                syncResult.updatedSnapshot.rules,
+                syncResult.updatedSnapshot.transactions
+            )
+            val transferMatchedTxns = TransferMatcherEngine.matchTransfers(
+                rulesAppliedTxns,
+                syncResult.updatedSnapshot.categories.associateBy { it.id }
+            ).updatedTransactions
             val reconciledTransactions = MerchantLogoResolver.reconcileLocalTransactions(
-                syncResult.updatedSnapshot.transactions,
+                transferMatchedTxns,
                 syncResult.updatedSnapshot.accounts,
                 syncResult.updatedSnapshot.preferences.merchantLogoOverrides
             )
-            saveSnapshot(syncResult.updatedSnapshot.copy(transactions = reconciledTransactions))
+            val reconciledLoans = LoanEngine.reconcileSnapshot(
+                syncResult.updatedSnapshot.copy(transactions = reconciledTransactions),
+                LocalDateUtils.todayIsoDate()
+            )
+            saveSnapshot(reconciledLoans)
             SyncResult.Success(
                 message = "Synced ${syncResult.accountsSyncedCount} accounts · ${syncResult.newTransactionCount} new transactions",
                 newTransactionsCount = syncResult.newTransactionCount,

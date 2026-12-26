@@ -81,12 +81,32 @@ class OrbitApiClient(
         val allCookies = response.headers.getAll("Set-Cookie")
             ?: response.headers.getAll("set-cookie")
             ?: listOfNotNull(response.headers["Set-Cookie"] ?: response.headers["set-cookie"])
+        if (allCookies.isEmpty()) return
+        val jar = LinkedHashMap<String, String>()
+        sessionCookie?.split(";")?.forEach { segment ->
+            val trimmed = segment.trim()
+            val eqIdx = trimmed.indexOf('=')
+            if (eqIdx > 0 && eqIdx < trimmed.length - 1) {
+                jar[trimmed.substring(0, eqIdx).trim()] = trimmed.substring(eqIdx + 1).trim()
+            }
+        }
+        var changed = false
         for (raw in allCookies) {
             val pair = raw.substringBefore(";").trim()
             val eqIdx = pair.indexOf('=')
-            if (eqIdx > 0 && eqIdx < pair.length - 1) {
-                sessionCookie = pair
+            if (eqIdx > 0) {
+                val name = pair.substring(0, eqIdx).trim()
+                val value = pair.substring(eqIdx + 1).trim()
+                if (value.isEmpty()) {
+                    changed = jar.remove(name) != null || changed
+                } else if (jar[name] != value) {
+                    jar[name] = value
+                    changed = true
+                }
             }
+        }
+        if (changed) {
+            sessionCookie = if (jar.isEmpty()) null else jar.entries.joinToString("; ") { "${it.key}=${it.value}" }
         }
     }
 
@@ -191,6 +211,7 @@ class OrbitApiClient(
             setBody(account)
         }
         extractSessionCookie(response)
+        ensureSuccess(response)
         runCatching { response.body<AccountMutationResponseDto>().account ?: account }
             .getOrElse { response.body() }
     }
@@ -202,6 +223,7 @@ class OrbitApiClient(
             setBody(account)
         }
         extractSessionCookie(response)
+        ensureSuccess(response)
         runCatching { response.body<AccountMutationResponseDto>().account ?: account.copy(id = id) }
             .getOrElse { response.body() }
     }
@@ -211,6 +233,7 @@ class OrbitApiClient(
             sessionCookie?.let { header("Cookie", it) }
         }
         extractSessionCookie(response)
+        ensureSuccess(response)
         response.status.isSuccess()
     }
 
@@ -221,6 +244,7 @@ class OrbitApiClient(
             setBody(MergeAccountRequestDto(targetId = targetId))
         }
         extractSessionCookie(response)
+        ensureSuccess(response)
         response.status.isSuccess()
     }
 
@@ -270,11 +294,11 @@ class OrbitApiClient(
         coroutineScope {
             for (batch in (2..totalPages).chunked(4)) {
                 val pages = batch.map { page ->
-                    async { getTransactions(page = page, limit = 200).getOrNull() }
+                    async { getTransactions(page = page, limit = 200).getOrThrow() }
                 }.awaitAll()
                 var reachedEnd = false
                 for (pageResult in pages) {
-                    if (pageResult == null || pageResult.items.isEmpty()) {
+                    if (pageResult.items.isEmpty()) {
                         reachedEnd = true
                         break
                     }
@@ -293,6 +317,7 @@ class OrbitApiClient(
             setBody(transaction)
         }
         extractSessionCookie(response)
+        ensureSuccess(response)
         runCatching { response.body<TransactionMutationResponseDto>().transaction ?: transaction }
             .getOrElse { response.body() }
     }
@@ -304,8 +329,20 @@ class OrbitApiClient(
             setBody(transaction)
         }
         extractSessionCookie(response)
+        ensureSuccess(response)
         runCatching { response.body<TransactionMutationResponseDto>().transaction ?: transaction.copy(id = id) }
             .getOrElse { response.body() }
+    }
+
+    suspend fun splitTransaction(parentId: Long, splits: List<SplitTransactionItemDto>): Result<SplitTransactionResponseDto> = runCatching {
+        val response = client.post(url("/api/transactions/$parentId/split")) {
+            contentType(ContentType.Application.Json)
+            sessionCookie?.let { header("Cookie", it) }
+            setBody(SplitTransactionRequestDto(splits = splits))
+        }
+        extractSessionCookie(response)
+        ensureSuccess(response)
+        response.body()
     }
 
     suspend fun deleteTransaction(id: Long): Result<Boolean> = runCatching {
@@ -313,6 +350,7 @@ class OrbitApiClient(
             sessionCookie?.let { header("Cookie", it) }
         }
         extractSessionCookie(response)
+        ensureSuccess(response)
         response.status.isSuccess()
     }
 
@@ -326,6 +364,7 @@ class OrbitApiClient(
             setBody(ResetTransactionRequestDto(fields = fields))
         }
         extractSessionCookie(response)
+        ensureSuccess(response)
         runCatching { response.body<TransactionMutationResponseDto>().transaction ?: throw IllegalStateException("Missing transaction") }
             .getOrElse { response.body() }
     }
@@ -348,6 +387,7 @@ class OrbitApiClient(
             setBody(category)
         }
         extractSessionCookie(response)
+        ensureSuccess(response)
         runCatching { response.body<CategoryMutationResponseDto>().category ?: category }
             .getOrElse { response.body() }
     }
@@ -359,6 +399,7 @@ class OrbitApiClient(
             setBody(category)
         }
         extractSessionCookie(response)
+        ensureSuccess(response)
         runCatching { response.body<CategoryMutationResponseDto>().category ?: category.copy(id = id) }
             .getOrElse { response.body() }
     }
@@ -368,6 +409,7 @@ class OrbitApiClient(
             sessionCookie?.let { header("Cookie", it) }
         }
         extractSessionCookie(response)
+        ensureSuccess(response)
         response.status.isSuccess()
     }
 
@@ -389,6 +431,7 @@ class OrbitApiClient(
             setBody(BudgetUpsertRequestDto(categoryId = categoryId, month = month, amount = amount, rollover = rollover))
         }
         extractSessionCookie(response)
+        ensureSuccess(response)
         runCatching {
             val res = response.body<IdMutationResponseDto>()
             BudgetDto(id = res.id, categoryId = categoryId, amount = amount, rollover = rollover)
@@ -400,6 +443,7 @@ class OrbitApiClient(
             sessionCookie?.let { header("Cookie", it) }
         }
         extractSessionCookie(response)
+        ensureSuccess(response)
         response.status.isSuccess()
     }
 
@@ -421,6 +465,7 @@ class OrbitApiClient(
             setBody(goal)
         }
         extractSessionCookie(response)
+        ensureSuccess(response)
         runCatching {
             val res = response.body<IdMutationResponseDto>()
             goal.copy(id = if (res.id > 0L) res.id else goal.id)
@@ -434,6 +479,7 @@ class OrbitApiClient(
             setBody(goal)
         }
         extractSessionCookie(response)
+        ensureSuccess(response)
         runCatching {
             val res = response.body<IdMutationResponseDto>()
             goal.copy(id = if (res.id > 0L) res.id else id)
@@ -445,6 +491,7 @@ class OrbitApiClient(
             sessionCookie?.let { header("Cookie", it) }
         }
         extractSessionCookie(response)
+        ensureSuccess(response)
         response.status.isSuccess()
     }
 
@@ -466,6 +513,7 @@ class OrbitApiClient(
             setBody(rule)
         }
         extractSessionCookie(response)
+        ensureSuccess(response)
         runCatching {
             val res = response.body<IdMutationResponseDto>()
             rule.copy(id = if (res.id > 0L) res.id else rule.id)
@@ -479,6 +527,7 @@ class OrbitApiClient(
             setBody(rule)
         }
         extractSessionCookie(response)
+        ensureSuccess(response)
         runCatching {
             val res = response.body<IdMutationResponseDto>()
             rule.copy(id = if (res.id > 0L) res.id else id)
@@ -490,6 +539,7 @@ class OrbitApiClient(
             sessionCookie?.let { header("Cookie", it) }
         }
         extractSessionCookie(response)
+        ensureSuccess(response)
         response.status.isSuccess()
     }
 
@@ -498,6 +548,7 @@ class OrbitApiClient(
             sessionCookie?.let { header("Cookie", it) }
         }
         extractSessionCookie(response)
+        ensureSuccess(response)
         val res: ReapplyRulesResponseDto = response.body()
         if (res.updated > 0) res.updated else res.appliedCount
     }
@@ -542,6 +593,7 @@ class OrbitApiClient(
             setBody(item)
         }
         extractSessionCookie(response)
+        ensureSuccess(response)
         runCatching {
             val res = response.body<IdMutationResponseDto>()
             item.copy(id = if (res.id > 0L) res.id else item.id)
@@ -555,6 +607,7 @@ class OrbitApiClient(
             setBody(item)
         }
         extractSessionCookie(response)
+        ensureSuccess(response)
         runCatching {
             val res = response.body<IdMutationResponseDto>()
             item.copy(id = if (res.id > 0L) res.id else id)
@@ -566,6 +619,7 @@ class OrbitApiClient(
             sessionCookie?.let { header("Cookie", it) }
         }
         extractSessionCookie(response)
+        ensureSuccess(response)
         response.status.isSuccess()
     }
 
@@ -581,6 +635,7 @@ class OrbitApiClient(
             }
         }
         extractSessionCookie(response)
+        ensureSuccess(response)
         response.body()
     }
 

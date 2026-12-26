@@ -124,6 +124,12 @@ internal suspend fun OrbitRepository.prepareForOidcLoginImpl(serverUrl: String) 
     localEngine.saveStartupPreferences(updatedPref)
 }
 
+internal fun OrbitRepository.markSignedOutImmediatelyImpl() {
+    _isAuthenticated.value = false
+    _currentUser.value = null
+    persistAuthMethod(null)
+}
+
 internal suspend fun OrbitRepository.logoutImpl() {
     _isAuthenticated.value = false
     _currentUser.value = null

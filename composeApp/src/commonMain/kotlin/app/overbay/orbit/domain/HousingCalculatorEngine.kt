@@ -80,13 +80,20 @@ object HousingCalculatorEngine {
         interestRatePercent: Double = annualRatePercent
     ): Cents {
         val principal = if (loanAmountCents != 0L) loanAmountCents else principalCents
-        val rate = if (interestRatePercent != 0.0) interestRatePercent else annualRatePercent
+        val rawRate = if (interestRatePercent != 0.0) interestRatePercent else annualRatePercent
         if (principal <= 0L || loanTermYears <= 0) return 0L
-        val months = loanTermYears * 12
-        val monthlyRate = rate / 100.0 / 12.0
+        val safeYears = loanTermYears.coerceIn(1, 100)
+        val safeRate = if (rawRate.isFinite()) rawRate.coerceIn(0.0, 100.0) else 0.0
+        val months = safeYears * 12
+        val monthlyRate = safeRate / 100.0 / 12.0
         if (monthlyRate == 0.0) return principal / months
         val factor = (1.0 + monthlyRate).pow(months.toDouble())
-        return ((principal.toDouble() * monthlyRate * factor) / (factor - 1.0)).roundToLong()
+        if (!factor.isFinite() || factor <= 1.0) {
+            val interestOnly = principal.toDouble() * monthlyRate
+            return if (interestOnly.isFinite()) interestOnly.roundToLong() else 0L
+        }
+        val payment = (principal.toDouble() * monthlyRate * factor) / (factor - 1.0)
+        return if (payment.isFinite()) payment.roundToLong() else 0L
     }
 
     fun generateAmortizationSchedule(
@@ -94,9 +101,11 @@ object HousingCalculatorEngine {
         annualRatePercent: Double,
         loanTermYears: Int
     ): List<AmortizationMonth> {
-        val totalMonths = loanTermYears * 12
-        val monthlyPayment = calculateMonthlyMortgagePayment(principalCents, annualRatePercent, loanTermYears)
-        val monthlyRate = annualRatePercent / 100.0 / 12.0
+        val safeYears = loanTermYears.coerceIn(1, 100)
+        val safeRate = if (annualRatePercent.isFinite()) annualRatePercent.coerceIn(0.0, 100.0) else 0.0
+        val totalMonths = safeYears * 12
+        val monthlyPayment = calculateMonthlyMortgagePayment(principalCents, safeRate, safeYears)
+        val monthlyRate = safeRate / 100.0 / 12.0
 
         var balance = principalCents
         val schedule = mutableListOf<AmortizationMonth>()

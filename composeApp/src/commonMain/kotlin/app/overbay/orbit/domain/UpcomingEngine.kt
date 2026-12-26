@@ -35,7 +35,9 @@ object UpcomingEngine {
     ): List<String> {
         val rule = item.recurrenceRule
         if (rule != null) {
-            return generateDatesForRule(rule, startDate, endDate)
+            val effectiveStart = if (item.nextDate.isNotBlank() && item.nextDate > startDate) item.nextDate else startDate
+            if (effectiveStart > endDate) return emptyList()
+            return generateDatesForRule(rule, effectiveStart, endDate)
         }
 
         val anchorIso = if (item.nextDate.isNotBlank()) item.nextDate else startDate

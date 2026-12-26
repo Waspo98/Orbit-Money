@@ -41,7 +41,11 @@ import kotlinx.serialization.json.intOrNull
 // Tail Methods Preserved from OrbitRepository
 // =============================================================================
 
-internal fun OrbitRepository.exportBackupJsonImpl(): String = json.encodeToString(OrbitWorkspaceSnapshot.serializer(), snapshot.value)
+internal fun OrbitRepository.exportBackupJsonImpl(): String {
+    val snap = snapshot.value
+    val sanitized = snap.copy(preferences = snap.preferences.copy(simpleFinToken = null))
+    return json.encodeToString(OrbitWorkspaceSnapshot.serializer(), sanitized)
+}
 
 suspend fun OrbitRepository.exportBackupPayload(): String {
     if (storageMode.value == StorageMode.SELF_HOSTED) {
@@ -184,6 +188,7 @@ internal suspend fun OrbitRepository.saveHouseholdMemberImpl(member: HouseholdMe
         snapshot.value.incomeRecords
     }
 
+    val previousSnap = snapshot.value
     commitSnapshot(snapshot.value.copy(
         members = updatedMembers,
         retirementAccountLinks = updatedLinks,
@@ -191,7 +196,25 @@ internal suspend fun OrbitRepository.saveHouseholdMemberImpl(member: HouseholdMe
     ))
 
     if (storageMode.value == StorageMode.SELF_HOSTED) {
-        createApiClient().saveHouseholdMemberRemote(savedMember, effectiveDate)
+        val remoteResult = createApiClient().saveHouseholdMemberRemote(savedMember, effectiveDate, isNew = existing == null)
+        if (remoteResult.isFailure) {
+            commitSnapshot(previousSnap)
+            return
+        }
+        val remote = remoteResult.getOrThrow()
+        if (remote.id > 0L && remote.id != assignedId) {
+            commitSnapshot(
+                snapshot.value.copy(
+                    members = snapshot.value.members.map { if (it.id == assignedId) remote else it },
+                    retirementAccountLinks = snapshot.value.retirementAccountLinks.map {
+                        if (it.memberId == assignedId) it.copy(memberId = remote.id) else it
+                    },
+                    incomeRecords = snapshot.value.incomeRecords.map {
+                        if (it.memberId == assignedId) it.copy(memberId = remote.id) else it
+                    }
+                )
+            )
+        }
     }
 }
 
@@ -210,7 +233,19 @@ suspend fun OrbitRepository.addHouseholdIncomeRecord(record: HouseholdIncomeReco
     val saved = record.copy(id = assignedId)
     commitSnapshot(snapshot.value.copy(incomeRecords = current + saved))
     if (storageMode.value == StorageMode.SELF_HOSTED) {
-        createApiClient().addHouseholdIncomeRecordRemote(record.memberId, saved)
+        val remoteResult = createApiClient().addHouseholdIncomeRecordRemote(record.memberId, saved)
+        if (remoteResult.isFailure) {
+            commitSnapshot(snapshot.value.copy(incomeRecords = current))
+            return
+        }
+        val remote = remoteResult.getOrThrow()
+        if (remote.id > 0L && remote.id != assignedId) {
+            commitSnapshot(
+                snapshot.value.copy(
+                    incomeRecords = snapshot.value.incomeRecords.map { if (it.id == assignedId) remote else it }
+                )
+            )
+        }
     }
 }
 
@@ -326,9 +361,10 @@ suspend fun OrbitRepository.refreshSimpleFinStatus(): Result<SimpleFinStatusInfo
 
 suspend fun OrbitRepository.setupSimpleFinBridge(setupToken: String, cutoverDate: String? = null): Result<SimpleFinStatusInfo> = runCatching {
     if (storageMode.value == StorageMode.SELF_HOSTED) {
-        createApiClient().setupSimpleFin(setupToken, cutoverDate).getOrThrow()
+        val effectiveCutover = cutoverDate?.takeIf { it.isNotBlank() } ?: app.overbay.orbit.domain.LocalDateUtils.todayIsoDate()
+        createApiClient().setupSimpleFin(setupToken, effectiveCutover).getOrThrow()
         val refreshed = createApiClient().getSimpleFinStatus().getOrNull()
-            ?: SimpleFinStatusInfo(configured = true, connected = true, syncEnabled = true, cutoverDate = cutoverDate)
+            ?: SimpleFinStatusInfo(configured = true, connected = true, syncEnabled = true, cutoverDate = effectiveCutover)
         _simpleFinStatus.value = refreshed
         refreshed
     } else {

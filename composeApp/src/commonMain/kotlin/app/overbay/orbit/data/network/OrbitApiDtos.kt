@@ -563,7 +563,27 @@ data class IdMutationResponseDto(
 
 @Serializable
 data class GoalsListResponseDto(
+    val id: Long = 0L,
     val goals: List<GoalDto> = emptyList()
+)
+
+@Serializable
+data class SplitTransactionItemDto(
+    val amount: Double,
+    @SerialName("category_id") val categoryId: Long? = null,
+    val notes: String? = null
+)
+
+@Serializable
+data class SplitTransactionRequestDto(
+    val splits: List<SplitTransactionItemDto>
+)
+
+@Serializable
+data class SplitTransactionResponseDto(
+    val success: Boolean = true,
+    val parent: TransactionDto? = null,
+    val children: List<TransactionDto> = emptyList()
 )
 
 @Serializable

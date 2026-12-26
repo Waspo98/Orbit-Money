@@ -393,8 +393,7 @@ class SelfHostedApiEngine(
 
     override suspend fun pushGoal(goal: Goal): Result<Goal> {
         if (goal.allocations.isNotEmpty()) {
-            val allocatedResult = apiClient.saveGoalWithAllocations(goal)
-            if (allocatedResult.isSuccess) return allocatedResult
+            return apiClient.saveGoalWithAllocations(goal, isNew = goal.id == 0L)
         }
         val dto = GoalDto(
             id = goal.id,

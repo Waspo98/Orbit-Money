@@ -119,7 +119,11 @@ suspend fun OrbitApiClient.getActiveBudgetMonths(): Result<List<String>> = runCa
     res.body<BudgetMonthsResponseDto>().items
 }
 
-suspend fun OrbitApiClient.saveGoalWithAllocations(goal: Goal, stealFromOthers: Boolean = false): Result<Goal> = runCatching {
+suspend fun OrbitApiClient.saveGoalWithAllocations(
+    goal: Goal,
+    stealFromOthers: Boolean = false,
+    isNew: Boolean = goal.id <= 0L
+): Result<Goal> = runCatching {
     val allocItems = goal.allocations.map { a ->
         GoalAllocationUpsertItemDto(
             accountId = a.accountId,
@@ -133,13 +137,16 @@ suspend fun OrbitApiClient.saveGoalWithAllocations(goal: Goal, stealFromOthers: 
         targetDate = goal.targetDate, kind = goal.kind, icon = goal.icon, notes = goal.notes,
         stealFromOthers = stealFromOthers, allocations = allocItems
     )
-    val res = if (goal.id > 0L) {
+    val res = if (!isNew && goal.id > 0L) {
         client.put(url("/api/goals/${goal.id}")) { contentType(ContentType.Application.Json); auth(sessionCookie); setBody(req) }
     } else {
         client.post(url("/api/goals")) { contentType(ContentType.Application.Json); auth(sessionCookie); setBody(req) }
     }
     extractSessionCookie(res); ensureSuccess(res)
-    res.body<GoalDto>().toDomain()
+    val wrapper = res.body<GoalsListResponseDto>()
+    val matched = wrapper.goals.find { wrapper.id > 0L && it.id == wrapper.id }
+        ?: wrapper.goals.find { !isNew && it.id == goal.id }
+    matched?.toDomain() ?: goal.copy(id = if (wrapper.id > 0L) wrapper.id else goal.id)
 }
 
 // =============================================================================
@@ -161,7 +168,10 @@ suspend fun OrbitApiClient.createUpcomingFromTransaction(transactionId: Long): R
         contentType(ContentType.Application.Json); auth(sessionCookie); setBody(FromTransactionRequestDto(transactionId))
     }
     extractSessionCookie(res); ensureSuccess(res)
-    res.body<UpcomingItemDto>().toDomain()
+    val wrapper = res.body<UpcomingMutationResponseDto>()
+    wrapper.items.find { wrapper.id > 0L && it.id == wrapper.id }?.toDomain()
+        ?: wrapper.items.maxByOrNull { it.id }?.toDomain()
+        ?: throw IllegalStateException("Server did not return created upcoming item")
 }
 
 suspend fun OrbitApiClient.dismissUpcomingSuggestion(key: String): Result<Boolean> = runCatching {
@@ -356,7 +366,11 @@ suspend fun OrbitApiClient.putMhaCategoryIgnoreDefault(categoryId: Long, ignored
 // Household & Sharing Extensions
 // =============================================================================
 
-suspend fun OrbitApiClient.saveHouseholdMemberRemote(member: HouseholdMember, effectiveDate: String? = null): Result<HouseholdMember> = runCatching {
+suspend fun OrbitApiClient.saveHouseholdMemberRemote(
+    member: HouseholdMember,
+    effectiveDate: String? = null,
+    isNew: Boolean = member.id <= 0L
+): Result<HouseholdMember> = runCatching {
     val req = HouseholdMemberUpsertRequestDto(
         name = member.name, role = member.role.lowercase(), birthDate = member.birthDate,
         employmentStatus = member.employmentStatus, employer = member.employer, jobTitle = member.jobTitle,
@@ -375,13 +389,20 @@ suspend fun OrbitApiClient.saveHouseholdMemberRemote(member: HouseholdMember, ef
         notes = member.notes, retirementAccounts = member.retirementAccounts.map { HouseholdRetirementAccountWireDto.fromDomain(it) },
         effectiveDate = effectiveDate
     )
-    val res = if (member.id > 0L) {
+    val res = if (!isNew && member.id > 0L) {
         client.put(url("/api/household/members/${member.id}")) { contentType(ContentType.Application.Json); auth(sessionCookie); setBody(req) }
     } else {
         client.post(url("/api/household/members")) { contentType(ContentType.Application.Json); auth(sessionCookie); setBody(req) }
     }
     extractSessionCookie(res); ensureSuccess(res)
-    res.body<HouseholdMemberDto>().toDomain()
+    val payload = res.body<HouseholdResponseDto>()
+    val matched = if (!isNew && member.id > 0L) {
+        payload.members.find { it.id == member.id }
+    } else {
+        payload.members.filter { it.name.equals(member.name, ignoreCase = true) }.maxByOrNull { it.id }
+            ?: payload.members.maxByOrNull { it.id }
+    }
+    matched?.toDomain() ?: member
 }
 
 suspend fun OrbitApiClient.deleteHouseholdMemberRemote(memberId: Long): Result<Boolean> = runCatching {
@@ -410,7 +431,11 @@ suspend fun OrbitApiClient.addHouseholdIncomeRecordRemote(memberId: Long, record
         contentType(ContentType.Application.Json); auth(sessionCookie); setBody(req)
     }
     extractSessionCookie(res); ensureSuccess(res)
-    res.body<HouseholdIncomeRecordWireDto>().toDomain()
+    val payload = res.body<HouseholdResponseDto>()
+    val matched = payload.records
+        .filter { it.memberId == memberId }
+        .maxByOrNull { it.id }
+    matched?.toDomain() ?: record
 }
 
 suspend fun OrbitApiClient.getRetirementHistoryRemote(
@@ -441,7 +466,11 @@ suspend fun OrbitApiClient.createHouseholdShareRemote(
         contentType(ContentType.Application.Json); auth(sessionCookie); setBody(CreateShareRequestDto(email, role, accessLevel))
     }
     extractSessionCookie(res); ensureSuccess(res)
-    res.body<HouseholdShareWireDto>().toDomain()
+    val payload = res.body<HouseholdSharingResponseDto>()
+    val matched = payload.shares
+        .filter { it.invitedEmail.equals(email, ignoreCase = true) }
+        .maxByOrNull { it.id }
+    matched?.toDomain() ?: throw IllegalStateException("Server did not return created household share")
 }
 
 suspend fun OrbitApiClient.updateShareAccessRemote(shareId: Long, accessLevel: String): Result<Boolean> = runCatching {

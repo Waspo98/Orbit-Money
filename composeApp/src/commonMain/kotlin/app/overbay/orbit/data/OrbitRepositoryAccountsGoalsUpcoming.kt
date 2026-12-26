@@ -253,14 +253,14 @@ suspend fun OrbitRepository.saveGoalWithAllocations(
     goal: Goal,
     stealFromOthers: Boolean = false
 ): Result<Goal> = runCatching {
-    val currentGoals = goals.value
+    val previousGoals = goals.value
     val accountsList = accounts.value
 
-    val exists = currentGoals.any { it.id == goal.id && goal.id != 0L }
-    val assignedId = if (exists) goal.id else if (goal.id == 0L) (currentGoals.maxOfOrNull { it.id } ?: 0L) + 1L else goal.id
+    val exists = previousGoals.any { it.id == goal.id && goal.id != 0L }
+    val assignedId = if (exists) goal.id else if (goal.id == 0L) (previousGoals.maxOfOrNull { it.id } ?: 0L) + 1L else goal.id
     val normalizedAllocs = goal.allocations.map { it.copy(goalId = assignedId) }
     val draftSavedGoal = goal.copy(id = assignedId, allocations = normalizedAllocs)
-    val baseList = if (exists) currentGoals.map { if (it.id == goal.id) draftSavedGoal else it } else currentGoals + draftSavedGoal
+    val baseList = if (exists) previousGoals.map { if (it.id == goal.id) draftSavedGoal else it } else previousGoals + draftSavedGoal
 
     val updatedGoalsList = GoalAllocationEngine.rebalanceAndResolveGoals(
         baseGoals = baseList,
@@ -272,7 +272,20 @@ suspend fun OrbitRepository.saveGoalWithAllocations(
 
     commitSnapshot(snapshot.value.copy(goals = updatedGoalsList))
     if (storageMode.value == StorageMode.SELF_HOSTED) {
-        createApiClient().saveGoalWithAllocations(updatedGoal, stealFromOthers).getOrElse { updatedGoal }
+        val remoteResult = createApiClient().saveGoalWithAllocations(updatedGoal, stealFromOthers, isNew = !exists)
+        if (remoteResult.isFailure) {
+            commitSnapshot(snapshot.value.copy(goals = previousGoals))
+            throw remoteResult.exceptionOrNull() ?: IllegalStateException("Failed to save goal")
+        }
+        val remote = remoteResult.getOrThrow()
+        if (remote.id > 0L && remote.id != assignedId) {
+            commitSnapshot(
+                snapshot.value.copy(
+                    goals = goals.value.map { g -> if (g.id == assignedId) remote else g }
+                )
+            )
+        }
+        remote
     } else {
         updatedGoal
     }
@@ -296,7 +309,9 @@ suspend fun OrbitRepository.reorderGoals(orderedIds: List<Long>) {
 suspend fun OrbitRepository.createUpcomingFromTransaction(transactionId: Long): Result<UpcomingItem> = runCatching {
     if (storageMode.value == StorageMode.SELF_HOSTED) {
         val created = createApiClient().createUpcomingFromTransaction(transactionId).getOrThrow()
-        saveUpcoming(created)
+        val current = upcomingItems.value
+        val next = if (current.any { it.id == created.id }) current.map { if (it.id == created.id) created else it } else current + created
+        commitSnapshot(snapshot.value.copy(upcomingItems = next))
         created
     } else {
         val tx = transactions.value.find { it.id == transactionId }
@@ -398,7 +413,11 @@ suspend fun OrbitRepository.resetTransactionFields(id: Long, fields: List<String
         if (hasRemainingUserLock) evaluated.copy(editSource = EditSource.USER) else evaluated,
         current
     )
-    commitSnapshot(snapshot.value.copy(transactions = current.map { if (it.id == id) ruleEvaluated else it }))
+    val (balanceUpdated, modifiedManualAccounts) = app.overbay.orbit.domain.BalanceHistoryEngine.applyTransactionBalanceDeltas(
+        snapshot.value, current, current.map { if (it.id == id) ruleEvaluated else it }, LocalDateUtils.todayIsoDate()
+    )
+    commitSnapshot(reconcileLocalLoansIfNeeded(balanceUpdated))
+    modifiedManualAccounts.forEach { activeEngine.pushAccount(it) }
     val serverFields = fields.mapNotNull { f ->
         when (f.lowercase()) {
             "merchant" -> "merchant"
@@ -410,7 +429,11 @@ suspend fun OrbitRepository.resetTransactionFields(id: Long, fields: List<String
         }
     }.distinct()
     if (serverFields.isNotEmpty()) {
-        activeEngine.resetTransaction(id, serverFields)
+        val remoteReset = activeEngine.resetTransaction(id, serverFields).getOrNull()
+        if (storageMode.value == StorageMode.SELF_HOSTED && remoteReset != null) {
+            commitSnapshot(snapshot.value.copy(transactions = transactions.value.map { if (it.id == id) remoteReset else it }))
+            refreshLoansFromServerIfNeeded()
+        }
     }
 }
 
@@ -422,8 +445,13 @@ suspend fun OrbitRepository.setTransactionIgnored(id: Long, ignored: Boolean) {
         editedIsIgnoredSource = "user",
         editSource = EditSource.USER
     )
-    commitSnapshot(snapshot.value.copy(transactions = current.map { if (it.id == id) updated else it }))
+    val (balanceUpdated, modifiedManualAccounts) = app.overbay.orbit.domain.BalanceHistoryEngine.applyTransactionBalanceDeltas(
+        snapshot.value, current, current.map { if (it.id == id) updated else it }, LocalDateUtils.todayIsoDate()
+    )
+    commitSnapshot(reconcileLocalLoansIfNeeded(balanceUpdated))
+    modifiedManualAccounts.forEach { activeEngine.pushAccount(it) }
     activeEngine.pushTransaction(updated)
+    refreshLoansFromServerIfNeeded()
 }
 
 suspend fun OrbitRepository.setRuleEnabled(id: Long, enabled: Boolean) {

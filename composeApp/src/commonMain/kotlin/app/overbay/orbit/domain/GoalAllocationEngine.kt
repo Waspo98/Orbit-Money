@@ -94,11 +94,16 @@ object GoalAllocationEngine {
         val allocationsByAccount = (otherGoals + goal)
             .flatMap { it.allocations }
             .groupBy { it.accountId }
+        val remainingByAccount = mutableMapOf<Long, Cents>()
         return goal.allocations.sumOf { alloc ->
             val acct = accountMap[alloc.accountId] ?: return@sumOf 0L
             val acctAllocs = allocationsByAccount[alloc.accountId] ?: listOf(alloc)
             val pool = computeAccountPool(acct.currentBalanceCents, acctAllocs)
-            resolveAllocationAmountCents(alloc, pool, capFixedToAllocatable = true)
+            val remaining = remainingByAccount.getOrPut(alloc.accountId) { pool.allocatableCents }
+            val raw = resolveAllocationAmountCents(alloc, pool, capFixedToAllocatable = true)
+            val capped = raw.coerceIn(0L, remaining.coerceAtLeast(0L))
+            remainingByAccount[alloc.accountId] = (remaining - capped).coerceAtLeast(0L)
+            capped
         }
     }
 
@@ -199,7 +204,7 @@ object GoalAllocationEngine {
             val hasPercentOver = totalPercent > 100.001
             val hasFixedOver = pool.totalFixedCents > pool.allocatableCents
 
-            if ((hasPercentOver || hasFixedOver) && relevantGoals.size > 1) {
+            if (hasPercentOver || hasFixedOver) {
                 val conflictingOthers = relevantGoals.filter { it.id != draftGoal.id }
                 conflicts.add(
                     AllocationConflict(

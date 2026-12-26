@@ -61,6 +61,9 @@ object NetWorthEngine {
             val estimatedValue = account.estimatedValueCents ?: 0L
             return estimatedValue - abs(balanceCents)
         }
+        if (account.type == AccountType.CREDIT || account.type == AccountType.LOAN) {
+            return -abs(balanceCents)
+        }
         return balanceCents
     }
 
