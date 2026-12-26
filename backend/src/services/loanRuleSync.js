@@ -78,7 +78,7 @@ export function syncManagedRuleForLoan(db, { householdId, account, existingManag
   if (merchantContains) {
     conditions.push({ field: 'merchant', operator: 'contains', value: merchantContains });
   }
-  if (minCents !== null && maxCents !== null && minCents > 0 && maxCents > minCents) {
+  if (minCents !== null && maxCents !== null && minCents >= 0 && maxCents > minCents) {
     conditions.push({
       field: 'amount',
       operator: 'between',
@@ -86,6 +86,12 @@ export function syncManagedRuleForLoan(db, { householdId, account, existingManag
     });
   } else if (minCents !== null && minCents > 0) {
     conditions.push({ field: 'amount', operator: 'equals', value: centsToDollars(minCents) });
+  } else if (maxCents !== null && maxCents > 0) {
+    conditions.push({
+      field: 'amount',
+      operator: 'between',
+      value: [0, centsToDollars(maxCents)]
+    });
   }
 
   if (conditions.length === 0) {
@@ -129,10 +135,10 @@ export function syncManagedRuleForLoan(db, { householdId, account, existingManag
  */
 export function mergeLoanProfilesForAccountMerge(db, { householdId, sourceId, targetId, targetAccount }) {
   const sourceProfile = db
-    .prepare('SELECT id FROM loan_profiles WHERE household_id = ? AND account_id = ?')
+    .prepare('SELECT id, managed_rule_id FROM loan_profiles WHERE household_id = ? AND account_id = ?')
     .get(householdId, sourceId);
   const targetProfile = db
-    .prepare('SELECT id FROM loan_profiles WHERE household_id = ? AND account_id = ?')
+    .prepare('SELECT id, managed_rule_id FROM loan_profiles WHERE household_id = ? AND account_id = ?')
     .get(householdId, targetId);
 
   const targetEligible =
@@ -147,7 +153,32 @@ export function mergeLoanProfilesForAccountMerge(db, { householdId, sourceId, ta
           SET account_id = ?, updated_at = datetime('now')
         WHERE id = ? AND household_id = ?`
     ).run(targetId, sourceProfile.id, householdId);
+    if (sourceProfile.managed_rule_id) {
+      const rule = resolveHouseholdManagedRule(db, householdId, sourceProfile.managed_rule_id);
+      if (rule) {
+        const actions = safeJsonParse(rule.actions, []);
+        let changed = false;
+        const rewritten = actions.map((action) => {
+          if (action && action.type === 'link_loan_payment' && Number(action.value) === sourceId) {
+            changed = true;
+            return { ...action, value: targetId };
+          }
+          return action;
+        });
+        if (changed) {
+          db.prepare(
+            `UPDATE rules SET actions = ?, updated_at = datetime('now') WHERE id = ? AND household_id = ?`
+          ).run(JSON.stringify(rewritten), rule.id, householdId);
+        }
+      }
+    }
     loanProfileMoved = 1;
+  } else if (sourceProfile?.managed_rule_id) {
+    detachManagedRuleForLoan(db, {
+      householdId,
+      accountId: sourceId,
+      managedRuleId: sourceProfile.managed_rule_id
+    });
   }
 
   if (targetEligible && (sourceProfile || targetProfile)) {

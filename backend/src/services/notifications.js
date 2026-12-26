@@ -129,7 +129,7 @@ async function sendToSubscription(subscription, payload) {
         }
       },
       payload,
-      { TTL: PUSH_TTL_SECONDS }
+      { TTL: PUSH_TTL_SECONDS, timeout: 15_000 }
     );
     return { sent: true };
   } catch (err) {

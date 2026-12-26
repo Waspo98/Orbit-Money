@@ -43,6 +43,7 @@ export function matchTransfers(db, householdId = 1) {
         AND c.household_id = ?
         AND c.is_transfer = 1
         AND t.transfer_pair_id IS NULL
+        AND COALESCE(t.edited_is_transfer_source, '') != 'user'
         AND COALESCE(t.edited_is_ignored, t.is_ignored) = 0
       ORDER BY t.date DESC, t.id ASC
     `

@@ -6,6 +6,9 @@ import { acceptPendingHouseholdShares } from './householdSharing.js';
 
 let discoveryCache = null;
 let jwksCache = null;
+let jwksFetchedAt = 0;
+const JWKS_CACHE_TTL_MS = 60 * 60 * 1000;
+const JWKS_REFRESH_COOLDOWN_MS = 30 * 1000;
 
 function base64Url(input) {
   return Buffer.from(input)
@@ -44,10 +47,13 @@ export async function getDiscovery() {
   return discoveryCache;
 }
 
-async function getJwks() {
-  if (jwksCache) return jwksCache;
+async function getJwks(forceRefresh = false) {
+  const age = Date.now() - jwksFetchedAt;
+  if (jwksCache && !forceRefresh && age < JWKS_CACHE_TTL_MS) return jwksCache;
+  if (jwksCache && forceRefresh && age < JWKS_REFRESH_COOLDOWN_MS) return jwksCache;
   const discovery = await getDiscovery();
   jwksCache = await fetchJson(discovery.jwks_uri);
+  jwksFetchedAt = Date.now();
   return jwksCache;
 }
 
@@ -116,8 +122,12 @@ async function verifyIdToken(idToken, expectedNonce) {
     throw new Error(`Unsupported ID token algorithm: ${decoded.header.alg || 'unknown'}`);
   }
 
-  const jwks = await getJwks();
-  const jwk = jwks.keys?.find((key) => key.kid === decoded.header.kid);
+  let jwks = await getJwks();
+  let jwk = jwks.keys?.find((key) => key.kid === decoded.header.kid);
+  if (!jwk) {
+    jwks = await getJwks(true);
+    jwk = jwks.keys?.find((key) => key.kid === decoded.header.kid);
+  }
   if (!jwk) throw new Error('Could not find a matching OIDC signing key.');
 
   const key = crypto.createPublicKey({ key: jwk, format: 'jwk' });
@@ -135,7 +145,8 @@ async function verifyIdToken(idToken, expectedNonce) {
   if (!audiences.includes(config.oidcClientId)) {
     throw new Error('ID token audience mismatch.');
   }
-  if (Number(decoded.payload.exp) <= now) throw new Error('ID token is expired.');
+  const exp = Number(decoded.payload.exp);
+  if (!Number.isFinite(exp) || exp <= now) throw new Error('ID token is expired.');
   if (decoded.payload.nonce !== expectedNonce) throw new Error('ID token nonce mismatch.');
   if (!decoded.payload.sub) throw new Error('ID token is missing subject.');
 

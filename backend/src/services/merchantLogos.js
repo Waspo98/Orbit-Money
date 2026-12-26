@@ -374,6 +374,20 @@ function resolveOverrideTarget(db, { transactionId, scope, merchantKey, merchant
   }
 
   if (!merchantKey) return { notFound: true };
+  const txnMatch = /^txn:(\d+)$/.exec(merchantKey);
+  if (txnMatch) {
+    const owned = db
+      .prepare('SELECT 1 FROM transactions WHERE id = ? AND household_id = ?')
+      .get(Number(txnMatch[1]), householdId);
+    if (!owned) return { notFound: true };
+  }
+  const instMatch = /(?:^|@)inst:acct-(\d+)$/.exec(merchantKey);
+  if (instMatch) {
+    const owned = db
+      .prepare('SELECT 1 FROM accounts WHERE id = ? AND household_id = ?')
+      .get(Number(instMatch[1]), householdId);
+    if (!owned) return { notFound: true };
+  }
   return {
     notFound: false,
     targetKey: merchantKey,

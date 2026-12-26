@@ -29,7 +29,7 @@ import {
 } from '../lib/http.js';
 import { formatLocalMonth, isValidMonthOnly } from '../lib/localDate.js';
 import { dollarsToCents } from '../lib/money.js';
-import { parseId, readIdParam } from '../lib/routeParams.js';
+import { parseFiniteNumber, parseId, readIdParam } from '../lib/routeParams.js';
 import { buildMonthlyBudgetOverview } from '../services/monthlyBudgetOverview.js';
 
 const router = express.Router();
@@ -95,8 +95,8 @@ router.put('/', requireAuth, (req, res) => {
   if (catId === null) {
     return sendBadRequest(res, 'category_id must be an integer.');
   }
-  const amt = Number(amount);
-  if (!Number.isFinite(amt) || amt < 0) {
+  const amt = parseFiniteNumber(amount);
+  if (amt === null || amt < 0) {
     return sendBadRequest(res, 'amount must be a non-negative number.');
   }
   const amountCents = dollarsToCents(amt);

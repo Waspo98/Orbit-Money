@@ -2,6 +2,17 @@ import { sendBadRequest } from './http.js';
 
 const INTEGER_RE = /^-?\d+$/;
 
+export function parseFiniteNumber(value) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : null;
+  }
+  if (typeof value !== 'string') return null;
+  const text = value.trim();
+  if (!text) return null;
+  const parsed = Number(text);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 export function parseInteger(value) {
   if (typeof value === 'number') {
     return Number.isInteger(value) ? value : null;

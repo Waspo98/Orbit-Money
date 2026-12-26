@@ -7,6 +7,7 @@ import {
   upsertPushSubscription
 } from '../services/notifications.js';
 import { sendBadRequest, sendOk, sendRouteError } from '../lib/http.js';
+import { validateProxyTargetUrl } from '../lib/logoProxy.js';
 
 const router = express.Router();
 
@@ -50,11 +51,24 @@ router.get('/config', (req, res) => {
   }
 });
 
-router.post('/subscriptions', (req, res) => {
+router.post('/subscriptions', async (req, res) => {
   try {
     const householdId = requireHouseholdId(req);
     const userId = requireUserId(req);
     const subscription = readSubscription(req.body);
+    let parsedEndpoint;
+    try {
+      parsedEndpoint = new URL(subscription.endpoint);
+    } catch {
+      return sendBadRequest(res, 'Push subscription endpoint must be a valid https:// URL.');
+    }
+    if (parsedEndpoint.protocol !== 'https:') {
+      return sendBadRequest(res, 'Push subscription endpoint must use https://.');
+    }
+    const validation = await validateProxyTargetUrl(subscription.endpoint);
+    if (!validation.valid) {
+      return sendBadRequest(res, validation.error || 'Push subscription endpoint host is not allowed.');
+    }
     upsertPushSubscription({
       householdId,
       userId,

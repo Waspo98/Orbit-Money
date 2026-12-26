@@ -73,6 +73,18 @@ export function parseRealEstateAccountFields(db, { householdId, accountId = null
       if (!['loan', 'mortgage'].includes(effectiveType)) {
         throw badRequest('Only loan or mortgage accounts can link to a property.');
       }
+      if (accountId !== null) {
+        const hasChildren = db
+          .prepare(
+            `SELECT 1 FROM accounts
+              WHERE household_id = ? AND linked_property_account_id = ?
+              LIMIT 1`
+          )
+          .get(householdId, accountId);
+        if (hasChildren) {
+          throw badRequest('Cannot link an account that already has linked loans.');
+        }
+      }
       const target = db
         .prepare(
           `SELECT id, type, is_property, linked_property_account_id

@@ -24,6 +24,13 @@ export function importNormalizedCsvTransactions(db, householdId = 1, payload = {
   }
 
   const { categoryIdByName, validCategoryIds, uncategorizedId } = readCategories(db, householdId);
+  const findAccountByInstLast4 = db.prepare(`
+    SELECT id FROM accounts
+     WHERE household_id = ?
+       AND lower(institution) = lower(?)
+       AND account_number_last4 = ?
+     LIMIT 1
+  `);
   const findAccountByKey = db.prepare(`
     SELECT id FROM accounts
      WHERE household_id = ?
@@ -80,7 +87,9 @@ export function importNormalizedCsvTransactions(db, householdId = 1, payload = {
         ? String(acct.type).toLowerCase()
         : 'checking';
 
-      const existing = findAccountByKey.get(householdId, name, institution) ||
+      const existing =
+        (institution && last4 ? findAccountByInstLast4.get(householdId, institution, last4) : null) ||
+        findAccountByKey.get(householdId, name, institution) ||
         (!institution ? findAccountByNameOnly.get(householdId, name) : null);
       if (existing) {
         if (key) accountIdByKey.set(key, existing.id);

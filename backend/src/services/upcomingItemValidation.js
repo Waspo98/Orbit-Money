@@ -1,5 +1,5 @@
 import { dollarsToCents } from '../lib/money.js';
-import { parseId } from '../lib/routeParams.js';
+import { parseFiniteNumber, parseId } from '../lib/routeParams.js';
 import {
   FREQUENCY_UNITS,
   findRuleDateOnOrAfter,
@@ -95,8 +95,8 @@ export function normalizeUpcomingBody(db, body, householdId) {
   let nextDate = isoDate(body?.next_date);
   if (!nextDate) throw upcomingError('next_date must use YYYY-MM-DD.');
   if (recurrenceRule) nextDate = findRuleDateOnOrAfter(nextDate, recurrenceRule) || nextDate;
-  const amount = Number(body?.amount);
-  if (!Number.isFinite(amount)) throw upcomingError('amount must be a number.');
+  const amount = parseFiniteNumber(body?.amount);
+  if (amount === null) throw upcomingError('amount must be a number.');
   const amountStrategy = AMOUNT_STRATEGIES.has(body?.amount_strategy) ? body.amount_strategy : 'fixed';
   const amountLookbackMonths = clampInteger(body?.amount_lookback_months, 1, MAX_LOOKBACK_MONTHS, 6);
   const categoryId = parseId(body?.category_id);

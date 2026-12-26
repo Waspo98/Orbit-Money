@@ -219,17 +219,7 @@ export async function runSync({ trigger = 'manual', householdId = 1 } = {}) {
       start = cutover;
     }
 
-    // --- Step 1: Enforce cutover — delete post-cutover CSV rows. ------------
-    const deletion = db
-      .prepare(
-        `DELETE FROM transactions
-          WHERE household_id = ?
-            AND source = 'csv_import' AND date > ?`
-      )
-      .run(householdId, cutoverDate);
-    const rmDeleted = deletion.changes;
-
-    // --- Step 2: Fetch from SimpleFIN. ---------------------------------------
+    // --- Step 1: Fetch from SimpleFIN before mutating local data. ------------
     const payload = await fetchAccounts(accessUrl, { startDate: start, endDate: today });
 
     // --- Step 3: Upsert accounts. --------------------------------------------
@@ -380,9 +370,20 @@ export async function runSync({ trigger = 'manual', householdId = 1 } = {}) {
 
     let inserted = 0;
     let skipped = 0;
+    let rmDeleted = 0;
     const insertedIncomeTransactionIds = [];
 
     const insertRun = db.transaction(() => {
+      // Enforce cutover atomically after fetchAccounts succeeds so failed syncs never wipe CSV rows.
+      const deletion = db
+        .prepare(
+          `DELETE FROM transactions
+            WHERE household_id = ?
+              AND source = 'csv_import' AND date > ?`
+        )
+        .run(householdId, cutoverDate);
+      rmDeleted = deletion.changes;
+
       for (const sf of payload.accounts) {
         const accountId = sfToLocalId.get(sf.id);
         if (!accountId) continue;
@@ -390,7 +391,7 @@ export async function runSync({ trigger = 'manual', householdId = 1 } = {}) {
         const txns = Array.isArray(sf.transactions) ? sf.transactions : [];
         for (const tx of txns) {
           const isoDate = simpleFinPostedToIsoDate(tx.posted);
-          if (!isoDate) {
+          if (!isoDate || isoDate <= cutoverDate) {
             skipped++;
             continue;
           }
@@ -404,6 +405,9 @@ export async function runSync({ trigger = 'manual', householdId = 1 } = {}) {
 
           const rawMerchant = (tx.payee || tx.description || 'Unknown').trim();
           const originalDesc = (tx.description || tx.payee || '').trim();
+          const rawExternalId = tx.id === null || tx.id === undefined ? '' : String(tx.id).trim();
+          const externalId = rawExternalId ||
+            `sf_fallback_${accountId}_${isoDate}_${amountCents}_${rawMerchant.toLowerCase().slice(0, 48)}`;
 
           // Build the draft in the shape computeEdits expects (original_* keys)
           // and run it through the rule engine. This sets edited_* with
@@ -438,7 +442,7 @@ export async function runSync({ trigger = 'manual', householdId = 1 } = {}) {
             hydrated.edited_is_transfer_source,
             hydrated.edited_is_ignored,
             hydrated.edited_is_ignored_source,
-            tx.id,
+            externalId,
             householdId
           );
           if (result.changes === 1) {
@@ -454,7 +458,7 @@ export async function runSync({ trigger = 'manual', householdId = 1 } = {}) {
               amountCents,
               rawMerchant,
               originalDesc,
-              tx.id,
+              externalId,
               UNIX_EPOCH_ISO_DATE,
               householdId
             );

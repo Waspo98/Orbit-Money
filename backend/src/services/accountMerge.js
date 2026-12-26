@@ -1,3 +1,4 @@
+import { reconcileLoanPaymentsForHousehold } from './loanProfileService.js';
 import { mergeLoanProfilesForAccountMerge } from './loanRuleSync.js';
 
 function cents(value) {
@@ -344,6 +345,10 @@ function mergeCreditCardProfiles(db, { householdId, sourceId, targetId }) {
           AND household_id = ?`
     ).run(targetId, sourceProfile.id, householdId);
     summary.creditCardProfileMoved = true;
+    if (summary.loanProfileMoved || summary.loanEntriesMoved) {
+      reconcileLoanPaymentsForHousehold(db, householdId, { loanAccountIds: [targetId] });
+    }
+
     return summary;
   }
 
@@ -402,6 +407,11 @@ function mergeCreditCardProfiles(db, { householdId, sourceId, targetId }) {
 }
 
 export function mergeAccounts(db, { householdId, sourceId, targetId }) {
+  if (sourceId === targetId) {
+    const err = new Error('Cannot merge an account into itself.');
+    err.status = 400;
+    throw err;
+  }
   const source = db
     .prepare('SELECT * FROM accounts WHERE id = ? AND household_id = ?')
     .get(sourceId, householdId);
@@ -544,6 +554,10 @@ export function mergeAccounts(db, { householdId, sourceId, targetId }) {
           WHERE id = ?
             AND household_id = ?`
       ).run(...accountValues, targetId, householdId);
+    }
+
+    if (summary.loanProfileMoved || summary.loanEntriesMoved) {
+      reconcileLoanPaymentsForHousehold(db, householdId, { loanAccountIds: [targetId] });
     }
 
     return summary;

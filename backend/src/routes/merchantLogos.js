@@ -43,12 +43,35 @@ router.get('/proxy', requireAuth, async (req, res) => {
   }
 });
 
+function isScopedKeyOwnedByHousehold(db, merchantKey, householdId) {
+  const key = String(merchantKey || '').trim();
+  const txnMatch = /^txn:(\d+)$/.exec(key);
+  if (txnMatch) {
+    const id = Number(txnMatch[1]);
+    return Boolean(
+      db.prepare('SELECT 1 FROM transactions WHERE id = ? AND household_id = ?').get(id, householdId)
+    );
+  }
+  const instMatch = /(?:^|@)inst:acct-(\d+)$/.exec(key);
+  if (instMatch) {
+    const accountId = Number(instMatch[1]);
+    return Boolean(
+      db.prepare('SELECT 1 FROM accounts WHERE id = ? AND household_id = ?').get(accountId, householdId)
+    );
+  }
+  return true;
+}
+
 router.post('/report', requireAuth, (req, res) => {
+  const householdId = requireHouseholdId(req);
   const merchantKey = String(req.body?.merchant_key || '').trim();
   const status = String(req.body?.status || '').trim();
 
   if (!merchantKey || !['loaded', 'failed'].includes(status)) {
     return sendBadRequest(res, 'merchant_key and valid status are required.');
+  }
+  if (!isScopedKeyOwnedByHousehold(db, merchantKey, householdId)) {
+    return sendNotFound(res, 'Merchant logo entry not found.');
   }
 
   try {
@@ -77,9 +100,18 @@ router.post('/override', requireAuth, (req, res) => {
 
   if (accountId !== null && accountId > 0) {
     const ensured = ensureInstitutionLogoEntryForAccount(db, accountId, householdId);
-    if (ensured.found && ensured.merchant_logo?.merchant_key) {
-      merchantKey = ensured.merchant_logo.merchant_key;
+    if (!ensured.found || !ensured.merchant_logo?.merchant_key) {
+      return sendNotFound(res, 'Account not found.');
     }
+    merchantKey = ensured.merchant_logo.merchant_key;
+  } else if (
+    merchantKey &&
+    (transactionId === null || transactionId <= 0) &&
+    (merchantKey.startsWith('txn:') ||
+      merchantKey.startsWith('inst:acct-') ||
+      merchantKey.includes('@inst:acct-'))
+  ) {
+    return sendBadRequest(res, 'transaction_id or account_id is required for scoped logo overrides.');
   }
 
   if (!merchantKey && (transactionId === null || transactionId <= 0)) {

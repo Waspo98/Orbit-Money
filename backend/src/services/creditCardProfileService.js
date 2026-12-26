@@ -3,7 +3,7 @@ import { isValidDateOnly } from '../lib/localDate.js';
 import { dollarsToCents, moneyFieldsToDollars } from '../lib/money.js';
 import { parseId, parseInteger } from '../lib/routeParams.js';
 
-export const BENEFIT_PERIOD_KEY_REGEX = /^(\d{4}(-\d{2}|-Q[1-4]|-H[12])?|CM-\d{4}-\d{2}-\d{2})$/;
+export const BENEFIT_PERIOD_KEY_REGEX = /^(\d{4}(-\d{2}|-Q[1-4]|-H[12])?|(?:CM|4Y)-\d{4}-\d{2}-\d{2})$/;
 
 const CREDIT_CARD_PROFILE_MONEY_FIELDS = ['annual_fee', 'credit_limit'];
 

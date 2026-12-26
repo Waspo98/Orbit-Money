@@ -15,6 +15,8 @@
 // We split the credentials off the URL and send them as a Basic Auth header.
 // =============================================================================
 
+import { validateProxyTargetUrl } from '../lib/logoProxy.js';
+
 /**
  * Split an `https://user:pass@host/path` URL into a clean URL and a Basic
  * Authorization header value. If there are no embedded credentials, returns
@@ -65,10 +67,15 @@ export async function claimAccessUrl(setupToken) {
 
   // Setup/claim URLs typically don't have embedded credentials, but be safe.
   const { url, authHeader } = splitCredentialsFromUrl(claimUrlRaw);
+  const validation = await validateProxyTargetUrl(url);
+  if (!validation.valid) {
+    throw new Error(validation.error || 'Setup token URL host is not allowed.');
+  }
 
   const res = await fetch(url, {
     method: 'POST',
-    headers: authHeader ? { Authorization: authHeader } : {}
+    headers: authHeader ? { Authorization: authHeader } : {},
+    signal: AbortSignal.timeout(30_000)
   });
   if (!res.ok) {
     throw new Error(
@@ -124,7 +131,8 @@ export async function fetchAccounts(accessUrl, { startDate, endDate }) {
     headers: {
       Authorization: authHeader,
       Accept: 'application/json'
-    }
+    },
+    signal: AbortSignal.timeout(45_000)
   });
 
   if (!res.ok) {

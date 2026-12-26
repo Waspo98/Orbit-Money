@@ -448,6 +448,10 @@ export function undoImportBatch(db, importBatchId, householdId = 1) {
         .run(id, householdId).changes;
     }
 
+    for (const ruleId of deletedRuleIds) {
+      revertEditsForRule(db, ruleId, householdId);
+    }
+
     const summary = { transactionsDeleted, rulesDeleted, accountsDeleted, accountsKept };
     db.prepare(
       `UPDATE import_batches
@@ -461,9 +465,6 @@ export function undoImportBatch(db, importBatchId, householdId = 1) {
   });
 
   const summary = run();
-  for (const ruleId of deletedRuleIds) {
-    revertEditsForRule(db, ruleId, householdId);
-  }
 
   return {
     batchId: importBatchId,

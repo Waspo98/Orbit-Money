@@ -9,7 +9,7 @@ import {
 } from '../lib/http.js';
 import { formatLocalDate, isValidDateOnly } from '../lib/localDate.js';
 import { dollarsToCents, moneyFieldsToDollars } from '../lib/money.js';
-import { parseId, parseInteger, readIdParam } from '../lib/routeParams.js';
+import { parseFiniteNumber, parseId, parseInteger, readIdParam } from '../lib/routeParams.js';
 import {
   deleteAccountBalanceRecord,
   listAccountBalanceRecords,
@@ -286,8 +286,8 @@ router.put('/:id', requireAuth, (req, res) => {
         v = v.trim();
       }
       if (col === 'current_balance') {
-        v = Number(v);
-        if (!Number.isFinite(v)) {
+        v = parseFiniteNumber(v);
+        if (v === null) {
           return sendBadRequest(res, 'current_balance must be a valid number.');
         }
         v = dollarsToCents(v);
@@ -387,7 +387,7 @@ router.put('/:id/credit-card-profile/benefits/:benefitId/usage', requireAuth, (r
     ? req.body.period_key.trim()
     : (typeof req.body?.periodKey === 'string' ? req.body.periodKey.trim() : '');
   if (!periodKey || !BENEFIT_PERIOD_KEY_REGEX.test(periodKey)) {
-    return sendBadRequest(res, 'period_key must match YYYY, YYYY-MM, YYYY-Qn, YYYY-Hn, or CM-YYYY-MM-DD.');
+    return sendBadRequest(res, 'period_key must match YYYY, YYYY-MM, YYYY-Qn, YYYY-Hn, CM-YYYY-MM-DD, or 4Y-YYYY-MM-DD.');
   }
 
   let amount = null;
@@ -484,10 +484,10 @@ router.post('/:id/records', requireAuth, (req, res) => {
 
   const recordDate = String(req.body?.date || '').trim();
   if (!isValidDateOnly(recordDate)) return sendBadRequest(res, 'date must be a valid YYYY-MM-DD date.');
-  const balanceDollars = Number(req.body?.balance);
-  if (!Number.isFinite(balanceDollars)) return sendBadRequest(res, 'balance must be a valid number.');
-  const previousBalance = req.body?.previousBalance === undefined ? null : Number(req.body.previousBalance);
-  if (previousBalance !== null && !Number.isFinite(previousBalance)) {
+  const balanceDollars = parseFiniteNumber(req.body?.balance);
+  if (balanceDollars === null) return sendBadRequest(res, 'balance must be a valid number.');
+  const previousBalance = req.body?.previousBalance === undefined ? null : parseFiniteNumber(req.body.previousBalance);
+  if (req.body?.previousBalance !== undefined && req.body?.previousBalance !== null && previousBalance === null) {
     return sendBadRequest(res, 'previousBalance must be a valid number.');
   }
 

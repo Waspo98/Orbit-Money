@@ -119,6 +119,7 @@ export function buildMonthlyBudgetOverview(database, { householdId, month }) {
   budgetedItems.sort((a, b) => {
     const ra = a.amount > 0 ? a.spent / a.amount : Infinity;
     const rb = b.amount > 0 ? b.spent / b.amount : Infinity;
+    if (ra === rb) return b.spent - a.spent;
     return rb - ra;
   });
   unbudgetedItems.sort((a, b) => b.spent - a.spent);
