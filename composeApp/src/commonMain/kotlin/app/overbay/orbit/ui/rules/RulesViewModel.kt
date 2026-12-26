@@ -186,6 +186,7 @@ class RulesViewModel(
     }
 
     fun saveRule(rule: TransactionRule) {
+        if (repository.preferences.value.isReadOnlySession) return
         closeEditorSheet()
         viewModelScope.launch(computeDispatcher) {
             repository.saveRule(rule)
@@ -193,6 +194,7 @@ class RulesViewModel(
     }
 
     fun toggleRuleEnabled(id: Long, enabled: Boolean) {
+        if (repository.preferences.value.isReadOnlySession) return
         viewModelScope.launch(computeDispatcher) {
             repository.setRuleEnabled(id, enabled)
         }
@@ -207,6 +209,7 @@ class RulesViewModel(
     }
 
     fun deleteRule(id: Long) {
+        if (repository.preferences.value.isReadOnlySession) return
         viewModelScope.launch(computeDispatcher) {
             repository.deleteRule(id)
             if (_inspectingRuleId.value == id) {
@@ -225,6 +228,7 @@ class RulesViewModel(
     }
 
     fun wipeAllRules() {
+        if (repository.preferences.value.isReadOnlySession) return
         viewModelScope.launch(computeDispatcher) {
             repository.wipeAllRules()
             _showWipeAllRulesDialog.value = false

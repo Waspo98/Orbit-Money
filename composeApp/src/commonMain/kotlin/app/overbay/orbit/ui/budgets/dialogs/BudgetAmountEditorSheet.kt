@@ -77,8 +77,8 @@ fun BudgetAmountEditorContent(
 ) {
     val haptics = LocalOrbitHaptics.current
 
-    var amountCents by remember(item) { mutableStateOf(item.amountCents) }
-    var rollover by remember(item) { mutableStateOf(item.rollover) }
+    var amountCents by remember(item.category.id) { mutableStateOf(item.amountCents) }
+    var rollover by remember(item.category.id) { mutableStateOf(item.rollover) }
 
     val categoryColor = try {
         val hex = item.category.color.trim().removePrefix("#")

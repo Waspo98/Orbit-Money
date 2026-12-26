@@ -112,7 +112,9 @@ fun OrbitNavigation(
     }
 
     LaunchedEffect(preferences.storageMode, isAuthenticated, preferences.onboardingCompleted) {
-        if (
+        if (!preferences.onboardingCompleted && currentKey !is OrbitNavKey.Onboarding) {
+            backStackController.resetTo(OrbitNavKey.Onboarding(isReplay = false))
+        } else if (
             preferences.storageMode == StorageMode.SELF_HOSTED &&
             !isAuthenticated &&
             currentKey != OrbitNavKey.Login &&

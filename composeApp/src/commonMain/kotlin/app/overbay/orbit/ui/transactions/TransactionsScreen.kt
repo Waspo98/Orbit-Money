@@ -55,14 +55,14 @@ fun TransactionsScreen(
         viewModel.clearSyncSnackbar(event.id)
     }
 
-    BackHandler(enabled = state.isSelectionMode) {
-        haptics.tick()
-        viewModel.clearSelection()
-    }
-
     BackHandler(enabled = state.isSearchActive) {
         haptics.tick()
         viewModel.setSearchActive(false)
+    }
+
+    BackHandler(enabled = state.isSelectionMode) {
+        haptics.tick()
+        viewModel.clearSelection()
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {

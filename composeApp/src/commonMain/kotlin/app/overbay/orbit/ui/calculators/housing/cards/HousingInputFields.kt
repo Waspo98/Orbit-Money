@@ -174,7 +174,7 @@ fun HousingPercentField(
                     tfv = next
                 } else {
                     val (sanitized, nextCursor) = sanitizeDecimalWithCursor(next.text, next.selection.end)
-                    val parsed = if (sanitized.isBlank()) null else sanitized.toDoubleOrNull()
+                    val parsed = if (sanitized.isBlank()) null else sanitized.toDoubleOrNull()?.coerceIn(0.0, 100.0)
                     tfv = TextFieldValue(text = sanitized, selection = TextRange(nextCursor))
                     pendingValues.addLast(parsed)
                     onValueChange(parsed)
@@ -266,9 +266,9 @@ fun HousingLoanTermControl(
                 OrbitTextField(
                     value = customText,
                     onValueChange = { str ->
-                        val digits = str.filter { it.isDigit() }
+                        val digits = str.filter { it.isDigit() }.take(3)
                         customText = digits
-                        val parsed = digits.toIntOrNull()
+                        val parsed = digits.toIntOrNull()?.coerceIn(1, 100)
                         onChange(parsed)
                     },
                     label = { Text("Custom Years (e.g. 20, 25)") },

@@ -78,6 +78,7 @@ class AccountsViewModel(
     private val _groupOrder = MutableStateFlow(AccountTypeCategory.entries.toList())
     private val _accountSortOverrides = MutableStateFlow<Map<Long, Int>>(emptyMap())
     private val _isSyncing = MutableStateFlow(false)
+    private var isSavingAccount = false
     private val _syncErrorMessage = MutableStateFlow<String?>(null)
     private val _selectedCardPlayer = MutableStateFlow(CreditCardStrategyEngine.ALL_PLAYERS)
     private val _perkUsageTarget = MutableStateFlow<PerkUsageTarget?>(null)
@@ -365,17 +366,22 @@ class AccountsViewModel(
         loanAutoMatch: LoanAutoMatchConfig? = null,
         removeLoanProfile: Boolean = false
     ) {
+        if (repository.preferences.value.isReadOnlySession || isSavingAccount) return
+        isSavingAccount = true
         viewModelScope.launch {
-            val saved = repository.saveAccount(account)
-            if (account.type == AccountType.CREDIT && account.creditCardProfile != null && saved.id != 0L) {
-                repository.saveCreditCardProfile(saved.id, account.creditCardProfile.copy(accountId = saved.id), account.name, account.institution)
-            }
-            loans.syncSavedAccountLoan(saved.id, account.type, account.isProperty, loanProfile, loanAutoMatch, removeLoanProfile)
-            closeEditorSheet()
+            try {
+                val saved = repository.saveAccount(account)
+                if (account.type == AccountType.CREDIT && account.creditCardProfile != null && saved.id != 0L) {
+                    repository.saveCreditCardProfile(saved.id, account.creditCardProfile.copy(accountId = saved.id), account.name, account.institution)
+                }
+                loans.syncSavedAccountLoan(saved.id, account.type, account.isProperty, loanProfile, loanAutoMatch, removeLoanProfile)
+                closeEditorSheet()
+            } finally { isSavingAccount = false }
         }
     }
 
     fun deleteAccount(accountId: Long) {
+        if (repository.preferences.value.isReadOnlySession) return
         viewModelScope.launch {
             repository.deleteAccount(accountId)
             if (_selectedAccountId.value == accountId) {
@@ -581,8 +587,9 @@ class AccountsViewModel(
     }
 
     fun syncSimpleFin() {
+        if (_isSyncing.value) return
+        _isSyncing.value = true
         viewModelScope.launch {
-            _isSyncing.value = true
             _syncErrorMessage.value = null
             when (val res = repository.sync(force = true)) {
                 is SyncResult.Error -> _syncErrorMessage.value = res.message

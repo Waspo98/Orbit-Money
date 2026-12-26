@@ -91,27 +91,28 @@ fun TransactionEditorContent(
     val isEditing = transaction != null && transaction.id > 0L
 
     var isPickingCategory by remember(transaction?.id) { mutableStateOf(false) }
-    var merchant by remember(transaction) { mutableStateOf(transaction?.effectiveMerchant ?: "") }
-    var rawAmountCents by remember(transaction) {
+    val txKey = transaction?.id ?: -1L
+    var merchant by remember(txKey) { mutableStateOf(transaction?.effectiveMerchant ?: "") }
+    var rawAmountCents by remember(txKey) {
         mutableStateOf(abs(transaction?.effectiveAmountCents ?: 0L))
     }
-    var isExpense by remember(transaction) {
+    var isExpense by remember(txKey) {
         mutableStateOf(transaction?.isExpense ?: true)
     }
-    var selectedDate by remember(transaction) {
+    var selectedDate by remember(txKey) {
         val parsed = transaction?.effectiveDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         mutableStateOf(parsed ?: LocalDateUtils.todayLocalDate())
     }
-    var selectedCategoryId by remember(transaction) {
+    var selectedCategoryId by remember(txKey) {
         mutableStateOf(transaction?.effectiveCategoryId)
     }
-    var selectedAccountId by remember(transaction, accounts) {
+    var selectedAccountId by remember(txKey) {
         mutableStateOf(transaction?.accountId ?: accounts.firstOrNull()?.id ?: 1L)
     }
-    var notes by remember(transaction) { mutableStateOf(transaction?.notes ?: "") }
-    var isTransfer by remember(transaction) { mutableStateOf(transaction?.effectiveIsTransfer ?: false) }
-    var isIgnored by remember(transaction) { mutableStateOf(transaction?.effectiveIsIgnored ?: false) }
-    var mhaEligible by remember(transaction) { mutableStateOf(transaction?.effectiveMhaEligible) }
+    var notes by remember(txKey) { mutableStateOf(transaction?.notes ?: "") }
+    var isTransfer by remember(txKey) { mutableStateOf(transaction?.effectiveIsTransfer ?: false) }
+    var isIgnored by remember(txKey) { mutableStateOf(transaction?.effectiveIsIgnored ?: false) }
+    var mhaEligible by remember(txKey) { mutableStateOf(transaction?.effectiveMhaEligible) }
 
     BackHandler(enabled = isPickingCategory) {
         haptics.tick()

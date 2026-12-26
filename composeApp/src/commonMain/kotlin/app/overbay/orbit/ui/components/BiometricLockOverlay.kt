@@ -13,10 +13,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,14 +37,29 @@ fun BiometricLockOverlay(
     modifier: Modifier = Modifier
 ) {
     val biometricHelper = LocalBiometricAuthHelper.current
+    val canAuth = remember(biometricHelper) { biometricHelper.canAuthenticate() }
+    var authError by remember { mutableStateOf<String?>(null) }
+
+    val triggerPrompt: () -> Unit = {
+        authError = null
+        biometricHelper.authenticate(
+            title = "Unlock Orbit Money",
+            subtitle = "Confirm biometric or device credentials to access your household finances",
+            onSuccess = onUnlock,
+            onError = { _, errString ->
+                authError = errString.ifBlank { "Authentication cancelled or unavailable." }
+            },
+            onFailed = {
+                authError = "Authentication failed. Please try again."
+            }
+        )
+    }
 
     LaunchedEffect(biometricHelper) {
-        if (biometricHelper.canAuthenticate()) {
-            biometricHelper.authenticate(
-                title = "Unlock Orbit Money",
-                subtitle = "Confirm biometric credentials to access your household finances",
-                onSuccess = onUnlock
-            )
+        if (canAuth) {
+            triggerPrompt()
+        } else {
+            authError = "No biometrics or device screen lock are currently configured on this device."
         }
     }
 
@@ -87,19 +107,33 @@ fun BiometricLockOverlay(
                 modifier = Modifier.fillMaxWidth(0.85f)
             )
 
+            if (!authError.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = authError.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(0.85f)
+                )
+            }
+
             Spacer(modifier = Modifier.height(32.dp))
 
-            Button(
-                onClick = {
-                    biometricHelper.authenticate(
-                        title = "Unlock Orbit Money",
-                        subtitle = "Confirm biometric credentials to access your household finances",
-                        onSuccess = onUnlock
-                    )
-                },
-                modifier = Modifier.fillMaxWidth(0.7f)
-            ) {
-                Text("Unlock with Biometrics")
+            if (canAuth) {
+                Button(
+                    onClick = triggerPrompt,
+                    modifier = Modifier.fillMaxWidth(0.7f)
+                ) {
+                    Text("Unlock with Biometrics")
+                }
+            } else {
+                OutlinedButton(
+                    onClick = onUnlock,
+                    modifier = Modifier.fillMaxWidth(0.75f)
+                ) {
+                    Text("Continue Without Lock")
+                }
             }
         }
     }

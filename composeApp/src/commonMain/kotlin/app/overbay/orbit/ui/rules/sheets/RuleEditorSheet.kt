@@ -92,9 +92,10 @@ fun RuleEditorContent(
     val isEditingExisting = rule != null && rule.id > 0L
     val sortedCategories = remember(categories) { categories.sortedBy { it.name.lowercase() } }
 
-    val entryKeyCounter = remember(rule, sourceTransaction?.id) { OrbitEntryKeyGenerator() }
+    val ruleKey = rule?.id ?: -1L
+    val entryKeyCounter = remember(ruleKey, sourceTransaction?.id) { OrbitEntryKeyGenerator() }
 
-    val conditionEntries = remember(rule, sourceTransaction?.id) {
+    val conditionEntries = remember(ruleKey, sourceTransaction?.id) {
         mutableStateListOf<OrbitAnimatedEntry<RuleCondition>>().apply {
             val initialConditions = if (rule != null && rule.conditions.isNotEmpty()) {
                 rule.conditions
@@ -115,7 +116,7 @@ fun RuleEditorContent(
         }
     }
 
-    val actionEntries = remember(rule, sourceTransaction?.id) {
+    val actionEntries = remember(ruleKey, sourceTransaction?.id) {
         mutableStateListOf<OrbitAnimatedEntry<RuleAction>>().apply {
             val initialActions = if (rule != null && rule.actions.isNotEmpty()) {
                 rule.actions
@@ -137,10 +138,10 @@ fun RuleEditorContent(
         RuleDraftDefaults.defaultRuleName(currentConditions, currentActions, sourceTransaction)
     }
 
-    var hasCustomName by remember(rule, sourceTransaction?.id) {
+    var hasCustomName by remember(ruleKey, sourceTransaction?.id) {
         mutableStateOf(isEditingExisting && !rule?.name.isNullOrBlank())
     }
-    var name by remember(rule, sourceTransaction?.id) {
+    var name by remember(ruleKey, sourceTransaction?.id) {
         mutableStateOf(
             if (isEditingExisting) rule?.name.orEmpty()
             else computedDefaultName.ifBlank { rule?.name.orEmpty() }

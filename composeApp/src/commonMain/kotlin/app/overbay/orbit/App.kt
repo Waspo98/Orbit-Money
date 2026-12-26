@@ -165,9 +165,10 @@ fun App(
     val activeMode = themeMode ?: preferences.themeMode
     val activeDynamicColor = preferences.dynamicColor
 
-    val targetInitialNavKey = initialNavKey ?: when {
+    val targetInitialNavKey = when {
         !preferences.onboardingCompleted -> OrbitNavKey.Onboarding(isReplay = false)
         preferences.storageMode == StorageMode.SELF_HOSTED && !isAuthenticated -> OrbitNavKey.Login
+        initialNavKey != null -> initialNavKey
         else -> OrbitNavKey.Dashboard
     }
 

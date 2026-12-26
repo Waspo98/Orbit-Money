@@ -129,28 +129,32 @@ fun GoalAllocationRowEditor(
                 minActiveCount = 0,
                 itemSpacing = 12.dp,
                 bringIntoViewOnAdd = false
-            ) { entry, displayIndex, _ ->
+            ) { entry, _, _ ->
                 SingleAllocationCard(
                     allocation = entry.value.second,
                     eligibleAccounts = eligibleAccounts,
                     existingGoals = existingGoals,
                     editingGoalId = editingGoalId,
                     onChange = { updated ->
-                        if (displayIndex < allocations.size) {
-                            val list = allocations.toMutableList()
-                            list[displayIndex] = updated
-                            onAllocationsChange(list)
+                        if (!entry.isRemoving) {
+                            val idx = rowKeys.indexOf(entry.key)
+                            if (idx in allocations.indices) {
+                                val list = allocations.toMutableList()
+                                list[idx] = updated
+                                onAllocationsChange(list)
+                            }
                         }
                     },
                     onDelete = {
-                        haptics.reject()
-                        if (displayIndex < allocations.size) {
-                            val list = allocations.toMutableList()
-                            list.removeAt(displayIndex)
-                            if (displayIndex < rowKeys.size) {
-                                rowKeys.removeAt(displayIndex)
+                        if (!entry.isRemoving) {
+                            haptics.reject()
+                            val idx = rowKeys.indexOf(entry.key)
+                            if (idx in allocations.indices) {
+                                val list = allocations.toMutableList()
+                                list.removeAt(idx)
+                                rowKeys.removeAt(idx)
+                                onAllocationsChange(list)
                             }
-                            onAllocationsChange(list)
                         }
                     }
                 )

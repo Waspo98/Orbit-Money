@@ -395,14 +395,14 @@ object DashboardDataTransform {
             ?: activeAccounts.find { it.type == AccountType.MORTGAGE || it.name.contains("mortgage", ignoreCase = true) }
         val mortgageBalance = primaryPropertyUnit?.totalDebtCents
             ?: mortgageAccount?.currentBalanceCents?.let { abs(it) }
-            ?: loansOwedCents
+            ?: 0L
         val homeValue = primaryPropertyUnit?.estimatedValueCents
             ?: mortgageAccount?.estimatedValueCents
             ?: (mortgageBalance + realEstateEquityCents)
         val estimatedEquity = (homeValue - mortgageBalance).coerceAtLeast(0L)
         val equityPct = if (homeValue > 0L) (estimatedEquity.toDouble() / homeValue.toDouble()) * 100.0 else 0.0
         val mortgageState = MortgageSnapshotState(
-            hasMortgage = primaryPropertyUnit != null || mortgageAccount != null || mortgageBalance > 0L,
+            hasMortgage = primaryPropertyUnit != null || mortgageAccount != null,
             mortgageAccountId = mortgageAccount?.id,
             estimatedHomeValueCents = homeValue,
             mortgageBalanceCents = mortgageBalance,
@@ -449,8 +449,8 @@ object DashboardDataTransform {
         val top3Bills = upcomingOccurrences.sortedBy { it.dueDateIso }.take(3)
         val upcomingState = UpcomingBillsState(
             upcomingCount = upcomingOccurrences.size,
-            totalUpcomingOutflowCents = top3Bills.filter { it.isExpense }.sumOf { it.amountCents },
-            totalUpcomingInflowCents = top3Bills.filter { !it.isExpense }.sumOf { it.amountCents },
+            totalUpcomingOutflowCents = upcomingOccurrences.filter { it.isExpense }.sumOf { it.amountCents },
+            totalUpcomingInflowCents = upcomingOccurrences.filter { !it.isExpense }.sumOf { it.amountCents },
             items = top3Bills
         )
 

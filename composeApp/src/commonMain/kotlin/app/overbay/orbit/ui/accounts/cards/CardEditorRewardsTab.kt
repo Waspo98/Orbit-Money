@@ -139,9 +139,12 @@ fun CardEditorRewardsTab(
                             },
                             trailingContent = {
                                 IconButton(
+                                    enabled = !entry.isRemoving,
                                     onClick = {
-                                        haptics.reject()
-                                        controller.removeBenefit(b.id)
+                                        if (!entry.isRemoving) {
+                                            haptics.reject()
+                                            controller.removeBenefit(b.id)
+                                        }
                                     },
                                     modifier = Modifier.size(48.dp)
                                 ) {
@@ -154,8 +157,10 @@ fun CardEditorRewardsTab(
                                 }
                             },
                             onClick = {
-                                haptics.tick()
-                                controller.updateDraft { it.copy(editingPerkId = b.id) }
+                                if (!entry.isRemoving) {
+                                    haptics.tick()
+                                    controller.updateDraft { it.copy(editingPerkId = b.id) }
+                                }
                             }
                         )
                     }
@@ -260,9 +265,12 @@ fun CardEditorRewardsTab(
                         },
                         trailingContent = {
                             IconButton(
+                                enabled = !entry.isRemoving,
                                 onClick = {
-                                    haptics.reject()
-                                    controller.removeReward(displayIndex)
+                                    if (!entry.isRemoving) {
+                                        haptics.reject()
+                                        controller.removeReward(displayIndex)
+                                    }
                                 },
                                 modifier = Modifier.size(48.dp)
                             ) {
@@ -275,8 +283,10 @@ fun CardEditorRewardsTab(
                             }
                         },
                         onClick = {
-                            haptics.tick()
-                            controller.updateDraft { it.copy(editingRewardIndex = displayIndex) }
+                            if (!entry.isRemoving) {
+                                haptics.tick()
+                                controller.updateDraft { it.copy(editingRewardIndex = displayIndex) }
+                            }
                         }
                     )
                 }

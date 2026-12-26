@@ -173,6 +173,7 @@ class SettingsSyncSharingController(
 
     fun logout() {
         serverUrlSaveJob?.cancel()
+        repository.markSignedOutImmediately()
         uiState.update {
             it.copy(
                 activeDialog = SettingsDialogState.None,

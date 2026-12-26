@@ -96,18 +96,18 @@ fun AccountEditorContent(
     val haptics = LocalOrbitHaptics.current
     var showUnlinkConfirm by rememberSaveable(account.id) { mutableStateOf(false) }
 
-    var name by remember(account) { mutableStateOf(account.name) }
-    var institution by remember(account) { mutableStateOf(account.institution ?: "") }
-    var selectedKind by remember(account) { mutableStateOf(EditorAccountKind.fromAccount(account)) }
+    var name by rememberSaveable(account.id) { mutableStateOf(account.name) }
+    var institution by rememberSaveable(account.id) { mutableStateOf(account.institution ?: "") }
+    var selectedKind by remember(account.id) { mutableStateOf(EditorAccountKind.fromAccount(account)) }
     val selectedType = selectedKind.accountType
-    var accountNumberLast4 by remember(account) { mutableStateOf(account.accountNumberLast4 ?: "") }
-    var balanceCents by remember(account) { mutableStateOf(account.currentBalanceCents) }
-    var estimatedValueCents by remember(account) { mutableStateOf(account.estimatedValueCents ?: 0L) }
-    var propertyName by remember(account) { mutableStateOf(account.propertyName ?: "") }
-    var linkedPropertyId by remember(account) { mutableStateOf(account.linkedPropertyAccountId) }
-    var mhaEligible by remember(account) { mutableStateOf(account.mhaDefaultEligible) }
-    val billingState = remember(account) { AccountBillingFieldsState(account.creditCardProfile, account.id) }
-    val loanState = remember(account.id, account.loanProfile) { AccountLoanFieldsState(account.loanProfile, account.id, account.currentBalanceCents, rules) }
+    var accountNumberLast4 by rememberSaveable(account.id) { mutableStateOf(account.accountNumberLast4 ?: "") }
+    var balanceCents by rememberSaveable(account.id) { mutableStateOf(account.currentBalanceCents) }
+    var estimatedValueCents by rememberSaveable(account.id) { mutableStateOf(account.estimatedValueCents ?: 0L) }
+    var propertyName by rememberSaveable(account.id) { mutableStateOf(account.propertyName ?: "") }
+    var linkedPropertyId by rememberSaveable(account.id) { mutableStateOf(account.linkedPropertyAccountId) }
+    var mhaEligible by rememberSaveable(account.id) { mutableStateOf(account.mhaDefaultEligible) }
+    val billingState = remember(account.id) { AccountBillingFieldsState(account.creditCardProfile, account.id) }
+    val loanState = remember(account.id) { AccountLoanFieldsState(account.loanProfile, account.id, account.currentBalanceCents, rules) }
     val eligibleFundingAccounts = remember(fundingAccounts, account.id) { fundingAccounts.filter { !it.isArchived && !it.isProperty && it.id != account.id } }
     val eligibleHousingUpcoming = remember(upcomingItems) { upcomingItems.filter { it.direction.equals("expense", ignoreCase = true) } }
     val eligibleProperties = remember(availablePropertyAnchors, account.id) { availablePropertyAnchors.filter { it.id != 0L && it.id != account.id } }

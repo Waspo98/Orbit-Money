@@ -257,6 +257,8 @@ class CategoriesViewModel(
         }
     }
 
+    private var isSavingCategory = false
+
     fun saveCategory(
         id: Long,
         name: String,
@@ -266,21 +268,22 @@ class CategoriesViewModel(
         isIncome: Boolean = false,
         mhaEligible: Boolean
     ) {
+        if (repository.preferences.value.isReadOnlySession || isSavingCategory) return
+        isSavingCategory = true
         viewModelScope.launch {
-            val existing = uiState.value.categories.find { it.id == id } ?: _editingCategory.value
-            val category = Category(
-                id = id,
-                name = name,
-                color = color,
-                icon = icon,
-                isTransfer = existing?.isTransfer ?: isTransfer,
-                isIncome = existing?.isIncome ?: isIncome,
-                mhaDefaultEligible = mhaEligible,
-                mhaDefaultIgnored = if (mhaEligible) false else (existing?.mhaDefaultIgnored ?: false),
-                sortOrder = existing?.sortOrder ?: 0
-            )
-            repository.saveCategory(category)
-            closeEditorDialog()
+            try {
+                val existing = uiState.value.categories.find { it.id == id } ?: _editingCategory.value
+                val category = Category(
+                    id = id, name = name, color = color, icon = icon,
+                    isTransfer = existing?.isTransfer ?: isTransfer,
+                    isIncome = existing?.isIncome ?: isIncome,
+                    mhaDefaultEligible = mhaEligible,
+                    mhaDefaultIgnored = if (mhaEligible) false else (existing?.mhaDefaultIgnored ?: false),
+                    sortOrder = existing?.sortOrder ?: 0
+                )
+                repository.saveCategory(category)
+                closeEditorDialog()
+            } finally { isSavingCategory = false }
         }
     }
 

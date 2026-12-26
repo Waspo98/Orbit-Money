@@ -291,7 +291,7 @@ class BudgetsViewModel(
     }
 
     fun saveBudget(categoryId: Long, amountCents: Cents, rollover: Boolean) {
-        if (categoryId <= 0L) return
+        if (categoryId <= 0L || repository.preferences.value.isReadOnlySession) return
         viewModelScope.launch {
             repository.saveBudget(
                 categoryId = categoryId,
@@ -304,6 +304,7 @@ class BudgetsViewModel(
     }
 
     fun deleteBudget(id: Long) {
+        if (repository.preferences.value.isReadOnlySession) return
         viewModelScope.launch {
             repository.deleteBudget(id)
             closeBudgetEditor()

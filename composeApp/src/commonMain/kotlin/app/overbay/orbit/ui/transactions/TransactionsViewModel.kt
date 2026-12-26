@@ -46,6 +46,7 @@ class TransactionsViewModel(
     private val _currentPage = MutableStateFlow(1)
     private val _overlays = MutableStateFlow(TransactionsOverlayState())
     private val _isSyncing = MutableStateFlow(false)
+    private var isSavingTxn = false
     private val _syncSnackbarEvent = MutableStateFlow<SyncSnackbarEvent?>(null)
     private var nextSyncSnackbarId = 0L
 
@@ -315,64 +316,54 @@ class TransactionsViewModel(
         mhaEligible: Boolean?,
         accountId: Long? = null
     ) {
+        if (repository.preferences.value.isReadOnlySession || isSavingTxn) return
+        isSavingTxn = true
         viewModelScope.launch(computeDispatcher) {
-            val existing = uiState.value.transactions.find { it.id == id }
-            if (existing != null) {
-                val merchantChanged = merchant != existing.effectiveMerchant
-                val amountChanged = amountCents != existing.effectiveAmountCents
-                val dateChanged = date != existing.effectiveDate
-                val categoryChanged = categoryId != existing.effectiveCategoryId
-                val transferChanged = isTransfer != existing.effectiveIsTransfer
-                val ignoredChanged = isIgnored != existing.effectiveIsIgnored
-                val mhaChanged = mhaEligible != existing.effectiveMhaEligible
-
-                val anyFieldEdited = merchantChanged || amountChanged || dateChanged ||
-                    categoryChanged || transferChanged || ignoredChanged || mhaChanged
-
-                val updated = existing.copy(
-                    editedMerchant = if (merchantChanged) merchant else existing.editedMerchant,
-                    editedMerchantSource = if (merchantChanged) "user" else existing.editedMerchantSource,
-                    editedAmountCents = if (amountChanged) amountCents else existing.editedAmountCents,
-                    editedDate = if (dateChanged) date else existing.editedDate,
-                    editedCategoryId = if (categoryChanged) categoryId else existing.editedCategoryId,
-                    editedCategoryIdSource = if (categoryChanged) "user" else existing.editedCategoryIdSource,
-                    editedIsTransfer = if (transferChanged) isTransfer else existing.editedIsTransfer,
-                    editedIsTransferSource = if (transferChanged) "user" else existing.editedIsTransferSource,
-                    editedIsIgnored = if (ignoredChanged) isIgnored else existing.editedIsIgnored,
-                    editedIsIgnoredSource = if (ignoredChanged) "user" else existing.editedIsIgnoredSource,
-                    editedMhaEligible = if (mhaChanged) mhaEligible else existing.editedMhaEligible,
-                    editedMhaEligibleSource = if (mhaChanged) "user" else existing.editedMhaEligibleSource,
-                    notes = notes,
-                    editSource = if (anyFieldEdited || existing.editSource == EditSource.USER) {
-                        EditSource.USER
-                    } else {
-                        existing.editSource
-                    }
-                )
-                repository.saveTransaction(updated)
-            } else {
-                val resolvedAccountId = accountId ?: uiState.value.accounts.firstOrNull()?.id ?: 1L
-                val accountName = uiState.value.accounts.find { it.id == resolvedAccountId }?.name ?: ""
-                val newTxn = Transaction(
-                    id = 0L,
-                    accountId = resolvedAccountId,
-                    accountName = accountName,
-                    originalDate = date,
-                    originalMerchant = merchant,
-                    originalAmountCents = amountCents,
-                    originalCategoryId = categoryId,
-                    notes = notes,
-                    isTransfer = isTransfer,
-                    isIgnored = isIgnored,
-                    source = "manual"
-                )
-                repository.saveTransaction(newTxn)
-            }
-            closeTransactionEditor()
+            try {
+                val existing = uiState.value.transactions.find { it.id == id }
+                if (existing != null) {
+                    val merchantChanged = merchant != existing.effectiveMerchant
+                    val amountChanged = amountCents != existing.effectiveAmountCents
+                    val dateChanged = date != existing.effectiveDate
+                    val categoryChanged = categoryId != existing.effectiveCategoryId
+                    val transferChanged = isTransfer != existing.effectiveIsTransfer
+                    val ignoredChanged = isIgnored != existing.effectiveIsIgnored
+                    val mhaChanged = mhaEligible != existing.effectiveMhaEligible
+                    val anyFieldEdited = merchantChanged || amountChanged || dateChanged ||
+                        categoryChanged || transferChanged || ignoredChanged || mhaChanged
+                    val updated = existing.copy(
+                        editedMerchant = if (merchantChanged) merchant else existing.editedMerchant,
+                        editedMerchantSource = if (merchantChanged) "user" else existing.editedMerchantSource,
+                        editedAmountCents = if (amountChanged) amountCents else existing.editedAmountCents,
+                        editedDate = if (dateChanged) date else existing.editedDate,
+                        editedCategoryId = if (categoryChanged) categoryId else existing.editedCategoryId,
+                        editedCategoryIdSource = if (categoryChanged) "user" else existing.editedCategoryIdSource,
+                        editedIsTransfer = if (transferChanged) isTransfer else existing.editedIsTransfer,
+                        editedIsTransferSource = if (transferChanged) "user" else existing.editedIsTransferSource,
+                        editedIsIgnored = if (ignoredChanged) isIgnored else existing.editedIsIgnored,
+                        editedIsIgnoredSource = if (ignoredChanged) "user" else existing.editedIsIgnoredSource,
+                        editedMhaEligible = if (mhaChanged) mhaEligible else existing.editedMhaEligible,
+                        editedMhaEligibleSource = if (mhaChanged) "user" else existing.editedMhaEligibleSource,
+                        notes = notes,
+                        editSource = if (anyFieldEdited || existing.editSource == EditSource.USER) EditSource.USER else existing.editSource
+                    )
+                    repository.saveTransaction(updated)
+                } else {
+                    val resolvedAccountId = accountId ?: uiState.value.accounts.firstOrNull()?.id ?: 1L
+                    val accountName = uiState.value.accounts.find { it.id == resolvedAccountId }?.name ?: ""
+                    repository.saveTransaction(Transaction(
+                        id = 0L, accountId = resolvedAccountId, accountName = accountName, originalDate = date,
+                        originalMerchant = merchant, originalAmountCents = amountCents, originalCategoryId = categoryId,
+                        notes = notes, isTransfer = isTransfer, isIgnored = isIgnored, source = "manual"
+                    ))
+                }
+                closeTransactionEditor()
+            } finally { isSavingTxn = false }
         }
     }
 
     fun toggleTransfer(id: Long) {
+        if (repository.preferences.value.isReadOnlySession) return
         viewModelScope.launch(computeDispatcher) {
             val txn = uiState.value.transactions.find { it.id == id } ?: return@launch
             val updated = txn.copy(
@@ -385,6 +376,7 @@ class TransactionsViewModel(
     }
 
     fun toggleIgnore(id: Long) {
+        if (repository.preferences.value.isReadOnlySession) return
         viewModelScope.launch(computeDispatcher) {
             val txn = uiState.value.transactions.find { it.id == id } ?: return@launch
             repository.setTransactionIgnored(id, !txn.effectiveIsIgnored)
@@ -392,6 +384,7 @@ class TransactionsViewModel(
     }
 
     fun toggleMha(id: Long) {
+        if (repository.preferences.value.isReadOnlySession) return
         viewModelScope.launch(computeDispatcher) {
             val txn = uiState.value.transactions.find { it.id == id } ?: return@launch
             val isEligible = txn.effectiveMhaEligible == true
@@ -405,6 +398,7 @@ class TransactionsViewModel(
     }
 
     fun quickSetCategory(transactionId: Long, categoryId: Long?) {
+        if (repository.preferences.value.isReadOnlySession) return
         closeCategoryPicker()
         viewModelScope.launch(computeDispatcher) {
             val txn = uiState.value.transactions.find { it.id == transactionId } ?: return@launch
@@ -475,9 +469,13 @@ class TransactionsViewModel(
     }
 
     fun splitTransaction(parentId: Long, splits: List<Pair<Cents, Long?>>) {
+        if (repository.preferences.value.isReadOnlySession || isSavingTxn) return
+        isSavingTxn = true
         viewModelScope.launch(computeDispatcher) {
-            repository.splitTransaction(parentId, splits)
-            closeSplitSheet()
+            try {
+                repository.splitTransaction(parentId, splits)
+                closeSplitSheet()
+            } finally { isSavingTxn = false }
         }
     }
 

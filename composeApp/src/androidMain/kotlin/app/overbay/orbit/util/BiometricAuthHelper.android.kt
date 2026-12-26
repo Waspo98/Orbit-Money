@@ -2,6 +2,7 @@ package app.overbay.orbit.util
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.Build
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.runtime.Composable
@@ -26,11 +27,15 @@ actual fun rememberBiometricAuthHelper(): BiometricAuthHelper {
         object : BiometricAuthHelper {
             override fun canAuthenticate(): Boolean {
                 val bm = BiometricManager.from(context)
-                val status = bm.canAuthenticate(
+                val authenticators = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                    BiometricManager.Authenticators.BIOMETRIC_WEAK
-                )
-                return status == BiometricManager.BIOMETRIC_SUCCESS
+                        BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                        BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                } else {
+                    BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                        BiometricManager.Authenticators.BIOMETRIC_WEAK
+                }
+                return bm.canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS
             }
 
             override fun authenticate(
@@ -42,7 +47,7 @@ actual fun rememberBiometricAuthHelper(): BiometricAuthHelper {
                 onFailed: () -> Unit
             ) {
                 val activity = context.findFragmentActivity() ?: run {
-                    onSuccess()
+                    onError(-1, "Unable to attach biometric prompt to activity.")
                     return
                 }
 
@@ -65,13 +70,21 @@ actual fun rememberBiometricAuthHelper(): BiometricAuthHelper {
                 }
 
                 val prompt = BiometricPrompt(activity, executor, callback)
-                val promptInfo = BiometricPrompt.PromptInfo.Builder()
+                val builder = BiometricPrompt.PromptInfo.Builder()
                     .setTitle(title)
                     .setSubtitle(subtitle)
-                    .setNegativeButtonText(negativeButtonText)
-                    .build()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    builder.setAllowedAuthenticators(
+                        BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                            BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                            BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    builder.setDeviceCredentialAllowed(true)
+                }
 
-                prompt.authenticate(promptInfo)
+                prompt.authenticate(builder.build())
             }
         }
     }

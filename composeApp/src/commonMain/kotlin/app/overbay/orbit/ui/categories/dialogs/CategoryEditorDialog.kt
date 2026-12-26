@@ -94,13 +94,14 @@ fun CategoryEditorContent(
 ) {
     val haptics = LocalOrbitHaptics.current
     val isEditing = category != null && category.id > 0L
-    var name by remember(category) { mutableStateOf(category?.name ?: "") }
-    var selectedColor by remember(category) { mutableStateOf(category?.color ?: PRESET_COLORS.first()) }
-    var selectedIcon by remember(category) {
+    val catKey = category?.id ?: -1L
+    var name by remember(catKey) { mutableStateOf(category?.name ?: "") }
+    var selectedColor by remember(catKey) { mutableStateOf(category?.color ?: PRESET_COLORS.first()) }
+    var selectedIcon by remember(catKey) {
         mutableStateOf(CategoryEmojiMapper.resolveEmoji(category?.icon) ?: PRESET_ICONS.first())
     }
-    var mhaEligible by remember(category) { mutableStateOf(category?.mhaDefaultEligible ?: false) }
-    var categoryKind by remember(category) {
+    var mhaEligible by remember(catKey) { mutableStateOf(category?.mhaDefaultEligible ?: false) }
+    var categoryKind by remember(catKey) {
         mutableStateOf(when {
             category?.isIncome == true -> "income"
             category?.isTransfer == true -> "transfer"

@@ -392,14 +392,19 @@ class UpcomingViewModel(
                 val isExpense = !item.direction.equals("income", ignoreCase = true) && item.kind != UpcomingKind.INCOME
                 val effectiveAmount = uiState.value.projectedAmounts[item.id]?.amountCents?.takeIf { it > 0L } ?: item.amountCents
                 val signedAmount = if (isExpense) -abs(effectiveAmount) else abs(effectiveAmount)
-                repository.saveTransaction(
-                    Transaction(
-                        accountId = item.accountId ?: repository.preferences.value.defaultAccountId ?: 1L,
-                        originalDate = occurrenceDate, originalMerchant = item.merchant ?: item.name,
-                        originalAmountCents = signedAmount, originalCategoryId = item.categoryId,
-                        source = "upcoming_reconcile", editSource = EditSource.SYSTEM
+                val fallbackAccountId = item.accountId
+                    ?: repository.preferences.value.defaultAccountId
+                    ?: repository.accounts.value.firstOrNull { !it.isArchived }?.id
+                if (fallbackAccountId != null) {
+                    repository.saveTransaction(
+                        Transaction(
+                            accountId = fallbackAccountId,
+                            originalDate = occurrenceDate, originalMerchant = item.merchant ?: item.name,
+                            originalAmountCents = signedAmount, originalCategoryId = item.categoryId,
+                            source = "upcoming_reconcile", editSource = EditSource.SYSTEM
+                        )
                     )
-                )
+                }
             }
             val matchedAt = resolvedTxnId?.let { id -> repository.transactions.value.find { it.id == id }?.effectiveDate } ?: LocalDateUtils.todayIsoDate()
             repository.reconcileOccurrence(

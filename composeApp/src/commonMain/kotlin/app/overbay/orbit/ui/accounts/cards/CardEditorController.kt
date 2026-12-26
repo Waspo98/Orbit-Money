@@ -335,8 +335,11 @@ class CardEditorController(
         accountNameOverride: String? = null,
         institutionOverride: String? = null
     ) {
+        val current = _draftState.value ?: return
+        if (current.isSaving || !current.isValid) return
+        modifyDraft { it?.copy(isSaving = true, saveError = null) }
         catalogScope.launch {
-            save(accountNameOverride, institutionOverride)
+            saveInternal(accountNameOverride, institutionOverride)
         }
     }
 
@@ -345,11 +348,21 @@ class CardEditorController(
         institutionOverride: String? = null
     ): Result<CreditCardProfile> {
         val current = _draftState.value ?: return Result.failure(IllegalStateException("No card draft active"))
+        if (current.isSaving) {
+            return Result.failure(IllegalStateException("Save already in progress"))
+        }
         if (!current.isValid) {
             return Result.failure(IllegalArgumentException("Draft has validation errors: ${current.errors.values.joinToString(", ")}"))
         }
-
         modifyDraft { it?.copy(isSaving = true, saveError = null) }
+        return saveInternal(accountNameOverride, institutionOverride)
+    }
+
+    private suspend fun saveInternal(
+        accountNameOverride: String? = null,
+        institutionOverride: String? = null
+    ): Result<CreditCardProfile> {
+        val current = _draftState.value ?: return Result.failure(IllegalStateException("No card draft active"))
         val profile = current.toProfile()
         val acctName = accountNameOverride ?: current.accountName.takeIf { it.isNotBlank() }
         val acctInst = institutionOverride ?: current.accountInstitution.takeIf { it.isNotBlank() }

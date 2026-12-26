@@ -108,8 +108,8 @@ fun SplitTransactionContent(
 
     // Initialize with two split items (half each, or 0)
     val initialHalf = parentAbsAmount / 2L
-    val entryKeyCounter = remember(transaction) { OrbitEntryKeyGenerator() }
-    val splitItems = remember(transaction) {
+    val entryKeyCounter = remember(transaction.id) { OrbitEntryKeyGenerator() }
+    val splitItems = remember(transaction.id) {
         mutableStateListOf(
             OrbitAnimatedEntry(
                 key = entryKeyCounter.nextKey(),

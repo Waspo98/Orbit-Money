@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -38,6 +39,7 @@ import app.overbay.orbit.domain.CreditCardTemplates
 import app.overbay.orbit.domain.MoneyUtils
 import app.overbay.orbit.theme.OrbitSprings
 import app.overbay.orbit.theme.OrbitTheme
+import app.overbay.orbit.ui.components.LocalOrbitSheetDismiss
 import app.overbay.orbit.ui.components.OrbitActionChip
 import app.overbay.orbit.ui.components.OrbitBadge
 import app.overbay.orbit.ui.components.OrbitConfirmationDialog
@@ -71,12 +73,16 @@ fun CardEditorSheetContent(
         else -> CardEditorSurfaceMode.FORM
     }
 
+    val sheetDismiss = LocalOrbitSheetDismiss.current
+    val dismissSheetThenClose: () -> Unit = {
+        if (sheetDismiss != null) sheetDismiss(onDismiss) else onDismiss()
+    }
     val handleCloseRequest = {
         if (draft.isDirty) {
             controller.requestClose()
         } else {
             controller.clearDraft()
-            onDismiss()
+            dismissSheetThenClose()
         }
     }
 
@@ -185,19 +191,21 @@ fun CardEditorSheetContent(
                             .padding(top = 8.dp, bottom = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        OrbitSheetHeader(
-                            title = "Edit Card",
-                            onDismiss = handleCloseRequest,
-                            trailingActions = {
-                                OrbitActionChip(
-                                    label = if (draft.cardName.isNotBlank()) "Switch Card" else "Link Card",
-                                    leadingIcon = OrbitIcons.CardPerks,
-                                    onClick = {
-                                        controller.updateDraft { it.copy(step = CardEditorStep.PICK_TEMPLATE) }
-                                    }
-                                )
-                            }
-                        )
+                        CompositionLocalProvider(LocalOrbitSheetDismiss provides null) {
+                            OrbitSheetHeader(
+                                title = "Edit Card",
+                                onDismiss = handleCloseRequest,
+                                trailingActions = {
+                                    OrbitActionChip(
+                                        label = if (draft.cardName.isNotBlank()) "Switch Card" else "Link Card",
+                                        leadingIcon = OrbitIcons.CardPerks,
+                                        onClick = {
+                                            controller.updateDraft { it.copy(step = CardEditorStep.PICK_TEMPLATE) }
+                                        }
+                                    )
+                                }
+                            )
+                        }
 
                         CardEditorHeroPreview(draft = draft)
 
@@ -255,17 +263,19 @@ fun CardEditorSheetContent(
                         }
                     }
 
-                    OrbitModalFooter(
-                        confirmText = if (draft.isSaving) "Saving..." else "Save Card",
-                        confirmEnabled = draft.isValid && !draft.isSaving,
-                        isSaving = draft.isSaving,
-                        errorBannerText = draft.firstErrorBanner?.second,
-                        onErrorClick = draft.firstErrorBanner?.first?.let { targetTab ->
-                            { controller.selectTab(targetTab) }
-                        },
-                        onConfirm = { controller.submitSave() },
-                        onDismiss = handleCloseRequest
-                    )
+                    CompositionLocalProvider(LocalOrbitSheetDismiss provides null) {
+                        OrbitModalFooter(
+                            confirmText = if (draft.isSaving) "Saving..." else "Save Card",
+                            confirmEnabled = draft.isValid && !draft.isSaving,
+                            isSaving = draft.isSaving,
+                            errorBannerText = draft.firstErrorBanner?.second,
+                            onErrorClick = draft.firstErrorBanner?.first?.let { targetTab ->
+                                { controller.selectTab(targetTab) }
+                            },
+                            onConfirm = { controller.submitSave() },
+                            onDismiss = handleCloseRequest
+                        )
+                    }
                 }
             }
         }
@@ -280,7 +290,7 @@ fun CardEditorSheetContent(
             isDestructive = true,
             onConfirm = {
                 controller.confirmDiscard()
-                onDismiss()
+                dismissSheetThenClose()
             },
             onDismiss = { controller.dismissDiscardConfirm() }
         )

@@ -219,13 +219,18 @@ class DashboardViewModel(
     // -------------------------------------------------------------------------
 
     fun markUpcomingPaid(upcomingItemId: Long, occurrenceDate: String) {
+        if (repository.preferences.value.isReadOnlySession) return
         viewModelScope.launch(computeDispatcher) {
             val item = repository.upcomingItems.value.find { it.id == upcomingItemId } ?: return@launch
             val isExpense = item.direction.lowercase() != "income"
             val signedAmount = if (isExpense) -abs(item.amountCents) else abs(item.amountCents)
+            val fallbackAcct = item.accountId
+                ?: repository.preferences.value.defaultAccountId
+                ?: repository.accounts.value.firstOrNull { !it.isArchived }?.id
+                ?: return@launch
 
             val paidTxn = Transaction(
-                accountId = item.accountId ?: repository.preferences.value.defaultAccountId ?: 1L,
+                accountId = fallbackAcct,
                 originalDate = occurrenceDate,
                 originalMerchant = item.merchant ?: item.name,
                 originalAmountCents = signedAmount,
@@ -364,6 +369,7 @@ class DashboardViewModel(
     }
 
     private fun applyCategoryAndAdvance(transactionId: Long, categoryId: Long) {
+        if (repository.preferences.value.isReadOnlySession) return
         val state = _reviewState.value
         val category = repository.categories.value.find { it.id == categoryId }
         val updatedItems = state.items.map { item ->
