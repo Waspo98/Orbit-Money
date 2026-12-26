@@ -345,10 +345,6 @@ function mergeCreditCardProfiles(db, { householdId, sourceId, targetId }) {
           AND household_id = ?`
     ).run(targetId, sourceProfile.id, householdId);
     summary.creditCardProfileMoved = true;
-    if (summary.loanProfileMoved || summary.loanEntriesMoved) {
-      reconcileLoanPaymentsForHousehold(db, householdId, { loanAccountIds: [targetId] });
-    }
-
     return summary;
   }
 

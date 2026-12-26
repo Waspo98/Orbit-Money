@@ -349,7 +349,7 @@ class OrbitRepository(
         refreshLoansFromServerIfNeeded()
     }
 
-    suspend fun splitTransaction(parentTransactionId: Long, splits: List<Pair<Cents, Long?>>) =
+    suspend fun splitTransaction(parentTransactionId: Long, splits: List<Pair<Cents, Long?>>): Boolean =
         splitTransactionImpl(parentTransactionId, splits)
 
     // Accounts

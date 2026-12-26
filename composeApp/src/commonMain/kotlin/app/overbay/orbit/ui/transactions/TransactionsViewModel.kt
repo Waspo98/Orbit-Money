@@ -449,12 +449,19 @@ class TransactionsViewModel(
         }
     }
 
-    fun resetField(id: Long, field: String) { viewModelScope.launch { repository.resetTransactionFields(id, listOf(field)) } }
-    fun resetTransaction(id: Long) { viewModelScope.launch { repository.resetTransaction(id); closeTransactionEditor() } }
+    fun resetField(id: Long, field: String) {
+        if (repository.preferences.value.isReadOnlySession) return
+        viewModelScope.launch { repository.resetTransactionFields(id, listOf(field)) }
+    }
+    fun resetTransaction(id: Long) {
+        if (repository.preferences.value.isReadOnlySession) return
+        viewModelScope.launch { repository.resetTransaction(id); closeTransactionEditor() }
+    }
     fun requestOpenRuleEditor(ruleId: Long?) = repository.requestOpenRuleEditor(ruleId)
     fun requestOpenBudgetMonth(month: String?) = repository.requestOpenBudgetMonth(month)
 
     fun deleteTransaction(id: Long) {
+        if (repository.preferences.value.isReadOnlySession) return
         viewModelScope.launch(computeDispatcher) {
             repository.deleteTransaction(id)
             _overlays.update { state ->
@@ -473,8 +480,16 @@ class TransactionsViewModel(
         isSavingTxn = true
         viewModelScope.launch(computeDispatcher) {
             try {
-                repository.splitTransaction(parentId, splits)
-                closeSplitSheet()
+                val ok = repository.splitTransaction(parentId, splits)
+                if (ok) {
+                    closeSplitSheet()
+                } else {
+                    nextSyncSnackbarId += 1L
+                    _syncSnackbarEvent.value = SyncSnackbarEvent(
+                        id = nextSyncSnackbarId,
+                        message = "Failed to split transaction."
+                    )
+                }
             } finally { isSavingTxn = false }
         }
     }
@@ -517,6 +532,7 @@ class TransactionsViewModel(
     }
 
     private inline fun runBatchAction(crossinline block: suspend (Set<Long>) -> Unit) {
+        if (repository.preferences.value.isReadOnlySession) return
         val selected = _overlays.value.selectedIds
         if (selected.isEmpty()) return
         viewModelScope.launch(computeDispatcher) {
@@ -545,6 +561,7 @@ class TransactionsViewModel(
     fun closeCreateRuleModal() { _overlays.update { it.copy(ruleDraftTransactionId = null) } }
 
     fun saveRuleFromTransaction(rule: TransactionRule) {
+        if (repository.preferences.value.isReadOnlySession) return
         _overlays.update { it.copy(ruleDraftTransactionId = null) }
         viewModelScope.launch(computeDispatcher) { repository.saveRule(rule) }
     }
@@ -558,6 +575,7 @@ class TransactionsViewModel(
         RuleMatcherEngine.matchingTransactions(repository.transactions.value, conditions)
 
     fun markTransactionRecurring(transaction: Transaction) {
+        if (repository.preferences.value.isReadOnlySession) return
         viewModelScope.launch(computeDispatcher) {
             repository.createUpcomingFromTransaction(transaction.id)
         }
@@ -568,6 +586,7 @@ class TransactionsViewModel(
         transaction: Transaction,
         paymentKind: app.overbay.orbit.data.model.LoanPaymentKind
     ) {
+        if (repository.preferences.value.isReadOnlySession) return
         viewModelScope.launch(computeDispatcher) {
             repository.createOrLinkLoanPayment(
                 loanAccountId = loanAccountId,

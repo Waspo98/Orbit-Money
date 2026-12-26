@@ -47,11 +47,14 @@ import { formatLocalMonth, getLocalMonthBounds, isValidDateOnly } from '../lib/l
 import { centsToDollars, dollarsToCents } from '../lib/money.js';
 import {
   parseBoundedInteger,
-  parseFiniteNumber,
   parseId,
   parseInteger,
   readIdParam
 } from '../lib/routeParams.js';
+import {
+  executeSplitTransaction,
+  normalizeSplitEntries
+} from '../services/transactionSplit.js';
 import {
   effectiveCategoryIdSql,
   isUncategorizedCategoryName,
@@ -874,113 +877,13 @@ router.post('/:id/split', requireAuth, (req, res) => {
   const id = readIdParam(req, res, 'id', 'transaction');
   if (id === null) return;
 
-  const rawSplits = Array.isArray(req.body?.splits) ? req.body.splits : [];
-  if (rawSplits.length < 2) {
-    return sendBadRequest(res, 'splits must contain at least 2 entries.');
-  }
-
-  const normalized = [];
-  for (const item of rawSplits) {
-    const amtDollars = parseFiniteNumber(item?.amount);
-    if (amtDollars === null || amtDollars === 0) {
-      return sendBadRequest(res, 'Each split amount must be a non-zero finite number.');
-    }
-    const rawCat = item?.category_id;
-    const categoryId = rawCat === null || rawCat === undefined ? null : parseId(rawCat);
-    if (rawCat !== null && rawCat !== undefined && categoryId === null) {
-      return sendBadRequest(res, 'split category_id must be an integer or null.');
-    }
-    normalized.push({
-      amountCents: dollarsToCents(amtDollars),
-      categoryId,
-      notes: typeof item?.notes === 'string' ? item.notes : null
-    });
-  }
-
   try {
-    const run = db.transaction(() => {
-      const parent = db
-        .prepare('SELECT * FROM transactions WHERE id = ? AND household_id = ?')
-        .get(id, householdId);
-      if (!parent) {
-        const err = new Error('Transaction not found.');
-        err.status = 404;
-        throw err;
-      }
-
-      for (const s of normalized) {
-        if (s.categoryId !== null) {
-          const cat = db
-            .prepare('SELECT id FROM categories WHERE id = ? AND household_id = ?')
-            .get(s.categoryId, householdId);
-          if (!cat) {
-            const err = new Error('category_id does not exist in this household.');
-            err.status = 400;
-            throw err;
-          }
-        }
-      }
-
-      const splitSum = normalized.reduce((acc, s) => acc + s.amountCents, 0);
-      if (splitSum !== parent.amount) {
-        const err = new Error('Split amounts must sum to the parent transaction amount.');
-        err.status = 400;
-        throw err;
-      }
-
-      const first = normalized[0];
-      const sets = ['amount = ?', "updated_at = datetime('now')"];
-      const values = [first.amountCents];
-      appendUserEditAssignment({
-        sets,
-        values,
-        editColumn: 'edited_category_id',
-        sourceColumn: 'edited_category_id_source',
-        value: first.categoryId,
-        originalValue: parent.category_id,
-        existingSource: parent.edited_category_id_source
-      });
-      if (first.notes !== null) {
-        sets.push('notes = ?');
-        values.push(first.notes);
-      }
-      values.push(id, householdId);
-      db.prepare(`UPDATE transactions SET ${sets.join(', ')} WHERE id = ? AND household_id = ?`).run(...values);
-
-      const effectiveMerchant = parent.edited_merchant ?? parent.original_merchant;
-      const baseExt = parent.external_id || String(parent.id);
-      const insertChild = db.prepare(`
-        INSERT INTO transactions (
-          household_id, account_id, date, amount, original_merchant,
-          original_description, category_id, notes, is_transfer, is_ignored,
-          source, external_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'split', ?)
-      `);
-      const childIds = [];
-      for (let i = 1; i < normalized.length; i++) {
-        const child = normalized[i];
-        const extId = `${baseExt}_split_${Date.now()}_${i}`;
-        const desc = `Split from #${parent.id}: ${child.notes ?? parent.notes ?? ''}`.trim();
-        const inserted = insertChild.run(
-          householdId,
-          parent.account_id,
-          parent.date,
-          child.amountCents,
-          effectiveMerchant,
-          desc,
-          child.categoryId,
-          child.notes ?? parent.notes ?? '',
-          parent.edited_is_transfer ?? parent.is_transfer,
-          parent.edited_is_ignored ?? parent.is_ignored,
-          extId
-        );
-        childIds.push(Number(inserted.lastInsertRowid));
-      }
-
-      return childIds;
+    const normalized = normalizeSplitEntries(req.body?.splits);
+    const childIds = executeSplitTransaction(db, {
+      householdId,
+      id,
+      splits: normalized
     });
-
-    const childIds = run();
 
     try {
       reconcileLoanPaymentsForHousehold(db, householdId);

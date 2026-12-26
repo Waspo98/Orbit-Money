@@ -433,8 +433,8 @@ suspend fun OrbitApiClient.addHouseholdIncomeRecordRemote(memberId: Long, record
     extractSessionCookie(res); ensureSuccess(res)
     val payload = res.body<HouseholdResponseDto>()
     val matched = payload.records
-        .filter { it.memberId == memberId }
-        .maxByOrNull { it.id }
+        .find { it.memberId == memberId && it.effectiveDate == record.effectiveDate }
+        ?: payload.records.filter { it.memberId == memberId }.maxByOrNull { it.id }
     matched?.toDomain() ?: record
 }
 

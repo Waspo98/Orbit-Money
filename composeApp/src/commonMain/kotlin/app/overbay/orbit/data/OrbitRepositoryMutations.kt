@@ -17,21 +17,21 @@ import app.overbay.orbit.domain.RuleMatcherEngine
 internal suspend fun OrbitRepository.splitTransactionImpl(
     parentTransactionId: Long,
     splits: List<Pair<Cents, Long?>>
-) {
+): Boolean {
     val current = _transactions.value
-    val parent = current.find { it.id == parentTransactionId } ?: return
-    if (splits.isEmpty()) return
+    val parent = current.find { it.id == parentTransactionId } ?: return false
+    if (splits.isEmpty()) return false
 
     if (_storageMode.value == StorageMode.SELF_HOSTED) {
-        val wireSplits = splits.mapIndexed { idx, (amount, categoryId) ->
+        val wireSplits = splits.map { (amount, categoryId) ->
             SplitTransactionItemDto(
                 amount = MoneyUtils.centsToDollars(amount),
                 categoryId = categoryId,
-                notes = if (idx == 0) parent.notes else "Split from #${parent.id}: ${parent.notes ?: ""}".trim()
+                notes = parent.notes
             )
         }
-        val response = createApiClient().splitTransaction(parentTransactionId, wireSplits).getOrNull() ?: return
-        val serverParent = response.parent?.toDomain() ?: return
+        val response = createApiClient().splitTransaction(parentTransactionId, wireSplits).getOrNull() ?: return false
+        val serverParent = response.parent?.toDomain() ?: return false
         val serverChildren = response.children.map { it.toDomain() }
         val updatedList = current.map { if (it.id == parentTransactionId) serverParent else it } + serverChildren
         val (updatedSnapshot, modifiedManualAccounts) = BalanceHistoryEngine.applyTransactionBalanceDeltas(
@@ -40,7 +40,7 @@ internal suspend fun OrbitRepository.splitTransactionImpl(
         commitSnapshot(reconcileLocalLoansIfNeeded(updatedSnapshot))
         modifiedManualAccounts.forEach { activeEngine.pushAccount(it) }
         refreshLoansFromServerIfNeeded()
-        return
+        return true
     }
 
     var nextId = (current.maxOfOrNull { it.id } ?: 0L) + 1L
@@ -78,6 +78,7 @@ internal suspend fun OrbitRepository.splitTransactionImpl(
     )
     commitSnapshot(reconcileLocalLoansIfNeeded(updatedSnapshot))
     modifiedManualAccounts.forEach { activeEngine.pushAccount(it) }
+    return true
 }
 
 internal suspend fun OrbitRepository.mergeAccountsImpl(
@@ -232,10 +233,9 @@ internal suspend fun OrbitRepository.resetTransactionImpl(id: Long) {
         current
     )
     if (_storageMode.value == StorageMode.SELF_HOSTED) {
-        val pushed = activeEngine.resetTransaction(id).getOrNull()
-        val finalTx = pushed ?: cleared
+        val pushed = activeEngine.resetTransaction(id).getOrNull() ?: return
         val (updatedSnapshot, modifiedManualAccounts) = BalanceHistoryEngine.applyTransactionBalanceDeltas(
-            _snapshot.value, current, current.map { if (it.id == id) finalTx else it }, LocalDateUtils.todayIsoDate()
+            _snapshot.value, current, current.map { if (it.id == id) pushed else it }, LocalDateUtils.todayIsoDate()
         )
         commitSnapshot(updatedSnapshot)
         modifiedManualAccounts.forEach { activeEngine.pushAccount(it) }

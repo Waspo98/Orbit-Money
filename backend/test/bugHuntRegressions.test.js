@@ -3,6 +3,7 @@ import test from 'node:test';
 import Database from 'better-sqlite3';
 
 import { runMigrations } from '../src/db/migrations.js';
+import { validateProxyTargetUrl } from '../src/lib/logoProxy.js';
 import { parseFiniteNumber } from '../src/lib/routeParams.js';
 import { parseRealEstateAccountFields } from '../src/services/accountRealEstateService.js';
 import { mergeAccounts } from '../src/services/accountMerge.js';
@@ -11,6 +12,7 @@ import { importNormalizedCsvTransactions } from '../src/services/csvNormalizedIm
 import { syncManagedRuleForLoan } from '../src/services/loanRuleSync.js';
 import { overrideMerchantLogo } from '../src/services/merchantLogos.js';
 import { buildMonthlyBudgetOverview } from '../src/services/monthlyBudgetOverview.js';
+import { executeSplitTransaction, normalizeSplitEntries } from '../src/services/transactionSplit.js';
 import { matchTransfers } from '../src/services/transferMatcher.js';
 
 function makeDb() {
@@ -251,4 +253,100 @@ test('buildMonthlyBudgetOverview sorts zero-budgeted categories deterministicall
   } finally {
     db.close();
   }
+});
+
+test('normalizeSplitEntries rejects sub-cent amounts and fewer than 2 splits', () => {
+  assert.throws(
+    () => normalizeSplitEntries([{ amount: -10, category_id: null }]),
+    (err) => err.status === 400 && /at least 2/i.test(err.message)
+  );
+  assert.throws(
+    () =>
+      normalizeSplitEntries([
+        { amount: -0.001, category_id: null },
+        { amount: -10, category_id: null }
+      ]),
+    (err) => err.status === 400 && /non-zero/i.test(err.message)
+  );
+  const valid = normalizeSplitEntries([
+    { amount: -40, category_id: null, notes: 'Dinner' },
+    { amount: -60, category_id: null }
+  ]);
+  assert.equal(valid.length, 2);
+  assert.equal(valid[0].amountCents, -4000);
+  assert.equal(valid[1].amountCents, -6000);
+});
+
+test('executeSplitTransaction checks sum, updates atomically, and avoids double-prefixing description', () => {
+  const db = makeDb();
+  try {
+    const acctId = Number(
+      db.prepare(`INSERT INTO accounts (household_id, name, type, is_manual) VALUES (1, 'Checking', 'checking', 1)`).run().lastInsertRowid
+    );
+    const c1 = Number(
+      db.prepare(`INSERT INTO categories (household_id, name, is_income, is_transfer) VALUES (1, 'SplitTestA', 0, 0)`).run().lastInsertRowid
+    );
+    const c2 = Number(
+      db.prepare(`INSERT INTO categories (household_id, name, is_income, is_transfer) VALUES (1, 'SplitTestB', 0, 0)`).run().lastInsertRowid
+    );
+    const parentId = Number(
+      db.prepare(
+        `INSERT INTO transactions (household_id, account_id, date, amount, original_merchant, notes, source)
+         VALUES (1, ?, '2026-05-12', -10000, 'Target', 'Household run', 'manual')`
+      ).run(acctId).lastInsertRowid
+    );
+
+    assert.throws(
+      () =>
+        executeSplitTransaction(db, {
+          householdId: 1,
+          id: parentId,
+          splits: [
+            { amountCents: -4000, categoryId: c1, notes: null },
+            { amountCents: -5000, categoryId: c2, notes: null }
+          ]
+        }),
+      (err) => err.status === 400 && /sum/i.test(err.message)
+    );
+
+    const childIds = executeSplitTransaction(db, {
+      householdId: 1,
+      id: parentId,
+      splits: [
+        { amountCents: -4000, categoryId: c1, notes: 'Household run' },
+        { amountCents: -3000, categoryId: c2, notes: 'Plain note' },
+        { amountCents: -3000, categoryId: c2, notes: `Split from #${parentId}: Already prefixed` }
+      ]
+    });
+    assert.equal(childIds.length, 2);
+
+    const updatedParent = db.prepare(`SELECT amount, edited_category_id FROM transactions WHERE id = ?`).get(parentId);
+    assert.equal(updatedParent.amount, -4000);
+    assert.equal(updatedParent.edited_category_id, c1);
+
+    const child1 = db.prepare(`SELECT amount, category_id, original_description, notes FROM transactions WHERE id = ?`).get(childIds[0]);
+    assert.equal(child1.amount, -3000);
+    assert.equal(child1.category_id, c2);
+    assert.equal(child1.original_description, `Split from #${parentId}: Plain note`);
+    assert.equal(child1.notes, 'Plain note');
+
+    const child2 = db.prepare(`SELECT original_description, notes FROM transactions WHERE id = ?`).get(childIds[1]);
+    assert.equal(child2.original_description, `Split from #${parentId}: Already prefixed`);
+    assert.equal(child2.notes, `Split from #${parentId}: Already prefixed`);
+  } finally {
+    db.close();
+  }
+});
+
+test('validateProxyTargetUrl blocks loopback/private targets and allows public HTTPS endpoints', async () => {
+  const loopback = await validateProxyTargetUrl('https://127.0.0.1/push');
+  assert.equal(loopback.valid, false);
+  const privateDns = await validateProxyTargetUrl('https://internal.example/setup', async () => [
+    { address: '10.0.0.42', family: 4 }
+  ]);
+  assert.equal(privateDns.valid, false);
+  const allowed = await validateProxyTargetUrl('https://fcm.googleapis.com/fcm/send/abc', async () => [
+    { address: '142.250.190.10', family: 4 }
+  ]);
+  assert.equal(allowed.valid, true);
 });

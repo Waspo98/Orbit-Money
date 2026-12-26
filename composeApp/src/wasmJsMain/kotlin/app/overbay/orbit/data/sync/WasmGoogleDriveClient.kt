@@ -173,6 +173,16 @@ class WasmGoogleDriveClient(
                 if (patchRes.status.isSuccess()) return true
                 if (patchRes.status.value == 404) {
                     fileIdCache.remove(fileName)
+                    val refreshedId = findFileId(fileName, token)
+                    if (refreshedId != null) {
+                        val retryUrl = "https://www.googleapis.com/upload/drive/v3/files/$refreshedId?uploadType=media"
+                        val retryRes = httpClient.patch(retryUrl) {
+                            header("Authorization", "Bearer $token")
+                            contentType(ContentType.Application.Json)
+                            setBody(content)
+                        }
+                        return retryRes.status.isSuccess()
+                    }
                 } else {
                     return false
                 }
