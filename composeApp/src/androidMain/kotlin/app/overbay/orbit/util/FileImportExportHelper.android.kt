@@ -1,6 +1,7 @@
 package app.overbay.orbit.util
 
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -22,11 +23,18 @@ actual fun rememberFileImportExportHelper(): FileImportExportHelper {
     ) { uri: Uri? ->
         if (uri != null && pendingExportContent != null) {
             try {
-                context.contentResolver.openOutputStream(uri)?.use { os ->
-                    os.write(pendingExportContent!!.toByteArray(StandardCharsets.UTF_8))
-                    os.flush()
+                val stream = context.contentResolver.openOutputStream(uri)
+                if (stream == null) {
+                    Toast.makeText(context, "Could not open destination file for export.", Toast.LENGTH_LONG).show()
+                } else {
+                    stream.use { os ->
+                        os.write(pendingExportContent!!.toByteArray(StandardCharsets.UTF_8))
+                        os.flush()
+                    }
                 }
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                Toast.makeText(context, "Export failed: ${e.message ?: "storage error"}", Toast.LENGTH_LONG).show()
+            }
         }
         pendingExportContent = null
     }
@@ -36,11 +44,18 @@ actual fun rememberFileImportExportHelper(): FileImportExportHelper {
     ) { uri: Uri? ->
         if (uri != null && pendingImportCallback != null) {
             try {
-                context.contentResolver.openInputStream(uri)?.bufferedReader(StandardCharsets.UTF_8)?.use { reader ->
-                    val text = reader.readText()
-                    pendingImportCallback?.invoke(text)
+                val stream = context.contentResolver.openInputStream(uri)
+                if (stream == null) {
+                    Toast.makeText(context, "Could not open selected file for import.", Toast.LENGTH_LONG).show()
+                } else {
+                    stream.bufferedReader(StandardCharsets.UTF_8).use { reader ->
+                        val text = reader.readText()
+                        pendingImportCallback?.invoke(text)
+                    }
                 }
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                Toast.makeText(context, "Import failed: ${e.message ?: "read error"}", Toast.LENGTH_LONG).show()
+            }
         }
         pendingImportCallback = null
     }

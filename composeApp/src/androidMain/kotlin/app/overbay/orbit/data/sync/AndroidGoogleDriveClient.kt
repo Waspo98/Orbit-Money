@@ -111,6 +111,15 @@ class AndroidGoogleDriveClient(
             responseCode = conn.responseCode
         }
 
+        if (responseCode == HttpURLConnection.HTTP_NOT_FOUND) {
+            conn.disconnect()
+            fileIdCache.remove(fileName)
+            val refreshedId = findFileId(fileName, token) ?: return@withContext null
+            fileId = refreshedId
+            conn = openConnection("$DRIVE_API_BASE/files/$fileId?alt=media", "GET", token)
+            responseCode = conn.responseCode
+        }
+
         if (responseCode in 200..299) {
             try {
                 conn.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
@@ -124,11 +133,19 @@ class AndroidGoogleDriveClient(
     }
 
     override suspend fun uploadTextFile(fileName: String, content: String): Boolean = withContext(Dispatchers.IO) {
-        var token = getAuthToken() ?: return@withContext false
+        val token = getAuthToken() ?: return@withContext false
         var fileId = fileIdCache[fileName] ?: findFileId(fileName, token)
 
         val success = if (fileId != null) {
-            updateExistingFile(fileId, content, token)
+            val updated = updateExistingFile(fileId, content, token)
+            if (updated == 404) {
+                fileIdCache.remove(fileName)
+                val refreshed = findFileId(fileName, token)
+                if (refreshed != null) updateExistingFile(refreshed, content, token) in 200..299
+                else createNewFile(fileName, content, token)
+            } else {
+                updated in 200..299
+            }
         } else {
             createNewFile(fileName, content, token)
         }
@@ -136,9 +153,10 @@ class AndroidGoogleDriveClient(
         if (!success) {
             invalidateToken(token)
             val freshToken = getAuthToken() ?: return@withContext false
+            fileIdCache.remove(fileName)
             fileId = findFileId(fileName, freshToken)
             if (fileId != null) {
-                updateExistingFile(fileId, content, freshToken)
+                updateExistingFile(fileId, content, freshToken) in 200..299
             } else {
                 createNewFile(fileName, content, freshToken)
             }
@@ -243,7 +261,7 @@ class AndroidGoogleDriveClient(
         }
     }
 
-    private fun updateExistingFile(fileId: String, content: String, token: String): Boolean {
+    private fun updateExistingFile(fileId: String, content: String, token: String): Int {
         val url = "$DRIVE_UPLOAD_BASE/files/$fileId?uploadType=media"
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
@@ -262,9 +280,9 @@ class AndroidGoogleDriveClient(
                 os.write(bytes)
                 os.flush()
             }
-            conn.responseCode in 200..299
+            conn.responseCode
         } catch (_: Exception) {
-            false
+            -1
         } finally {
             conn.disconnect()
         }
@@ -302,7 +320,15 @@ class AndroidGoogleDriveClient(
                 os.write(closing)
                 os.flush()
             }
-            conn.responseCode in 200..299
+            val code = conn.responseCode
+            if (code in 200..299) {
+                runCatching {
+                    val body = conn.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
+                    val id = JSONObject(body).optString("id")
+                    if (id.isNotBlank()) fileIdCache[fileName] = id
+                }
+                true
+            } else false
         } catch (_: Exception) {
             false
         } finally {

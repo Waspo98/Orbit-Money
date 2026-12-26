@@ -10,7 +10,7 @@
             android:action="android.intent.action.VIEW"
             android:targetPackage="app.overbay.orbit.beta"
             android:targetClass="app.overbay.orbit.android.MainActivity"
-            android:data="orbitbeta://action/add-transaction" />
+            android:data="orbitmoneybeta://action/add-transaction" />
     </shortcut>
     <shortcut
         android:shortcutId="budgets"
@@ -22,7 +22,7 @@
             android:action="android.intent.action.VIEW"
             android:targetPackage="app.overbay.orbit.beta"
             android:targetClass="app.overbay.orbit.android.MainActivity"
-            android:data="orbitbeta://action/budgets" />
+            android:data="orbitmoneybeta://action/budgets" />
     </shortcut>
     <shortcut
         android:shortcutId="accounts"
@@ -34,6 +34,6 @@
             android:action="android.intent.action.VIEW"
             android:targetPackage="app.overbay.orbit.beta"
             android:targetClass="app.overbay.orbit.android.MainActivity"
-            android:data="orbitbeta://action/accounts" />
+            android:data="orbitmoneybeta://action/accounts" />
     </shortcut>
 </shortcuts>

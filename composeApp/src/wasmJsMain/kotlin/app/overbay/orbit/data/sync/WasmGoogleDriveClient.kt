@@ -12,7 +12,6 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
-import kotlinx.browser.localStorage
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -94,14 +93,16 @@ class WasmGoogleDriveClient(
                 this.email = "google-user@drive.sync"
                 onConnected(this.email)
             } else {
-                onConnected("google-drive@pwa.local")
+                onConnected(null)
             }
+        } else {
+            onConnected(null)
         }
     }
 
-    override suspend fun isAvailable(): Boolean = !activeToken.isNullOrBlank() || email != null
+    override suspend fun isAvailable(): Boolean = !activeToken.isNullOrBlank()
 
-    override suspend fun getConnectedEmail(): String? = email ?: if (!activeToken.isNullOrBlank()) "google-user@drive.sync" else null
+    override suspend fun getConnectedEmail(): String? = if (!activeToken.isNullOrBlank()) email ?: "google-user@drive.sync" else null
 
     fun setAuth(email: String?, token: String?) {
         this.email = email
@@ -109,142 +110,141 @@ class WasmGoogleDriveClient(
     }
 
     override suspend fun listFiles(): List<RemoteFileInfo> {
-        val token = activeToken
-        if (!token.isNullOrBlank()) {
-            try {
-                val url = "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&fields=files(id,name,size)"
-                val response = httpClient.get(url) {
-                    header("Authorization", "Bearer $token")
-                }
-                if (response.status.isSuccess()) {
-                    val root = json.parseToJsonElement(response.bodyAsText()).jsonObject
-                    val files = root["files"]?.jsonArray
-                    if (files != null) {
-                        val result = mutableListOf<RemoteFileInfo>()
-                        for (item in files) {
-                            val obj = item.jsonObject
-                            val id = obj["id"]?.jsonPrimitive?.content ?: ""
-                            val name = obj["name"]?.jsonPrimitive?.content ?: ""
-                            val size = obj["size"]?.jsonPrimitive?.longOrNull ?: 0L
-                            if (name.isNotBlank() && id.isNotBlank()) {
-                                fileIdCache[name] = id
-                                result.add(RemoteFileInfo(id = id, name = name, sizeBytes = size))
-                            }
+        val token = activeToken ?: return emptyList()
+        if (token.isBlank()) return emptyList()
+        try {
+            val url = "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&fields=files(id,name,size)"
+            val response = httpClient.get(url) {
+                header("Authorization", "Bearer $token")
+            }
+            if (response.status.isSuccess()) {
+                val root = json.parseToJsonElement(response.bodyAsText()).jsonObject
+                val files = root["files"]?.jsonArray
+                if (files != null) {
+                    val result = mutableListOf<RemoteFileInfo>()
+                    for (item in files) {
+                        val obj = item.jsonObject
+                        val id = obj["id"]?.jsonPrimitive?.content ?: ""
+                        val name = obj["name"]?.jsonPrimitive?.content ?: ""
+                        val size = obj["size"]?.jsonPrimitive?.longOrNull ?: 0L
+                        if (name.isNotBlank() && id.isNotBlank()) {
+                            fileIdCache[name] = id
+                            result.add(RemoteFileInfo(id = id, name = name, sizeBytes = size))
                         }
-                        return result
                     }
+                    return result
                 }
-            } catch (_: Throwable) {}
-        }
-
-        val stored = runCatching { localStorage.getItem("orbit_gdrive_backup_$REMOTE_BACKUP_FILENAME") }.getOrNull()
-        return if (stored != null) {
-            listOf(RemoteFileInfo(id = "wasm_local_1", name = REMOTE_BACKUP_FILENAME, sizeBytes = stored.length.toLong()))
-        } else {
-            emptyList()
-        }
+            }
+        } catch (_: Throwable) {}
+        return emptyList()
     }
 
     override suspend fun downloadTextFile(fileName: String): String? {
-        val token = activeToken
-        if (!token.isNullOrBlank()) {
-            try {
-                val fileId = fileIdCache[fileName] ?: findFileId(fileName, token)
-                if (fileId != null) {
-                    val url = "https://www.googleapis.com/drive/v3/files/$fileId?alt=media"
-                    val response = httpClient.get(url) {
-                        header("Authorization", "Bearer $token")
-                    }
-                    if (response.status.isSuccess()) {
-                        val body = response.bodyAsText()
-                        runCatching { localStorage.setItem("orbit_gdrive_backup_$fileName", body) }
-                        return body
-                    }
-                }
-            } catch (_: Throwable) {}
-        }
-        return runCatching { localStorage.getItem("orbit_gdrive_backup_$fileName") }.getOrNull()
+        val token = activeToken ?: return null
+        if (token.isBlank()) return null
+        try {
+            val fileId = fileIdCache[fileName] ?: findFileId(fileName, token) ?: return null
+            val url = "https://www.googleapis.com/drive/v3/files/$fileId?alt=media"
+            val response = httpClient.get(url) {
+                header("Authorization", "Bearer $token")
+            }
+            if (response.status.isSuccess()) {
+                return response.bodyAsText()
+            }
+            if (response.status.value == 404) {
+                fileIdCache.remove(fileName)
+            }
+        } catch (_: Throwable) {}
+        return null
     }
 
     override suspend fun uploadTextFile(fileName: String, content: String): Boolean {
-        runCatching { localStorage.setItem("orbit_gdrive_backup_$fileName", content) }
-        val token = activeToken
-        if (!token.isNullOrBlank()) {
-            try {
-                val fileId = fileIdCache[fileName] ?: findFileId(fileName, token)
-                if (fileId != null) {
-                    val patchUrl = "https://www.googleapis.com/upload/drive/v3/files/$fileId?uploadType=media"
-                    val patchRes = httpClient.patch(patchUrl) {
-                        header("Authorization", "Bearer $token")
-                        contentType(ContentType.Application.Json)
-                        setBody(content)
-                    }
-                    if (patchRes.status.isSuccess()) return true
-                }
-
-                val boundary = "====OrbitWasmBoundary===="
-                val multipartBody = "--$boundary\r\n" +
-                    "Content-Type: application/json; charset=UTF-8\r\n\r\n" +
-                    "{\"name\":\"$fileName\",\"parents\":[\"appDataFolder\"]}\r\n" +
-                    "--$boundary\r\n" +
-                    "Content-Type: application/json; charset=UTF-8\r\n\r\n" +
-                    content + "\r\n" +
-                    "--$boundary--"
-
-                val createUrl = "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart"
-                val createRes = httpClient.post(createUrl) {
+        val token = activeToken ?: return false
+        if (token.isBlank()) return false
+        try {
+            val fileId = fileIdCache[fileName] ?: findFileId(fileName, token)
+            if (fileId != null) {
+                val patchUrl = "https://www.googleapis.com/upload/drive/v3/files/$fileId?uploadType=media"
+                val patchRes = httpClient.patch(patchUrl) {
                     header("Authorization", "Bearer $token")
-                    header("Content-Type", "multipart/related; boundary=$boundary")
-                    setBody(multipartBody)
+                    contentType(ContentType.Application.Json)
+                    setBody(content)
                 }
-                if (createRes.status.isSuccess()) {
-                    val root = json.parseToJsonElement(createRes.bodyAsText()).jsonObject
-                    val createdId = root["id"]?.jsonPrimitive?.content
-                    if (!createdId.isNullOrBlank()) {
-                        fileIdCache[fileName] = createdId
-                    }
-                    return true
+                if (patchRes.status.isSuccess()) return true
+                if (patchRes.status.value == 404) {
+                    fileIdCache.remove(fileName)
+                } else {
+                    return false
                 }
-            } catch (_: Throwable) {}
-        }
-        return true
+            }
+
+            val boundary = "====OrbitWasmBoundary===="
+            val multipartBody = "--$boundary\r\n" +
+                "Content-Type: application/json; charset=UTF-8\r\n\r\n" +
+                "{\"name\":\"$fileName\",\"parents\":[\"appDataFolder\"]}\r\n" +
+                "--$boundary\r\n" +
+                "Content-Type: application/json; charset=UTF-8\r\n\r\n" +
+                content + "\r\n" +
+                "--$boundary--"
+
+            val createUrl = "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart"
+            val createRes = httpClient.post(createUrl) {
+                header("Authorization", "Bearer $token")
+                header("Content-Type", "multipart/related; boundary=$boundary")
+                setBody(multipartBody)
+            }
+            if (createRes.status.isSuccess()) {
+                val root = json.parseToJsonElement(createRes.bodyAsText()).jsonObject
+                val createdId = root["id"]?.jsonPrimitive?.content
+                if (!createdId.isNullOrBlank()) {
+                    fileIdCache[fileName] = createdId
+                }
+                return true
+            }
+        } catch (_: Throwable) {}
+        return false
     }
 
     override suspend fun deleteFile(fileName: String): Boolean {
-        runCatching { localStorage.removeItem("orbit_gdrive_backup_$fileName") }
-        val token = activeToken
-        if (!token.isNullOrBlank()) {
-            try {
-                val fileId = fileIdCache[fileName] ?: findFileId(fileName, token)
-                if (fileId != null) {
-                    val url = "https://www.googleapis.com/drive/v3/files/$fileId"
-                    httpClient.delete(url) {
-                        header("Authorization", "Bearer $token")
-                    }
-                    fileIdCache.remove(fileName)
-                }
-            } catch (_: Throwable) {}
-        }
-        return true
+        val token = activeToken ?: return false
+        if (token.isBlank()) return false
+        try {
+            val fileId = fileIdCache[fileName] ?: findFileId(fileName, token) ?: return true
+            val url = "https://www.googleapis.com/drive/v3/files/$fileId"
+            val response = httpClient.delete(url) {
+                header("Authorization", "Bearer $token")
+            }
+            if (response.status.isSuccess() || response.status.value == 404) {
+                fileIdCache.remove(fileName)
+                return true
+            }
+        } catch (_: Throwable) {}
+        return false
     }
 
     override suspend fun wipeAllFiles(): Boolean {
-        runCatching { localStorage.removeItem("orbit_gdrive_backup_$REMOTE_BACKUP_FILENAME") }
-        val token = activeToken
-        if (!token.isNullOrBlank()) {
-            try {
-                val all = listFiles()
-                for (f in all) {
-                    if (f.id.isNotBlank()) {
-                        httpClient.delete("https://www.googleapis.com/drive/v3/files/${f.id}") {
-                            header("Authorization", "Bearer $token")
-                        }
+        val token = activeToken ?: return false
+        if (token.isBlank()) return false
+        var allDeleted = true
+        try {
+            val all = listFiles()
+            for (f in all) {
+                if (f.id.isNotBlank()) {
+                    val res = httpClient.delete("https://www.googleapis.com/drive/v3/files/${f.id}") {
+                        header("Authorization", "Bearer $token")
+                    }
+                    if (!res.status.isSuccess() && res.status.value != 404) {
+                        allDeleted = false
                     }
                 }
-            } catch (_: Throwable) {}
+            }
+        } catch (_: Throwable) {
+            allDeleted = false
         }
-        fileIdCache.clear()
-        return true
+        if (allDeleted) {
+            fileIdCache.clear()
+        }
+        return allDeleted
     }
 
     override suspend fun disconnect() {

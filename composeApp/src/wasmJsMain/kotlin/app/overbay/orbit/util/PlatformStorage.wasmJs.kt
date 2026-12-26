@@ -12,16 +12,18 @@ actual class PlatformStorage actual constructor() {
     actual fun saveString(key: String, value: String) {
         try {
             localStorage.setItem(key, value)
+            memoryFallback.remove(key)
         } catch (_: Throwable) {
             memoryFallback[key] = value
         }
     }
 
     actual fun loadString(key: String): String? {
+        memoryFallback[key]?.let { return it }
         return try {
-            localStorage.getItem(key) ?: memoryFallback[key]
+            localStorage.getItem(key)
         } catch (_: Throwable) {
-            memoryFallback[key]
+            null
         }
     }
 
@@ -38,23 +40,22 @@ actual class PlatformStorage actual constructor() {
 
     actual fun exists(key: String): Boolean {
         return try {
-            localStorage.getItem(key) != null || memoryFallback.containsKey(key)
+            memoryFallback.containsKey(key) || localStorage.getItem(key) != null
         } catch (_: Throwable) {
             memoryFallback.containsKey(key)
         }
     }
 
     actual fun listKeys(): List<String> {
-        val keys = mutableListOf<String>()
+        val keys = linkedSetOf<String>()
         try {
             val length = localStorage.length
             for (i in 0 until length) {
                 localStorage.key(i)?.let { keys.add(it) }
             }
-        } catch (_: Throwable) {
-            keys.addAll(memoryFallback.keys)
-        }
-        return keys
+        } catch (_: Throwable) {}
+        keys.addAll(memoryFallback.keys)
+        return keys.toList()
     }
 
     actual fun clear() {
