@@ -44,20 +44,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import app.overbay.orbit.theme.OrbitSprings
 import app.overbay.orbit.theme.OrbitTheme
-import kotlin.math.abs
+import app.overbay.orbit.util.LocalDevicePosture
 import kotlin.math.roundToInt
-
-private class CoordinatesHolder {
-    var value: LayoutCoordinates? = null
-    var rootX by mutableFloatStateOf(0f)
-}
-
-private class HeroMetricsHolder(
-    var textBlockHeightPx: Float,
-    var titleTopInColumnPx: Float,
-    var titleHeightPx: Float,
-    var rawTitleWidthPx: Float
-)
 
 /**
  * Edge-to-edge flat emerald canopy header that draws seamlessly behind the system status bar.
@@ -91,6 +79,27 @@ fun MorphingPageHero(
     val minBarHeightPx = scrollState?.minHeightPx ?: with(density) { 56.dp.toPx() }
     val hasCanopyBar = canopyBar != null && morphingContent == null
     val hasMorphingSlot = morphingContent != null
+    val posture = LocalDevicePosture.current
+    val useSingleRowWide = posture.isUnfoldedOrWide && !hasMorphingSlot && heroContent == null
+    val canopyCoordinator = LocalCanopyTransitionCoordinator.current
+    val canopyScreenKeyId = LocalCanopyScreenKeyId.current
+    val heroCoordinates = remember { HeroCoordinatesHolder() }
+    val maxElevationPx = with(density) { 6.dp.toPx() }
+    val backdropModifier = modifier.rememberOrbitHeroBackdrop(
+        scrollState = scrollState,
+        maxElevationPx = maxElevationPx,
+        coordinator = canopyCoordinator,
+        screenKeyId = canopyScreenKeyId,
+        heroCoordinates = heroCoordinates
+    )
+
+    if (useSingleRowWide) {
+        Column(modifier = backdropModifier) {
+            WideSingleRowCanopy(title, collapsedTitle, subtitle, scrollState, minBarHeightPx, contentAlpha, actions, canopyBar)
+            persistentBottomBar?.invoke(this)
+        }
+        return
+    }
 
     val collapseDisplayTitle = collapsedTitle ?: title
     val expandedFontSize = if (title.length > 17) 26.sp else 30.sp
@@ -151,10 +160,6 @@ fun MorphingPageHero(
     )
 
     val extraMorphSlotPx = if (hasMorphingSlot || hasCanopyBar) with(density) { 58.dp.toPx() } else 0f
-    val canopyCoordinator = LocalCanopyTransitionCoordinator.current
-    val canopyScreenKeyId = LocalCanopyScreenKeyId.current
-    val heroCoordinates = remember { CoordinatesHolder() }
-    val maxElevationPx = with(density) { 6.dp.toPx() }
 
     val topPadDp = 18.dp
     val topPadPx = with(density) { topPadDp.toPx() }
@@ -292,33 +297,7 @@ fun MorphingPageHero(
         }
     }
 
-    Column(
-        modifier = modifier
-            .let { if (scrollState != null) it.heroWheelExpandFallback(scrollState) else it }
-            .stationaryCanopyBackdrop(
-            canopyStart = canopyColors.canopyStart,
-            canopyMid = canopyColors.canopyMid,
-            canopyEnd = canopyColors.canopyEnd,
-            canopyGlow = canopyColors.canopyGlow,
-            elevationPxProvider = { (scrollState?.collapseFraction ?: 0f) * maxElevationPx },
-            coordinator = canopyCoordinator,
-            screenKeyId = canopyScreenKeyId,
-            getHeroCoordinates = {
-                // Subscribe the Draw phase to rootX so late slide settlement invalidates draw
-                // without triggering recomposition.
-                @Suppress("UNUSED_VARIABLE")
-                val trackedRootX = heroCoordinates.rootX
-                heroCoordinates.value
-            },
-            setHeroCoordinates = { coords ->
-                heroCoordinates.value = coords
-                val rootX = coords.positionInRoot().x
-                if (abs(rootX - heroCoordinates.rootX) > 0.01f) {
-                    heroCoordinates.rootX = rootX
-                }
-            }
-        )
-    ) {
+    Column(modifier = backdropModifier) {
         Layout(
             modifier = Modifier
                 .fillMaxWidth()

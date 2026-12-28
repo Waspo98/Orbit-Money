@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import app.overbay.orbit.ui.components.heroScrollHost
 import androidx.compose.ui.unit.dp
@@ -34,9 +35,11 @@ import app.overbay.orbit.ui.calculators.retirement.dialogs.AssumptionsSheet
 import app.overbay.orbit.ui.calculators.retirement.dialogs.IncludedAccountsSheet
 import app.overbay.orbit.ui.components.CanopyIconButton
 import app.overbay.orbit.ui.components.CanopySurfacePill
+import app.overbay.orbit.ui.components.LocalFloatingBottomDockInset
 import app.overbay.orbit.ui.components.MorphingPageHero
 import app.overbay.orbit.ui.components.OrbitIcons
 import app.overbay.orbit.ui.components.OrbitSegmentedTabRow
+import app.overbay.orbit.ui.components.OrbitTabletopSplitLayout
 import app.overbay.orbit.ui.components.rememberHeroScrollState
 import app.overbay.orbit.ui.components.rememberOrbitLazyListState
 import app.overbay.orbit.util.DevicePosture
@@ -134,18 +137,63 @@ fun RetirementCalculatorContent(
                 }
             )
 
-            if (posture.supportsTwoPane) {
+            val dockInset = LocalFloatingBottomDockInset.current
+            if (posture.isTabletop) {
+                val tabletopListState = rememberOrbitLazyListState("tabletop")
+                OrbitTabletopSplitLayout(
+                    posture = posture,
+                    topContent = {
+                        Box(
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            RetirementProjectionHeroCard(
+                                uiState = uiState,
+                                onSelectPreset = actions.onSelectPreset,
+                                isDraggingControl = isDraggingControl,
+                                chartHeightDp = 192
+                            )
+                        }
+                    },
+                    bottomContent = {
+                        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                            OrbitSegmentedTabRow(
+                                items = RetirementWorkspaceTab.entries,
+                                selected = uiState.selectedTab,
+                                onSelect = actions.onSelectTab,
+                                label = { it.label },
+                                modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)
+                            )
+                            LazyColumn(
+                                state = tabletopListState,
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                contentPadding = PaddingValues(top = 10.dp, bottom = 16.dp + dockInset),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                activeTabItems(
+                                    uiState = uiState,
+                                    actions = actions,
+                                    onDragStateChanged = { isDraggingControl = it },
+                                    onOpenHousehold = { onNavigate(OrbitNavKey.Household) }
+                                )
+                            }
+                        }
+                    }
+                )
+            } else if (posture.supportsTwoPane) {
+                val leftWeight = if (posture.hasVerticalHinge) posture.hingeSplitRatio ?: 0.47f else 0.47f
+                val colSpacing = if (posture.hasVerticalHinge) posture.verticalHingeGutterDp.dp else 16.dp
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    horizontalArrangement = Arrangement.spacedBy(colSpacing)
                 ) {
                     val leftListState = rememberOrbitLazyListState("left")
                     LazyColumn(
                         state = leftListState,
-                        modifier = Modifier.weight(0.47f).fillMaxSize(),
-                        contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp),
+                        modifier = Modifier.weight(leftWeight).fillMaxSize(),
+                        contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp + dockInset),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         item(key = "hero", contentType = "hero") {
@@ -159,7 +207,7 @@ fun RetirementCalculatorContent(
                     }
 
                     val rightListState = rememberOrbitLazyListState("right")
-                    Column(modifier = Modifier.weight(0.53f).fillMaxSize()) {
+                    Column(modifier = Modifier.weight(1f - leftWeight).fillMaxSize()) {
                         OrbitSegmentedTabRow(
                             items = RetirementWorkspaceTab.entries,
                             selected = uiState.selectedTab,
@@ -170,7 +218,7 @@ fun RetirementCalculatorContent(
                         LazyColumn(
                             state = rightListState,
                             modifier = Modifier.weight(1f).fillMaxWidth(),
-                            contentPadding = PaddingValues(top = 10.dp, bottom = 16.dp),
+                            contentPadding = PaddingValues(top = 10.dp, bottom = 16.dp + dockInset),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             activeTabItems(
@@ -187,7 +235,7 @@ fun RetirementCalculatorContent(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 16.dp + dockInset),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     item(key = "hero", contentType = "hero") {

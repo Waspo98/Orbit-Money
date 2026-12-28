@@ -26,8 +26,10 @@ import app.overbay.orbit.domain.LocalDateUtils
 import app.overbay.orbit.ui.components.CanopySegmentedBar
 import app.overbay.orbit.ui.components.CanopySettingsButton
 import app.overbay.orbit.ui.components.EmptyStateCard
+import app.overbay.orbit.ui.components.LocalFloatingBottomDockInset
 import app.overbay.orbit.ui.components.MorphingPageHero
 import app.overbay.orbit.ui.components.OrbitConfirmationDialog
+import app.overbay.orbit.ui.components.OrbitTabletopSplitLayout
 import app.overbay.orbit.ui.components.rememberHeroScrollState
 import app.overbay.orbit.ui.components.rememberOrbitLazyListState
 import app.overbay.orbit.ui.trends.components.CategoryBreakdownList
@@ -111,42 +113,88 @@ fun SpendingTrendsScreen(
                 }
 
                 // Scrollable Charts and Details
+                val dockInset = LocalFloatingBottomDockInset.current
                 val listState = rememberOrbitLazyListState()
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    // 1. Income vs Expenses Flow Card
-                    item(key = "income_expenses_card", contentType = "chart_section") {
-                        TrendsChartSection(
-                            state = state,
-                            onScrubBar = { idx, item -> viewModel.onScrubFlowBar(idx, item) },
-                            onInspectMonth = { month -> viewModel.openInspectMonthDialog(month) }
-                        )
-                    }
+                if (posture.isTabletop) {
+                    OrbitTabletopSplitLayout(
+                        posture = posture,
+                        topContent = {
+                            Box(
+                                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                TrendsChartSection(
+                                    state = state,
+                                    onScrubBar = { idx, item -> viewModel.onScrubFlowBar(idx, item) },
+                                    onInspectMonth = { month -> viewModel.openInspectMonthDialog(month) }
+                                )
+                            }
+                        },
+                        bottomContent = {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp + dockInset),
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                item(key = "category_history_card", contentType = "category_card") {
+                                    CategoryHistoryCard(
+                                        categoryTrends = state.overview.categoryTrends,
+                                        selectedTrend = state.selectedCategoryTrend,
+                                        onSelectCategory = { viewModel.selectCategory(it) },
+                                        onOpenBudgetModal = { viewModel.openBudgetModal() },
+                                        scrubbedBarItem = state.categoryScrubItem,
+                                        scrubbedIndex = state.categoryScrubIndex,
+                                        onScrubBar = { idx, item -> viewModel.onScrubCategoryBar(idx, item) },
+                                        onInspectMonth = { month -> viewModel.openInspectMonthDialog(month) }
+                                    )
+                                }
+                                item(key = "top_merchants_card", contentType = "top_merchants") {
+                                    TopMerchantsCard(
+                                        topMerchants = state.overview.topMerchants,
+                                        totalPeriodSpendingCents = state.overview.totalPeriodSpendingCents
+                                    )
+                                }
+                            }
+                        }
+                    )
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp + dockInset),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        // 1. Income vs Expenses Flow Card
+                        item(key = "income_expenses_card", contentType = "chart_section") {
+                            TrendsChartSection(
+                                state = state,
+                                onScrubBar = { idx, item -> viewModel.onScrubFlowBar(idx, item) },
+                                onInspectMonth = { month -> viewModel.openInspectMonthDialog(month) }
+                            )
+                        }
 
-                    // 2. Separate Category History Card with Dropdown and Edit Budget Action
-                    item(key = "category_history_card", contentType = "category_card") {
-                        CategoryHistoryCard(
-                            categoryTrends = state.overview.categoryTrends,
-                            selectedTrend = state.selectedCategoryTrend,
-                            onSelectCategory = { viewModel.selectCategory(it) },
-                            onOpenBudgetModal = { viewModel.openBudgetModal() },
-                            scrubbedBarItem = state.categoryScrubItem,
-                            scrubbedIndex = state.categoryScrubIndex,
-                            onScrubBar = { idx, item -> viewModel.onScrubCategoryBar(idx, item) },
-                            onInspectMonth = { month -> viewModel.openInspectMonthDialog(month) }
-                        )
-                    }
+                        // 2. Separate Category History Card with Dropdown and Edit Budget Action
+                        item(key = "category_history_card", contentType = "category_card") {
+                            CategoryHistoryCard(
+                                categoryTrends = state.overview.categoryTrends,
+                                selectedTrend = state.selectedCategoryTrend,
+                                onSelectCategory = { viewModel.selectCategory(it) },
+                                onOpenBudgetModal = { viewModel.openBudgetModal() },
+                                scrubbedBarItem = state.categoryScrubItem,
+                                scrubbedIndex = state.categoryScrubIndex,
+                                onScrubBar = { idx, item -> viewModel.onScrubCategoryBar(idx, item) },
+                                onInspectMonth = { month -> viewModel.openInspectMonthDialog(month) }
+                            )
+                        }
 
-                    // 3. Top Merchants Card
-                    item(key = "top_merchants_card", contentType = "top_merchants") {
-                        TopMerchantsCard(
-                            topMerchants = state.overview.topMerchants,
-                            totalPeriodSpendingCents = state.overview.totalPeriodSpendingCents
-                        )
+                        // 3. Top Merchants Card
+                        item(key = "top_merchants_card", contentType = "top_merchants") {
+                            TopMerchantsCard(
+                                topMerchants = state.overview.topMerchants,
+                                totalPeriodSpendingCents = state.overview.totalPeriodSpendingCents
+                            )
+                        }
                     }
                 }
             }

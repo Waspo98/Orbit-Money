@@ -40,7 +40,9 @@ import app.overbay.orbit.theme.TabularNumStyle
 import app.overbay.orbit.ui.components.CanopySegmentedBar
 import app.overbay.orbit.ui.components.CanopySettingsButton
 import app.overbay.orbit.ui.components.EmptyStateCard
+import app.overbay.orbit.ui.components.LocalFloatingBottomDockInset
 import app.overbay.orbit.ui.components.MorphingPageHero
+import app.overbay.orbit.ui.components.OrbitTabletopSplitLayout
 import app.overbay.orbit.ui.components.rememberHeroScrollState
 import app.overbay.orbit.ui.components.rememberOrbitLazyListState
 import app.overbay.orbit.ui.networth.components.AccountContributionsCard
@@ -130,79 +132,140 @@ fun NetWorthScreen(
                         )
                     }
                 } else {
+                    val dockInset = LocalFloatingBottomDockInset.current
                     val listState = rememberOrbitLazyListState()
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        // Interactive Area Chart Card (Full Width)
-                        item {
-                            NetWorthChartCard(
-                                points = state.filteredPoints,
-                                selectedPeriod = state.selectedHorizon,
-                                scrubbedPoint = state.scrubbedPoint,
-                                onSelectPeriod = { viewModel.setHorizon(it) },
-                                onPointScrubbed = { viewModel.selectScrubPoint(it) }
-                            )
-                        }
-
-                        // Asset & Liability Breakdown Card
-                        item {
-                            AssetLiabilityBreakdownCard(
-                                snapshot = state.snapshot,
-                                isTwoPane = isTwoPane,
-                                onAccountsClick = { onNavigate(OrbitNavKey.Accounts()) }
-                            )
-                        }
-
-                        // Signals & Contributions Card
-                        if (isTwoPane) {
-                            item {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                    verticalAlignment = Alignment.Top
+                    if (posture.isTabletop) {
+                        OrbitTabletopSplitLayout(
+                            posture = posture,
+                            topContent = {
+                                Box(
+                                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
                                 ) {
+                                    NetWorthChartCard(
+                                        points = state.filteredPoints,
+                                        selectedPeriod = state.selectedHorizon,
+                                        scrubbedPoint = state.scrubbedPoint,
+                                        onSelectPeriod = { viewModel.setHorizon(it) },
+                                        onPointScrubbed = { viewModel.selectScrubPoint(it) }
+                                    )
+                                }
+                            },
+                            bottomContent = {
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp + dockInset),
+                                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                                ) {
+                                    item {
+                                        AssetLiabilityBreakdownCard(
+                                            snapshot = state.snapshot,
+                                            isTwoPane = true,
+                                            onAccountsClick = { onNavigate(OrbitNavKey.Accounts()) }
+                                        )
+                                    }
+                                    item {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                            verticalAlignment = Alignment.Top
+                                        ) {
+                                            NetWorthSignalsCard(
+                                                largestAsset = state.largestAsset,
+                                                largestLiability = state.largestLiability,
+                                                trackedAccountCount = state.trackedAccountCount,
+                                                positiveAccountCount = state.positiveAccountCount,
+                                                negativeAccountCount = state.negativeAccountCount,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            AccountContributionsCard(
+                                                contributions = state.topContributingAccounts,
+                                                onAccountClick = { acctId -> onNavigate(OrbitNavKey.Accounts(accountId = acctId)) },
+                                                onEditValuesClick = { onNavigate(OrbitNavKey.Accounts()) },
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        )
+                    } else {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp + dockInset),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            // Interactive Area Chart Card (Full Width)
+                            item {
+                                NetWorthChartCard(
+                                    points = state.filteredPoints,
+                                    selectedPeriod = state.selectedHorizon,
+                                    scrubbedPoint = state.scrubbedPoint,
+                                    onSelectPeriod = { viewModel.setHorizon(it) },
+                                    onPointScrubbed = { viewModel.selectScrubPoint(it) }
+                                )
+                            }
+
+                            // Asset & Liability Breakdown Card
+                            item {
+                                AssetLiabilityBreakdownCard(
+                                    snapshot = state.snapshot,
+                                    isTwoPane = isTwoPane,
+                                    onAccountsClick = { onNavigate(OrbitNavKey.Accounts()) }
+                                )
+                            }
+
+                            // Signals & Contributions Card
+                            if (isTwoPane) {
+                                item {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(
+                                            if (posture.hasVerticalHinge) posture.verticalHingeGutterDp.dp else 16.dp
+                                        ),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        NetWorthSignalsCard(
+                                            largestAsset = state.largestAsset,
+                                            largestLiability = state.largestLiability,
+                                            trackedAccountCount = state.trackedAccountCount,
+                                            positiveAccountCount = state.positiveAccountCount,
+                                            negativeAccountCount = state.negativeAccountCount,
+                                            modifier = Modifier.weight(1f)
+                                        )
+
+                                        AccountContributionsCard(
+                                            contributions = state.topContributingAccounts,
+                                            onAccountClick = { acctId ->
+                                                onNavigate(OrbitNavKey.Accounts(accountId = acctId))
+                                            },
+                                            onEditValuesClick = { onNavigate(OrbitNavKey.Accounts()) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                            } else {
+                                item {
                                     NetWorthSignalsCard(
                                         largestAsset = state.largestAsset,
                                         largestLiability = state.largestLiability,
                                         trackedAccountCount = state.trackedAccountCount,
                                         positiveAccountCount = state.positiveAccountCount,
-                                        negativeAccountCount = state.negativeAccountCount,
-                                        modifier = Modifier.weight(1f)
+                                        negativeAccountCount = state.negativeAccountCount
                                     )
+                                }
 
+                                item {
                                     AccountContributionsCard(
                                         contributions = state.topContributingAccounts,
                                         onAccountClick = { acctId ->
                                             onNavigate(OrbitNavKey.Accounts(accountId = acctId))
                                         },
-                                        onEditValuesClick = { onNavigate(OrbitNavKey.Accounts()) },
-                                        modifier = Modifier.weight(1f)
+                                        onEditValuesClick = { onNavigate(OrbitNavKey.Accounts()) }
                                     )
                                 }
-                            }
-                        } else {
-                            item {
-                                NetWorthSignalsCard(
-                                    largestAsset = state.largestAsset,
-                                    largestLiability = state.largestLiability,
-                                    trackedAccountCount = state.trackedAccountCount,
-                                    positiveAccountCount = state.positiveAccountCount,
-                                    negativeAccountCount = state.negativeAccountCount
-                                )
-                            }
-
-                            item {
-                                AccountContributionsCard(
-                                    contributions = state.topContributingAccounts,
-                                    onAccountClick = { acctId ->
-                                        onNavigate(OrbitNavKey.Accounts(accountId = acctId))
-                                    },
-                                    onEditValuesClick = { onNavigate(OrbitNavKey.Accounts()) }
-                                )
                             }
                         }
                     }

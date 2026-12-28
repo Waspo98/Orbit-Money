@@ -1,6 +1,7 @@
 package app.overbay.orbit.ui.calculators.housing
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import app.overbay.orbit.ui.components.heroScrollHost
 import androidx.compose.ui.text.font.FontWeight
@@ -34,9 +36,11 @@ import app.overbay.orbit.ui.calculators.housing.cards.SellingProceedsBreakdownCa
 import app.overbay.orbit.ui.components.CanopyIconButton
 import app.overbay.orbit.ui.components.CanopySettingsButton
 import app.overbay.orbit.ui.components.CanopySurfacePill
+import app.overbay.orbit.ui.components.LocalFloatingBottomDockInset
 import app.overbay.orbit.ui.components.MorphingPageHero
 import app.overbay.orbit.ui.components.OrbitConfirmationDialog
 import app.overbay.orbit.ui.components.OrbitIcons
+import app.overbay.orbit.ui.components.OrbitTabletopSplitLayout
 import app.overbay.orbit.ui.components.rememberHeroScrollState
 import app.overbay.orbit.ui.components.rememberOrbitLazyListState
 import app.overbay.orbit.util.DevicePosture
@@ -97,19 +101,88 @@ fun HousingCalculatorScreen(
                 }
             )
 
-            if (isTwoPane) {
+            val dockInset = LocalFloatingBottomDockInset.current
+            if (posture.isTabletop) {
+                val tabletopListState = rememberOrbitLazyListState("tabletop")
+                OrbitTabletopSplitLayout(
+                    posture = posture,
+                    fallbackTopWeight = 0.42f,
+                    topContent = {
+                        Box(
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            MonthlyPaymentBreakdownCard(uiState = uiState)
+                        }
+                    },
+                    bottomContent = {
+                        LazyColumn(
+                            state = tabletopListState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp + dockInset),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            item {
+                                MortgagePrefillBar(
+                                    selectedAccountId = uiState.selectedMortgageAccountId,
+                                    availableAccounts = uiState.availableMortgageAccounts,
+                                    onSelectMortgage = viewModel::selectMortgage
+                                )
+                            }
+                            item {
+                                SellingProceedsBreakdownCard(
+                                    uiState = uiState,
+                                    onSalePriceChange = viewModel::setSalePrice,
+                                    onRemainingMortgageChange = viewModel::setRemainingMortgage,
+                                    onAgentCommissionChange = viewModel::setAgentCommissionPercent,
+                                    onSellerClosingChange = viewModel::setSellerClosingPercent,
+                                    onProratedPropertyTaxChange = viewModel::setProratedPropertyTax,
+                                    onMiscRepairsChange = viewModel::setMiscRepairs
+                                )
+                            }
+                            item {
+                                BuyingCard(
+                                    uiState = uiState,
+                                    onPurchasePriceChange = viewModel::setPurchasePrice,
+                                    onDownPaymentChange = viewModel::setDownPayment,
+                                    onInterestRateChange = viewModel::setInterestRate,
+                                    onLoanTermChange = viewModel::setLoanTermYears,
+                                    onPropertyTaxChange = viewModel::setAnnualPropertyTaxes,
+                                    onInsuranceChange = viewModel::setAnnualHomeInsurance,
+                                    onHoaChange = viewModel::setMonthlyHoa,
+                                    onBuyerClosingChange = viewModel::setBuyerClosingPercent,
+                                    onUseNetProceeds = viewModel::useNetProceedsAsDownPayment
+                                )
+                            }
+                            item {
+                                Button(
+                                    onClick = viewModel::requestReset,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                                        contentColor = MaterialTheme.colorScheme.onErrorContainer
+                                    ),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                                ) { Text("Reset", fontWeight = FontWeight.Bold) }
+                            }
+                        }
+                    }
+                )
+            } else if (isTwoPane) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    horizontalArrangement = Arrangement.spacedBy(
+                        if (posture.hasVerticalHinge) posture.verticalHingeGutterDp.dp else 16.dp
+                    )
                 ) {
                     // Left Column: Prefill Bar + Selling Card
                     val leftListState = rememberOrbitLazyListState("left")
                     LazyColumn(
                         state = leftListState,
                         modifier = Modifier.weight(1f).fillMaxSize(),
-                        contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp),
+                        contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp + dockInset),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         item {
@@ -138,7 +211,7 @@ fun HousingCalculatorScreen(
                     LazyColumn(
                         state = rightListState,
                         modifier = Modifier.weight(1f).fillMaxSize(),
-                        contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp),
+                        contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp + dockInset),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         item {
@@ -180,7 +253,7 @@ fun HousingCalculatorScreen(
                 LazyColumn(
                     state = compactListState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp + dockInset),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     item {

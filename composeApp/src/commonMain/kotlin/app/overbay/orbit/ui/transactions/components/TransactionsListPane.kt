@@ -285,6 +285,7 @@ private fun TransactionsGroupedLazyList(
                     isSelectionMode = state.isSelectionMode,
                     isExpanded = !isWideScreen && state.expandedTransactionId == txn.id,
                     isInspected = isWideScreen && state.inspectingTransactionId == txn.id,
+                    isWideResting = isWideScreen && !isDetailOpen,
                     mhaEnabled = state.mhaEnabled,
                     pinnedActions = state.transactionPinnedActions,
                     actionOrder = state.transactionActionOrder,

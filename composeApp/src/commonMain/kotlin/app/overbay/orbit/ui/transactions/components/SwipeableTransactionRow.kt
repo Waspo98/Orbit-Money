@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -80,6 +82,7 @@ fun SwipeableTransactionRow(
     pinnedActions: List<String> = OrbitPreferences.defaultTransactionPinnedActions(),
     actionOrder: List<String> = OrbitPreferences.defaultTransactionActionOrder(),
     isInspected: Boolean = false,
+    isWideResting: Boolean = false,
     onFindLogo: (() -> Unit)? = null,
     onUseCategoryIcon: (() -> Unit)? = null,
     onReportLogoStatus: ((String, String) -> Unit)? = null
@@ -148,63 +151,119 @@ fun SwipeableTransactionRow(
 
                 Spacer(modifier = Modifier.width(12.dp))
 
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = transaction.effectiveMerchant,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (transaction.effectiveIsIgnored) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
-                            textDecoration = if (transaction.effectiveIsIgnored) TextDecoration.LineThrough else null,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        if (transaction.isPending) {
-                            Text("Pending", style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = colors.warning, modifier = Modifier.padding(start = 6.dp))
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(2.dp))
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(transaction.effectiveDate, style = MaterialTheme.typography.bodySmall, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(" • ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outlineVariant)
-                        Text(
-                            text = category?.labelWithEmoji ?: if (transaction.effectiveIsTransfer) "🔄 Transfer" else "❓ Uncategorized",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = catColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(2.dp))
-
-                    Text(
-                        text = accountName ?: transaction.accountName.ifBlank { "Account" },
-                        style = MaterialTheme.typography.bodySmall,
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(10.dp))
-
                 val amountColor = when {
                     transaction.effectiveIsTransfer -> MaterialTheme.colorScheme.secondary
                     transaction.isIncome -> colors.income
                     else -> MaterialTheme.colorScheme.onSurface
                 }
-                Text(
-                    text = MoneyUtils.formatCents(transaction.effectiveAmountCents, signed = true),
-                    style = TabularNumStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
-                    color = amountColor
-                )
+
+                if (isWideResting) {
+                    Column(modifier = Modifier.weight(1.35f), verticalArrangement = Arrangement.Center) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = transaction.effectiveMerchant,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (transaction.effectiveIsIgnored) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
+                                textDecoration = if (transaction.effectiveIsIgnored) TextDecoration.LineThrough else null,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (transaction.isPending) {
+                                Text("Pending", style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = colors.warning, modifier = Modifier.padding(start = 6.dp))
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(transaction.effectiveDate, style = MaterialTheme.typography.bodySmall, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Column(modifier = Modifier.weight(1.1f), verticalArrangement = Arrangement.Center) {
+                        Text(
+                            text = category?.labelWithEmoji ?: if (transaction.effectiveIsTransfer) "🔄 Transfer" else "❓ Uncategorized",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = catColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = accountName ?: transaction.accountName.ifBlank { "Account" },
+                            style = MaterialTheme.typography.bodySmall,
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Text(
+                        text = MoneyUtils.formatCents(transaction.effectiveAmountCents, signed = true),
+                        style = TabularNumStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                        color = amountColor,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.widthIn(min = 96.dp)
+                    )
+                } else {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = transaction.effectiveMerchant,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (transaction.effectiveIsIgnored) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
+                                textDecoration = if (transaction.effectiveIsIgnored) TextDecoration.LineThrough else null,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (transaction.isPending) {
+                                Text("Pending", style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = colors.warning, modifier = Modifier.padding(start = 6.dp))
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(2.dp))
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(transaction.effectiveDate, style = MaterialTheme.typography.bodySmall, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(" • ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outlineVariant)
+                            Text(
+                                text = category?.labelWithEmoji ?: if (transaction.effectiveIsTransfer) "🔄 Transfer" else "❓ Uncategorized",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = catColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(2.dp))
+
+                        Text(
+                            text = accountName ?: transaction.accountName.ifBlank { "Account" },
+                            style = MaterialTheme.typography.bodySmall,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(10.dp))
+
+                    Text(
+                        text = MoneyUtils.formatCents(transaction.effectiveAmountCents, signed = true),
+                        style = TabularNumStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                        color = amountColor
+                    )
+                }
             }
 
             OrbitAccordionVisibility(visible = isExpanded) {
