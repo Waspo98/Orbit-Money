@@ -141,7 +141,10 @@ class DashboardViewModel(
     fun dismissSyncError() { _syncErrorMessage.value = null }
 
     // Card Customization Actions
-    fun openCustomization() { _isCustomizing.value = true }
+    fun openCustomization() {
+        if (_reviewState.value.isOpen) _reviewState.value = CategorizeReviewState(isOpen = false)
+        _isCustomizing.value = true
+    }
     fun closeCustomization() { _isCustomizing.value = false }
 
     private fun normalizedWidgets(): MutableList<DashboardWidgetConfig> =
@@ -278,7 +281,7 @@ class DashboardViewModel(
         updatePrefAsync { it.copy(dashboardRetirementPreset = preset) }
     }
 
-    fun openCategorizeReview() = loadReviewQueue(funMode = false)
+    fun openCategorizeReview() { _isCustomizing.value = false; loadReviewQueue(funMode = false) }
 
     fun closeCategorizeReview() { _reviewState.value = CategorizeReviewState(isOpen = false) }
 

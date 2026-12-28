@@ -1,5 +1,6 @@
 package app.overbay.orbit.ui.dashboard.dialogs
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -88,7 +89,8 @@ fun DashboardCustomizePane(
         onReset = { onAction(DashboardAction.ResetCardsToDefault) },
         onDismiss = onDismiss,
         showFooterDoneButton = true,
-        modifier = modifier
+        fillBody = true,
+        modifier = modifier.fillMaxSize()
     )
 }
 

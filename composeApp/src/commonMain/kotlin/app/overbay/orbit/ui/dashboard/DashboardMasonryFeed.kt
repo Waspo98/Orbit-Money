@@ -41,7 +41,7 @@ internal fun DashboardMasonryFeed(
     val posture = LocalDevicePosture.current
     val useTwoColumns = posture.supportsTwoPane && !isSidePaneOpen
     val horizontalPadding = if (posture.supportsTwoPane) 20.dp else 16.dp
-    val endPadding = if (isSidePaneOpen) 0.dp else horizontalPadding
+    val endPadding = if (posture.supportsTwoPane) 0.dp else horizontalPadding
     val colSpacing = if (useTwoColumns && posture.hasVerticalHinge) {
         posture.verticalHingeGutterDp.dp
     } else {

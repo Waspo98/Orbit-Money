@@ -156,24 +156,29 @@ fun SwipeableTransactionRow(
                     transaction.isIncome -> colors.income
                     else -> MaterialTheme.colorScheme.onSurface
                 }
+                val categoryLabel = category?.labelWithEmoji ?: if (transaction.effectiveIsTransfer) "🔄 Transfer" else "❓ Uncategorized"
+                val accountLabel = accountName ?: transaction.accountName.ifBlank { "Account" }
+                val merchantTitleRow: @Composable () -> Unit = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = transaction.effectiveMerchant,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (transaction.effectiveIsIgnored) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
+                            textDecoration = if (transaction.effectiveIsIgnored) TextDecoration.LineThrough else null,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (transaction.isPending) {
+                            Text("Pending", style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = colors.warning, modifier = Modifier.padding(start = 6.dp))
+                        }
+                    }
+                }
 
                 if (isWideResting) {
                     Column(modifier = Modifier.weight(1.35f), verticalArrangement = Arrangement.Center) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = transaction.effectiveMerchant,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (transaction.effectiveIsIgnored) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
-                                textDecoration = if (transaction.effectiveIsIgnored) TextDecoration.LineThrough else null,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            if (transaction.isPending) {
-                                Text("Pending", style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = colors.warning, modifier = Modifier.padding(start = 6.dp))
-                            }
-                        }
+                        merchantTitleRow()
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(transaction.effectiveDate, style = MaterialTheme.typography.bodySmall, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -182,7 +187,7 @@ fun SwipeableTransactionRow(
 
                     Column(modifier = Modifier.weight(1.1f), verticalArrangement = Arrangement.Center) {
                         Text(
-                            text = category?.labelWithEmoji ?: if (transaction.effectiveIsTransfer) "🔄 Transfer" else "❓ Uncategorized",
+                            text = categoryLabel,
                             style = MaterialTheme.typography.bodySmall,
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.Medium,
@@ -192,7 +197,7 @@ fun SwipeableTransactionRow(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = accountName ?: transaction.accountName.ifBlank { "Account" },
+                            text = accountLabel,
                             style = MaterialTheme.typography.bodySmall,
                             fontSize = 11.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
@@ -212,21 +217,7 @@ fun SwipeableTransactionRow(
                     )
                 } else {
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = transaction.effectiveMerchant,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (transaction.effectiveIsIgnored) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
-                                textDecoration = if (transaction.effectiveIsIgnored) TextDecoration.LineThrough else null,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            if (transaction.isPending) {
-                                Text("Pending", style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = colors.warning, modifier = Modifier.padding(start = 6.dp))
-                            }
-                        }
+                        merchantTitleRow()
 
                         Spacer(modifier = Modifier.height(2.dp))
 
@@ -234,7 +225,7 @@ fun SwipeableTransactionRow(
                             Text(transaction.effectiveDate, style = MaterialTheme.typography.bodySmall, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(" • ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outlineVariant)
                             Text(
-                                text = category?.labelWithEmoji ?: if (transaction.effectiveIsTransfer) "🔄 Transfer" else "❓ Uncategorized",
+                                text = categoryLabel,
                                 style = MaterialTheme.typography.bodySmall,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
@@ -247,7 +238,7 @@ fun SwipeableTransactionRow(
                         Spacer(modifier = Modifier.height(2.dp))
 
                         Text(
-                            text = accountName ?: transaction.accountName.ifBlank { "Account" },
+                            text = accountLabel,
                             style = MaterialTheme.typography.bodySmall,
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),

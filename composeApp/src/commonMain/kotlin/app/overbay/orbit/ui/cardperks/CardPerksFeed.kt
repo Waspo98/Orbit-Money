@@ -93,7 +93,7 @@ internal fun CardPerksMasterContent(
                     modifier = Modifier.widthIn(max = 1440.dp).fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = hPad,
-                        end = if (layoutState.isDetailOpen) 0.dp else hPad,
+                        end = if (layoutState.isTwoPane) 0.dp else hPad,
                         top = 14.dp,
                         bottom = 16.dp + dockInset
                     ),

@@ -34,8 +34,7 @@ data class DevicePosture(
     val hingeState: HingeState = HingeState.NONE,
     val hingeCenterDp: Int = 0,
     val hingeSizeDp: Int = 0,
-    val hingeTopDp: Int = 0,
-    val hingeIsSeparating: Boolean = false
+    val hingeTopDp: Int = 0
 ) {
     val mode: PostureMode
         get() = when {
@@ -52,11 +51,6 @@ data class DevicePosture(
     val isTabletop: Boolean
         get() = hingeState == HingeState.HALF_OPENED &&
             hingeOrientation == HingeOrientation.HORIZONTAL &&
-            !isInMultiWindowMode
-
-    val isBookPosture: Boolean
-        get() = hingeState == HingeState.HALF_OPENED &&
-            hingeOrientation == HingeOrientation.VERTICAL &&
             !isInMultiWindowMode
 
     val hasVerticalHinge: Boolean

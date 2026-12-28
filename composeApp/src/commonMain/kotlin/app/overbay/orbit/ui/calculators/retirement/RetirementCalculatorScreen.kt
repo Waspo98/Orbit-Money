@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -144,14 +146,17 @@ fun RetirementCalculatorContent(
                     posture = posture,
                     topContent = {
                         Box(
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             RetirementProjectionHeroCard(
                                 uiState = uiState,
                                 onSelectPreset = actions.onSelectPreset,
                                 isDraggingControl = isDraggingControl,
-                                chartHeightDp = 192
+                                chartHeightDp = 152
                             )
                         }
                     },

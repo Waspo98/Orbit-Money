@@ -261,7 +261,7 @@ private fun TransactionsGroupedLazyList(
     onInteraction: () -> Unit = {}
 ) {
     val startPadding = if (isWideScreen) 20.dp else 16.dp
-    val endPadding = if (isWideScreen && !isDetailOpen) 20.dp else if (isWideScreen) 0.dp else 16.dp
+    val endPadding = if (isWideScreen) 0.dp else 16.dp
     val dockInset = LocalFloatingBottomDockInset.current
     LazyColumn(
         state = listState,

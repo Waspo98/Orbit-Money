@@ -19,6 +19,7 @@ import androidx.core.app.MultiWindowModeChangedInfo
 import androidx.core.util.Consumer
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
+import kotlinx.coroutines.CancellationException
 import kotlin.math.roundToInt
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
@@ -66,7 +67,7 @@ actual fun rememberDevicePosture(): DevicePosture {
 
     LaunchedEffect(activity) {
         if (activity != null) {
-            runCatching {
+            try {
                 WindowInfoTracker.getOrCreate(activity)
                     .windowLayoutInfo(activity)
                     .collect { info ->
@@ -74,6 +75,10 @@ actual fun rememberDevicePosture(): DevicePosture {
                             .filterIsInstance<FoldingFeature>()
                             .firstOrNull()
                     }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Ignore unsupported WindowManager providers on non-standard OEM builds
             }
         }
     }
@@ -108,7 +113,6 @@ actual fun rememberDevicePosture(): DevicePosture {
     val hingeTopDp = if (feature?.orientation == FoldingFeature.Orientation.HORIZONTAL) {
         (feature.bounds.top / density).roundToInt()
     } else 0
-    val hingeIsSeparating = feature?.isSeparating == true
 
     val isFoldableHardware = remember(context) { FoldableDetector.isFoldableDevice(context) }
     val isFoldable = isFoldableHardware || feature != null || (widthDp in 550..900 && !isLandscape)
@@ -125,8 +129,7 @@ actual fun rememberDevicePosture(): DevicePosture {
         hingeState,
         hingeCenterDp,
         hingeSizeDp,
-        hingeTopDp,
-        hingeIsSeparating
+        hingeTopDp
     ) {
         DevicePosture(
             isFoldable = isFoldable,
@@ -139,8 +142,7 @@ actual fun rememberDevicePosture(): DevicePosture {
             hingeState = hingeState,
             hingeCenterDp = hingeCenterDp,
             hingeSizeDp = hingeSizeDp,
-            hingeTopDp = hingeTopDp,
-            hingeIsSeparating = hingeIsSeparating
+            hingeTopDp = hingeTopDp
         )
     }
 }

@@ -102,6 +102,7 @@ internal fun ColumnScope.WideSingleRowCanopy(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val isCompactBar = maxWidth < 720.dp
         val displayTitle = if (maxWidth < 680.dp && !collapsedTitle.isNullOrBlank()) {
             collapsedTitle
         } else {
@@ -154,7 +155,8 @@ internal fun ColumnScope.WideSingleRowCanopy(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    canopyBar(1f, true, 40.dp)
+                    canopyBar(if (isCompactBar) 1f else 0f, isCompactBar, 40.dp)
+                    actions()
                 }
             } else {
                 Row(

@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +24,7 @@ import app.overbay.orbit.domain.RuleMatcherEngine
 import app.overbay.orbit.ui.components.CanopyIconButton
 import app.overbay.orbit.ui.components.CanopySettingsButton
 import app.overbay.orbit.ui.components.HeroScrollState
+import app.overbay.orbit.ui.components.LocalFloatingBottomDockInset
 import app.overbay.orbit.ui.components.MorphingPageHero
 import app.overbay.orbit.ui.components.OrbitAlertDialog
 import app.overbay.orbit.ui.components.OrbitConfirmationDialog
@@ -31,8 +32,8 @@ import app.overbay.orbit.ui.components.OrbitIcons
 import app.overbay.orbit.ui.components.OrbitMorphingSplitLayout
 import app.overbay.orbit.ui.components.heroScrollHost
 import app.overbay.orbit.ui.components.orbitFadeContentTransform
+import app.overbay.orbit.ui.components.orbitTopSystemBarPadding
 import app.overbay.orbit.ui.components.rememberHeroScrollState
-import app.overbay.orbit.ui.components.rememberOrbitLazyListState
 import app.overbay.orbit.ui.components.rememberOrbitStaggeredGridState
 import app.overbay.orbit.ui.dashboard.dialogs.DashboardCustomizePane
 import app.overbay.orbit.ui.dashboard.dialogs.DashboardCustomizeSheet
@@ -42,6 +43,7 @@ import app.overbay.orbit.ui.rules.RuleDraftDefaults
 import app.overbay.orbit.ui.rules.sheets.RuleEditorSheet
 import app.overbay.orbit.ui.transactions.components.TransactionsSearchBar
 import app.overbay.orbit.ui.transactions.sheets.CategoryPickerSheet
+import app.overbay.orbit.util.BackHandler
 import app.overbay.orbit.util.LocalDevicePosture
 
 private enum class DashboardSidePane {
@@ -59,7 +61,6 @@ fun DashboardScreen(
     viewModel: DashboardViewModel,
     onNavigate: (OrbitNavKey) -> Unit,
     modifier: Modifier = Modifier,
-    listState: LazyListState = rememberOrbitLazyListState(),
     heroScrollState: HeroScrollState = rememberHeroScrollState()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -69,7 +70,6 @@ fun DashboardScreen(
         onAction = viewModel::onAction,
         onNavigate = onNavigate,
         modifier = modifier,
-        listState = listState,
         heroScrollState = heroScrollState
     )
 }
@@ -80,7 +80,6 @@ fun DashboardScreen(
     onAction: (DashboardAction) -> Unit,
     onNavigate: (OrbitNavKey) -> Unit,
     modifier: Modifier = Modifier,
-    @Suppress("UNUSED_PARAMETER") listState: LazyListState = rememberOrbitLazyListState(),
     heroScrollState: HeroScrollState = rememberHeroScrollState(),
     gridState: LazyStaggeredGridState = rememberOrbitStaggeredGridState("dashboard_masonry")
 ) {
@@ -104,12 +103,19 @@ fun DashboardScreen(
             .background(MaterialTheme.colorScheme.background)
     ) {
         if (isTabletopReview) {
+            val dockInset = LocalFloatingBottomDockInset.current
+            BackHandler(enabled = true) {
+                onAction(DashboardAction.CloseCategorizeReview)
+            }
             TransactionReviewPaneContent(
                 state = uiState.categorizeReview,
                 onAction = onAction,
                 onClose = { onAction(DashboardAction.CloseCategorizeReview) },
                 isTabletop = true,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .orbitTopSystemBarPadding()
+                    .padding(bottom = dockInset)
             )
             return@Box
         }

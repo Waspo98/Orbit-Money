@@ -144,6 +144,78 @@ fun CategoryPickerSheet(
 
             Spacer(modifier = Modifier.height(12.dp))
 
+            val uncategorizedRow: @Composable (Modifier) -> Unit = { rowModifier ->
+                val isCurrentOrig = transaction.effectiveCategoryId == null
+                SelectableListRow(
+                    title = "Uncategorized",
+                    isSelected = selectedCategoryId == null,
+                    onClick = { selectedCategoryId = null },
+                    modifier = rowModifier,
+                    leadingContent = {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Text("❓", style = MaterialTheme.typography.titleSmall)
+                            }
+                        }
+                    },
+                    trailingContent = if (isCurrentOrig) {
+                        {
+                            OrbitBadge(
+                                text = "Current",
+                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                                contentColor = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    } else null
+                )
+            }
+            val categoryRow: @Composable (app.overbay.orbit.data.model.Category, Modifier) -> Unit = { category, rowModifier ->
+                val isCurrent = category.id == transaction.effectiveCategoryId
+                val catColor = category.color.toComposeColor(MaterialTheme.colorScheme.primary)
+                SelectableListRow(
+                    title = category.name,
+                    isSelected = selectedCategoryId == category.id,
+                    onClick = { selectedCategoryId = category.id },
+                    modifier = rowModifier,
+                    leadingContent = {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = catColor.copy(alpha = 0.18f),
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Text(
+                                    text = CategoryEmojiMapper.resolveEmoji(category.icon) ?: "$",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = catColor
+                                )
+                            }
+                        }
+                    },
+                    trailingContent = if (isCurrent) {
+                        {
+                            OrbitBadge(
+                                text = "Current",
+                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                                contentColor = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    } else null
+                )
+            }
+            val emptySearchText: @Composable (Modifier) -> Unit = { textModifier ->
+                Text(
+                    text = "No categories match \"$searchQuery\"",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = textModifier.padding(vertical = 16.dp)
+                )
+            }
             if (useTwoColumnGrid) {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
@@ -155,77 +227,33 @@ fun CategoryPickerSheet(
                 ) {
                     if (showUncategorized) {
                         item(key = "uncategorized", span = { GridItemSpan(2) }) {
-                            val isCurrentOrig = transaction.effectiveCategoryId == null
-                            SelectableListRow(
-                                title = "Uncategorized",
-                                isSelected = selectedCategoryId == null,
-                                onClick = { selectedCategoryId = null },
-                                leadingContent = {
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                        modifier = Modifier.size(36.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                            Text("❓", style = MaterialTheme.typography.titleSmall)
-                                        }
-                                    }
-                                },
-                                trailingContent = if (isCurrentOrig) {
-                                    {
-                                        OrbitBadge(
-                                            text = "Current",
-                                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                                            contentColor = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                } else null
+                            uncategorizedRow(
+                                Modifier.animateItem(
+                                    fadeInSpec = OrbitSprings.FloatEffectsDefault,
+                                    placementSpec = OrbitSprings.IntOffsetSpatialDefault,
+                                    fadeOutSpec = OrbitSprings.FloatEffectsFast
+                                )
                             )
                         }
                     }
-
                     gridItems(filteredCategories, key = { it.id }) { category ->
-                        val isCurrent = category.id == transaction.effectiveCategoryId
-                        val catColor = category.color.toComposeColor(MaterialTheme.colorScheme.primary)
-                        SelectableListRow(
-                            title = category.name,
-                            isSelected = selectedCategoryId == category.id,
-                            onClick = { selectedCategoryId = category.id },
-                            leadingContent = {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = catColor.copy(alpha = 0.18f),
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                        Text(
-                                            text = CategoryEmojiMapper.resolveEmoji(category.icon) ?: "$",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = catColor
-                                        )
-                                    }
-                                }
-                            },
-                            trailingContent = if (isCurrent) {
-                                {
-                                    OrbitBadge(
-                                        text = "Current",
-                                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                                        contentColor = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            } else null
+                        categoryRow(
+                            category,
+                            Modifier.animateItem(
+                                fadeInSpec = OrbitSprings.FloatEffectsDefault,
+                                placementSpec = OrbitSprings.IntOffsetSpatialDefault,
+                                fadeOutSpec = OrbitSprings.FloatEffectsFast
+                            )
                         )
                     }
-
                     if (!showUncategorized && filteredCategories.isEmpty()) {
                         item(key = "empty_category_search", span = { GridItemSpan(2) }) {
-                            Text(
-                                text = "No categories match \"$searchQuery\"",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 16.dp)
+                            emptySearchText(
+                                Modifier.animateItem(
+                                    fadeInSpec = OrbitSprings.FloatEffectsDefault,
+                                    placementSpec = OrbitSprings.IntOffsetSpatialDefault,
+                                    fadeOutSpec = OrbitSprings.FloatEffectsFast
+                                )
                             )
                         }
                     }
@@ -239,93 +267,33 @@ fun CategoryPickerSheet(
                 ) {
                     if (showUncategorized) {
                         item(key = "uncategorized") {
-                            val isCurrentOrig = transaction.effectiveCategoryId == null
-                            SelectableListRow(
-                                title = "Uncategorized",
-                                isSelected = selectedCategoryId == null,
-                                onClick = { selectedCategoryId = null },
-                                modifier = Modifier.animateItem(
+                            uncategorizedRow(
+                                Modifier.animateItem(
                                     fadeInSpec = OrbitSprings.FloatEffectsDefault,
                                     placementSpec = OrbitSprings.IntOffsetSpatialDefault,
                                     fadeOutSpec = OrbitSprings.FloatEffectsFast
-                                ),
-                                leadingContent = {
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                        modifier = Modifier.size(36.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                            Text("❓", style = MaterialTheme.typography.titleSmall)
-                                        }
-                                    }
-                                },
-                                trailingContent = if (isCurrentOrig) {
-                                    {
-                                        OrbitBadge(
-                                            text = "Current",
-                                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                                            contentColor = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                } else null
+                                )
                             )
                         }
                     }
-
                     items(filteredCategories, key = { it.id }) { category ->
-                        val isCurrent = category.id == transaction.effectiveCategoryId
-                        val catColor = category.color.toComposeColor(MaterialTheme.colorScheme.primary)
-                        SelectableListRow(
-                            title = category.name,
-                            isSelected = selectedCategoryId == category.id,
-                            onClick = { selectedCategoryId = category.id },
-                            modifier = Modifier.animateItem(
+                        categoryRow(
+                            category,
+                            Modifier.animateItem(
                                 fadeInSpec = OrbitSprings.FloatEffectsDefault,
                                 placementSpec = OrbitSprings.IntOffsetSpatialDefault,
                                 fadeOutSpec = OrbitSprings.FloatEffectsFast
-                            ),
-                            leadingContent = {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = catColor.copy(alpha = 0.18f),
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                        Text(
-                                            text = CategoryEmojiMapper.resolveEmoji(category.icon) ?: "$",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = catColor
-                                        )
-                                    }
-                                }
-                            },
-                            trailingContent = if (isCurrent) {
-                                {
-                                    OrbitBadge(
-                                        text = "Current",
-                                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                                        contentColor = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            } else null
+                            )
                         )
                     }
-
                     if (!showUncategorized && filteredCategories.isEmpty()) {
                         item(key = "empty_category_search") {
-                            Text(
-                                text = "No categories match \"$searchQuery\"",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .padding(vertical = 16.dp)
-                                    .animateItem(
-                                        fadeInSpec = OrbitSprings.FloatEffectsDefault,
-                                        placementSpec = OrbitSprings.IntOffsetSpatialDefault,
-                                        fadeOutSpec = OrbitSprings.FloatEffectsFast
-                                    )
+                            emptySearchText(
+                                Modifier.animateItem(
+                                    fadeInSpec = OrbitSprings.FloatEffectsDefault,
+                                    placementSpec = OrbitSprings.IntOffsetSpatialDefault,
+                                    fadeOutSpec = OrbitSprings.FloatEffectsFast
+                                )
                             )
                         }
                     }

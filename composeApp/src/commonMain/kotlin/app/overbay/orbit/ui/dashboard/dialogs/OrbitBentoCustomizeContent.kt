@@ -78,6 +78,7 @@ fun <K : Any> OrbitBentoCustomizeContent(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     showFooterDoneButton: Boolean = false,
+    fillBody: Boolean = false,
     headerContent: (@Composable () -> Unit)? = null
 ) {
     val haptics = LocalOrbitHaptics.current
@@ -161,6 +162,7 @@ fun <K : Any> OrbitBentoCustomizeContent(
             reorderState = reorderState,
             scrollState = scrollState,
             standardPlacements = standardPlacements,
+            fillBody = fillBody,
             headerContent = headerContent,
             onViewportBoundsChanged = { top, bottom ->
                 viewportTopRootY = top
@@ -188,6 +190,7 @@ private fun <K : Any> ColumnScope.OrbitBentoCustomizeListBody(
     reorderState: OrbitDragReorderState<K>,
     scrollState: androidx.compose.foundation.ScrollState,
     standardPlacements: Map<K, Boolean>,
+    fillBody: Boolean,
     headerContent: (@Composable () -> Unit)?,
     onViewportBoundsChanged: (top: Float, bottom: Float) -> Unit,
     onToggleVisibility: (K) -> Unit,
@@ -196,7 +199,7 @@ private fun <K : Any> ColumnScope.OrbitBentoCustomizeListBody(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .weight(1f, fill = false)
+            .weight(1f, fill = fillBody)
             .onGloballyPositioned { coords ->
                 val top = coords.positionInRoot().y
                 onViewportBoundsChanged(top, top + coords.size.height)

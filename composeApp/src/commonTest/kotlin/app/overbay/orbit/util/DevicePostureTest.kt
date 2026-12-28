@@ -1,5 +1,6 @@
 package app.overbay.orbit.util
 
+import app.overbay.orbit.ui.components.resolveTabletopTopWeight
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -21,7 +22,6 @@ class DevicePostureTest {
             hingeSizeDp = 0
         )
         assertTrue(flat.hasVerticalHinge)
-        assertFalse(flat.isBookPosture)
         assertEquals(0.5f, flat.hingeSplitRatio)
         assertEquals(20, flat.verticalHingeGutterDp)
 
@@ -60,8 +60,8 @@ class DevicePostureTest {
     }
 
     @Test
-    fun bookPostureDetectedForVerticalHalfOpened() {
-        val book = DevicePosture(
+    fun verticalHalfOpenedExposesVerticalHinge() {
+        val halfOpened = DevicePosture(
             isFoldable = true,
             isFolded = false,
             screenWidthDp = 800,
@@ -69,9 +69,47 @@ class DevicePostureTest {
             hingeState = HingeState.HALF_OPENED,
             hingeCenterDp = 400
         )
-        assertTrue(book.isBookPosture)
-        assertTrue(book.hasVerticalHinge)
-        assertFalse(book.isTabletop)
+        assertTrue(halfOpened.hasVerticalHinge)
+        assertFalse(halfOpened.isTabletop)
+    }
+
+    @Test
+    fun tabletopTopWeightAccountsForContainerOffsetAndClamps() {
+        val weight = resolveTabletopTopWeight(
+            hingeTopDp = 350,
+            containerTopDp = 90f,
+            availableHeightDp = 610f,
+            fallbackTopWeight = 0.48f
+        )
+        assertEquals(260f / 610f, weight, 0.0001f)
+
+        assertEquals(
+            0.48f,
+            resolveTabletopTopWeight(
+                hingeTopDp = 0,
+                containerTopDp = 90f,
+                availableHeightDp = 610f,
+                fallbackTopWeight = 0.48f
+            )
+        )
+        assertEquals(
+            0.32f,
+            resolveTabletopTopWeight(
+                hingeTopDp = 120,
+                containerTopDp = 90f,
+                availableHeightDp = 610f,
+                fallbackTopWeight = 0.48f
+            )
+        )
+        assertEquals(
+            0.68f,
+            resolveTabletopTopWeight(
+                hingeTopDp = 600,
+                containerTopDp = 90f,
+                availableHeightDp = 610f,
+                fallbackTopWeight = 0.48f
+            )
+        )
     }
 
     @Test

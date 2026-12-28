@@ -4,13 +4,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -32,10 +32,8 @@ import app.overbay.orbit.ui.components.OrbitConfirmationDialog
 import app.overbay.orbit.ui.components.OrbitTabletopSplitLayout
 import app.overbay.orbit.ui.components.rememberHeroScrollState
 import app.overbay.orbit.ui.components.rememberOrbitLazyListState
-import app.overbay.orbit.ui.trends.components.CategoryBreakdownList
 import app.overbay.orbit.ui.trends.components.CategoryBudgetEditorModal
 import app.overbay.orbit.ui.trends.components.CategoryHistoryCard
-import app.overbay.orbit.ui.trends.components.CategoryTrendStatsCard
 import app.overbay.orbit.ui.trends.components.TopMerchantsCard
 import app.overbay.orbit.ui.trends.components.TrendsChartSection
 import app.overbay.orbit.util.DevicePosture
@@ -120,7 +118,10 @@ fun SpendingTrendsScreen(
                         posture = posture,
                         topContent = {
                             Box(
-                                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 TrendsChartSection(
