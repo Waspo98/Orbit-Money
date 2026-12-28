@@ -31,6 +31,7 @@ import androidx.compose.ui.util.lerp
 import app.overbay.orbit.theme.OrbitSprings
 import app.overbay.orbit.theme.OrbitTheme
 import app.overbay.orbit.util.BackHandler
+import app.overbay.orbit.util.LocalDevicePosture
 import app.overbay.orbit.util.LocalOrbitHaptics
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -66,10 +67,22 @@ fun OrbitMorphingSplitLayout(
     paneSpacing: Dp = 16.dp,
     maxContainerWidth: Dp = 1440.dp,
     handleBackPress: Boolean = true,
+    alignToHinge: Boolean = true,
     masterContent: @Composable () -> Unit,
     detailContent: @Composable () -> Unit
 ) {
     val haptics = LocalOrbitHaptics.current
+    val posture = LocalDevicePosture.current
+    val effectiveMasterWeight = if (alignToHinge && posture.hasVerticalHinge) {
+        posture.hingeSplitRatio ?: 0.50f
+    } else {
+        masterWeightWhenOpen
+    }
+    val effectivePaneSpacing = if (alignToHinge && posture.hasVerticalHinge) {
+        maxOf(paneSpacing, posture.verticalHingeGutterDp.dp)
+    } else {
+        paneSpacing
+    }
 
     BackHandler(enabled = handleBackPress && isDetailOpen) {
         haptics.tick()
@@ -93,10 +106,10 @@ fun OrbitMorphingSplitLayout(
         val containerWidthPx = with(density) { minOf(maxWidth, maxContainerWidth).roundToPx() }
         val minPanePx = with(density) { 320.dp.roundToPx() }
         val gutterPx = with(density) { 20.dp.roundToPx() }
-        val spacingPx = with(density) { paneSpacing.roundToPx() }
+        val spacingPx = with(density) { effectivePaneSpacing.roundToPx() }
         val restingClosedMasterPx = (containerWidthPx - gutterPx).coerceAtLeast(minPanePx).coerceAtMost(containerWidthPx)
         val effectiveOpenPx = (containerWidthPx - spacingPx - gutterPx).coerceAtLeast(minPanePx)
-        val openMasterPx = (effectiveOpenPx * masterWeightWhenOpen).toInt().coerceIn(1, containerWidthPx)
+        val openMasterPx = (effectiveOpenPx * effectiveMasterWeight).toInt().coerceIn(1, containerWidthPx)
 
         val splitLayoutState = remember(restingClosedMasterPx, openMasterPx) {
             OrbitSplitLayoutState(
@@ -150,7 +163,7 @@ fun OrbitMorphingSplitLayout(
 
                 val closedMaster = (totalWidthPx - gutterPx).coerceAtLeast(minPanePx).coerceAtMost(totalWidthPx)
                 val openAvail = (totalWidthPx - spacingPx - gutterPx).coerceAtLeast(minPanePx)
-                val openMaster = (openAvail * masterWeightWhenOpen).toInt().coerceIn(1, totalWidthPx)
+                val openMaster = (openAvail * effectiveMasterWeight).toInt().coerceIn(1, totalWidthPx)
                 val openDetail = (openAvail - openMaster).coerceAtLeast(1)
 
                 val currentMasterPx = lerp(closedMaster, openMaster, clampedProgress).coerceIn(1, totalWidthPx)
