@@ -44,7 +44,7 @@ data class TaxTrackingLabels(
         fun forMode(mode: TaxTrackingMode): TaxTrackingLabels = when (mode) {
             TaxTrackingMode.GENERAL -> TaxTrackingLabels(
                 navTitle = "Tax Deductions",
-                navSubtitle = "Track tax-deductible expenses & estimated savings",
+                navSubtitle = "Tax-deductible expenses",
                 heroKicker = "TAX-DEDUCTIBLE EXPENSES",
                 heroTitle = "Tax Deductions",
                 collapsedTitle = "Tax Ded.",
@@ -57,7 +57,7 @@ data class TaxTrackingLabels(
             )
             TaxTrackingMode.MHA -> TaxTrackingLabels(
                 navTitle = "Housing Allowance (MHA)",
-                navSubtitle = "Ministerial housing allowance & tax tracking",
+                navSubtitle = "Housing allowance tracking",
                 heroKicker = "MINISTERIAL HOUSING ALLOWANCE",
                 heroTitle = "Housing Allowance (MHA)",
                 collapsedTitle = "MHA",

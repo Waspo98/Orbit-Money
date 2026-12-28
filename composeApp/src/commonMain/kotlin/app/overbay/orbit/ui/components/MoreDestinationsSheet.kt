@@ -65,19 +65,19 @@ fun MoreDestinationsSheet(
     val useTwoColumnGrid = posture.isUnfoldedOrWide
 
     val allSecondary = buildList {
-        add(DestinationItem(OrbitNavKey.CardPerks(), "Credit Card Tracker", "Statement credits, multipliers, bonuses & 5/24", OrbitIcons.CardPerks))
-        add(DestinationItem(OrbitNavKey.Upcoming, "Upcoming", "Bills, subscriptions & recurring paychecks", OrbitIcons.Upcoming))
-        add(DestinationItem(OrbitNavKey.Goals, "Goals", "Target savings & sinking funds", OrbitIcons.Goals))
-        add(DestinationItem(OrbitNavKey.Categories, "Categories", "Organize spending, income & transfer categories", OrbitIcons.Categories))
-        add(DestinationItem(OrbitNavKey.Rules, "Rules", "Automated merchant categorization rules", OrbitIcons.Rules))
-        add(DestinationItem(OrbitNavKey.SpendingTrends, "Spending Trends", "Monthly income vs. spending breakdown", OrbitIcons.SpendingTrends))
-        add(DestinationItem(OrbitNavKey.NetWorth, "Net Worth", "Assets, debts, and net worth over time", OrbitIcons.NetWorth))
+        add(DestinationItem(OrbitNavKey.CardPerks(), "Credit Card Tracker", "Perks, bonuses, and 5/24", OrbitIcons.CardPerks))
+        add(DestinationItem(OrbitNavKey.Upcoming, "Upcoming", "Recurring bills and income", OrbitIcons.Upcoming))
+        add(DestinationItem(OrbitNavKey.Goals, "Goals", "Savings targets", OrbitIcons.Goals))
+        add(DestinationItem(OrbitNavKey.Categories, "Categories", "Spending and income groups", OrbitIcons.Categories))
+        add(DestinationItem(OrbitNavKey.Rules, "Rules", "Auto-sort transactions", OrbitIcons.Rules))
+        add(DestinationItem(OrbitNavKey.SpendingTrends, "Spending Trends", "Monthly spending history", OrbitIcons.SpendingTrends))
+        add(DestinationItem(OrbitNavKey.NetWorth, "Net Worth", "Assets and debts over time", OrbitIcons.NetWorth))
         if (mhaEnabled) {
             add(DestinationItem(OrbitNavKey.MhaTracker, taxLabels.navTitle, taxLabels.navSubtitle, OrbitIcons.MhaTracker))
         }
-        add(DestinationItem(OrbitNavKey.HousingCalculator, "Housing Calculator", "Mortgage, rent vs. buy & affordability", OrbitIcons.HousingCalculator))
-        add(DestinationItem(OrbitNavKey.RetirementCalculator, "Retirement Calculator", "Coast FIRE, nest egg & drawdowns", OrbitIcons.RetirementCalculator))
-        add(DestinationItem(OrbitNavKey.Household, "Household", "Member profiles & account sharing", OrbitIcons.Household))
+        add(DestinationItem(OrbitNavKey.HousingCalculator, "Housing Calculator", "Home buying and selling", OrbitIcons.HousingCalculator))
+        add(DestinationItem(OrbitNavKey.RetirementCalculator, "Retirement Calculator", "Long-term savings forecast", OrbitIcons.RetirementCalculator))
+        add(DestinationItem(OrbitNavKey.Household, "Household", "Members and shared accounts", OrbitIcons.Household))
     }
 
     val lockedKeys = setOf(OrbitNavKey.Rules, OrbitNavKey.Categories)
@@ -90,7 +90,7 @@ fun MoreDestinationsSheet(
     }
 
     val systemGroup = listOf(
-        DestinationItem(OrbitNavKey.Settings(), "Settings", "Preferences, sync connections & backups", OrbitIcons.Settings)
+        DestinationItem(OrbitNavKey.Settings(), "Settings", "Preferences, sync, and backups", OrbitIcons.Settings)
     )
 
     OrbitModalSheet(
@@ -295,7 +295,7 @@ private fun DestinationGridTile(
                     text = item.subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
