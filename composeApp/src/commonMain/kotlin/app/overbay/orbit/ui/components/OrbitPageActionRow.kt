@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,9 +32,10 @@ fun OrbitFloatingActionButton(
     contentDescription: String = "Add"
 ) {
     val haptics = LocalOrbitHaptics.current
+    val dockInset = LocalFloatingBottomDockInset.current
     AnimatedVisibility(
         visible = visible,
-        modifier = modifier,
+        modifier = modifier.padding(bottom = dockInset),
         enter = scaleIn(animationSpec = OrbitSprings.FloatSpatialDefault) +
             fadeIn(animationSpec = OrbitSprings.FloatEffectsFast),
         exit = scaleOut(animationSpec = OrbitSprings.FloatSpatialFast) +

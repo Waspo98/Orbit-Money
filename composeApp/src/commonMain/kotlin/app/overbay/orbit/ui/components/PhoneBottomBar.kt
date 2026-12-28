@@ -140,7 +140,7 @@ internal fun PhoneBottomBar(
 }
 
 @Composable
-private fun BottomNavTabItem(
+internal fun BottomNavTabItem(
     title: String,
     icon: ImageVector,
     selected: Boolean,

@@ -40,6 +40,7 @@ import app.overbay.orbit.ui.components.CanopyActionPillButton
 import app.overbay.orbit.ui.components.CanopyIconButton
 import app.overbay.orbit.ui.components.HeroScrollState
 import app.overbay.orbit.ui.components.MorphingPageHero
+import app.overbay.orbit.ui.components.LocalFloatingBottomDockInset
 import app.overbay.orbit.ui.components.OrbitMorphingSplitLayout
 import app.overbay.orbit.ui.components.rememberHeroScrollState
 import app.overbay.orbit.ui.components.rememberOrbitLazyListState
@@ -127,7 +128,7 @@ fun SettingsScreen(
                             LazyColumn(
                                 state = rememberOrbitLazyListState(slotKey = "settings_master_index"),
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 16.dp),
+                                contentPadding = PaddingValues(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 16.dp + LocalFloatingBottomDockInset.current),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 settingsIndexItems(uiState, activeDetailSection, viewModel::openSection, onSignOutClick, onClearSearch)
@@ -164,7 +165,7 @@ fun SettingsScreen(
                         LazyColumn(
                             state = rememberOrbitLazyListState(slotKey = section?.name ?: "settings_phone_index"),
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp + LocalFloatingBottomDockInset.current),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             if (section == null) {

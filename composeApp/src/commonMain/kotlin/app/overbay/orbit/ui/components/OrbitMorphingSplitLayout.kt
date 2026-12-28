@@ -131,10 +131,11 @@ fun OrbitMorphingSplitLayout(
                     }
 
                     if (showDetail) {
+                        val dockInset = LocalFloatingBottomDockInset.current
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(top = 8.dp, bottom = 16.dp)
+                                .padding(top = 8.dp, bottom = 16.dp + dockInset)
                                 .graphicsLayer {
                                     val progress = splitProgressState.value
                                     alpha = progress.coerceIn(0f, 1f)

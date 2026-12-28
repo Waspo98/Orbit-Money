@@ -34,6 +34,7 @@ import app.overbay.orbit.ui.components.EmptyStateCard
 import app.overbay.orbit.ui.components.MorphingPageHero
 import app.overbay.orbit.ui.components.OrbitFloatingActionButton
 import app.overbay.orbit.ui.components.OrbitIcons
+import app.overbay.orbit.ui.components.LocalFloatingBottomDockInset
 import app.overbay.orbit.ui.components.OrbitMorphingSplitLayout
 import app.overbay.orbit.ui.components.orbitFadeContentTransform
 import app.overbay.orbit.ui.components.rememberHeroScrollState
@@ -146,6 +147,7 @@ fun TransactionsListPane(
                             } else {
                                 TransactionsGroupedLazyList(
                                     state = state, viewModel = viewModel, isWideScreen = isWideScreen,
+                                    isDetailOpen = isDetailOpen,
                                     onSelectForInspect = onSelectForInspect, onNavigate = onNavigate,
                                     onInteraction = { keyboardController?.hide() }, modifier = Modifier.fillMaxSize()
                                 )
@@ -207,6 +209,7 @@ fun TransactionsListPane(
                                             state = state,
                                             viewModel = viewModel,
                                             isWideScreen = isWideScreen,
+                                            isDetailOpen = isDetailOpen,
                                             onSelectForInspect = onSelectForInspect,
                                             onNavigate = onNavigate,
                                             listState = mainListState,
@@ -250,6 +253,7 @@ private fun TransactionsGroupedLazyList(
     state: TransactionsUiState,
     viewModel: TransactionsViewModel,
     isWideScreen: Boolean,
+    isDetailOpen: Boolean,
     onSelectForInspect: (Long) -> Unit,
     onNavigate: (OrbitNavKey) -> Unit,
     modifier: Modifier = Modifier,
@@ -257,11 +261,12 @@ private fun TransactionsGroupedLazyList(
     onInteraction: () -> Unit = {}
 ) {
     val startPadding = if (isWideScreen) 20.dp else 16.dp
-    val endPadding = if (isWideScreen) 0.dp else 16.dp
+    val endPadding = if (isWideScreen && !isDetailOpen) 20.dp else if (isWideScreen) 0.dp else 16.dp
+    val dockInset = LocalFloatingBottomDockInset.current
     LazyColumn(
         state = listState,
         modifier = modifier,
-        contentPadding = PaddingValues(start = startPadding, end = endPadding, top = 0.dp, bottom = 16.dp),
+        contentPadding = PaddingValues(start = startPadding, end = endPadding, top = 0.dp, bottom = 16.dp + dockInset),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         state.groupedTransactions.forEach { group ->

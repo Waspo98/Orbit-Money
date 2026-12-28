@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -33,6 +34,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.overbay.orbit.util.LocalDevicePosture
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeMark
@@ -195,10 +197,13 @@ fun OrbitModalSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    sheetMaxWidth: Dp? = null,
     footer: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val density = LocalDensity.current
+    val posture = LocalDevicePosture.current
+    val resolvedMaxWidth = sheetMaxWidth ?: if (posture.isUnfoldedOrWide) 600.dp else BottomSheetDefaults.SheetMaxWidth
     val momentumGate = remember(density) {
         with(density) {
             SheetDismissMomentumGate(
@@ -227,6 +232,7 @@ fun OrbitModalSheet(
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
+        sheetMaxWidth = resolvedMaxWidth,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = containerColor,
         dragHandle = { OrbitSheetDragHandle() },
@@ -298,6 +304,7 @@ fun OrbitModalSheet(
     errorBannerText: String? = null,
     onErrorClick: (() -> Unit)? = null,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    sheetMaxWidth: Dp? = null,
     bodyPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
     bodySpacing: Dp = 14.dp,
     scrollable: Boolean = true,
@@ -306,7 +313,8 @@ fun OrbitModalSheet(
     OrbitModalSheet(
         onDismissRequest = { if (!isSaving) onDismissRequest() },
         modifier = modifier,
-        containerColor = containerColor
+        containerColor = containerColor,
+        sheetMaxWidth = sheetMaxWidth
     ) {
         OrbitModalScaffold(
             onDismiss = onDismissRequest,

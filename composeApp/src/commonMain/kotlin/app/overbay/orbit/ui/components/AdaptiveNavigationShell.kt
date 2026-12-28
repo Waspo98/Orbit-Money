@@ -1,5 +1,10 @@
 package app.overbay.orbit.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,10 +13,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,7 +48,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.overbay.orbit.OrbitNavKey
+import app.overbay.orbit.theme.OrbitSprings
 import app.overbay.orbit.theme.OrbitTheme
+import app.overbay.orbit.util.LocalDevicePosture
 import app.overbay.orbit.util.LocalOrbitHaptics
 import app.overbay.orbit.util.PlatformRuntime
 import app.overbay.orbit.util.currentTaxTrackingLabels
@@ -50,7 +60,8 @@ import org.jetbrains.compose.resources.painterResource
 
 /**
  * Adaptive navigation shell:
- * - Phones, folding phones, and tablets always keep the 5-tab bottom NavigationBar.
+ * - Compact phones render the full-width 5-tab bottom NavigationBar.
+ * - Unfolded foldables and tablets render a centered floating pill dock (max 520dp).
  * - Desktop web browsers (>= 1200.dp on Web) render the full desktop sidebar.
  */
 @Composable
@@ -65,6 +76,7 @@ fun AdaptiveNavigationShell(
     content: @Composable () -> Unit
 ) {
     val haptics = LocalOrbitHaptics.current
+    val posture = LocalDevicePosture.current
     var showMoreSheet by remember { mutableStateOf(false) }
 
     val primaryTabs = remember {
@@ -84,8 +96,13 @@ fun AdaptiveNavigationShell(
         }
     }
 
+    val navBarBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val showDesktopWebSidebar = PlatformRuntime.isWeb && maxWidth >= 1200.dp
+        val useFloatingDock = !showDesktopWebSidebar && posture.isUnfoldedOrWide
+        val floatingDockInset = if (useFloatingDock) 84.dp + navBarBottomInset else 0.dp
+
         Row(modifier = Modifier.fillMaxSize()) {
             OrbitHorizontalReveal(
                 visible = showDesktopWebSidebar,
@@ -109,7 +126,7 @@ fun AdaptiveNavigationShell(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 bottomBar = {
-                    OrbitAccordionVisibility(visible = !showDesktopWebSidebar) {
+                    OrbitAccordionVisibility(visible = !showDesktopWebSidebar && !useFloatingDock) {
                         PhoneBottomBar(
                             primaryTabs = primaryTabs,
                             currentKey = currentKey,
@@ -120,8 +137,27 @@ fun AdaptiveNavigationShell(
                     }
                 }
             ) { padding ->
-                Box(modifier = Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) {
-                    content()
+                CompositionLocalProvider(LocalFloatingBottomDockInset provides floatingDockInset) {
+                    Box(modifier = Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) {
+                        content()
+
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = useFloatingDock,
+                            enter = slideInVertically(OrbitSprings.IntOffsetSpatialDefault) { it } +
+                                fadeIn(OrbitSprings.FloatEffectsFast),
+                            exit = slideOutVertically(OrbitSprings.IntOffsetSpatialDefault) { it } +
+                                fadeOut(OrbitSprings.FloatEffectsFast),
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        ) {
+                            FloatingBottomDock(
+                                primaryTabs = primaryTabs,
+                                currentKey = currentKey,
+                                isSecondaryRoute = isSecondaryRoute,
+                                onTabSelected = { haptics.tick(); onTabSelected(it) },
+                                onOpenMore = { haptics.tick(); showMoreSheet = true }
+                            )
+                        }
+                    }
                 }
             }
         }

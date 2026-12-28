@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ButtonDefaults
+import app.overbay.orbit.ui.components.LocalFloatingBottomDockInset
 import app.overbay.orbit.ui.components.OrbitDropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -64,12 +65,13 @@ fun TransactionBatchActionBar(
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalOrbitHaptics.current
+    val dockInset = LocalFloatingBottomDockInset.current
 
     AnimatedVisibility(
         visible = selectedCount > 0,
         enter = slideInVertically(OrbitSprings.IntOffsetSpatialDefault) { it } + fadeIn(OrbitSprings.FloatEffectsDefault),
         exit = slideOutVertically(OrbitSprings.IntOffsetSpatialDefault) { it } + fadeOut(OrbitSprings.FloatEffectsFast),
-        modifier = modifier
+        modifier = modifier.padding(bottom = dockInset)
     ) {
         Surface(
             modifier = Modifier

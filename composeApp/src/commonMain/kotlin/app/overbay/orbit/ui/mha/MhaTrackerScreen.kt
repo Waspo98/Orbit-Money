@@ -36,6 +36,7 @@ import app.overbay.orbit.ui.components.heroScrollHost
 import androidx.compose.ui.unit.dp
 import app.overbay.orbit.OrbitNavKey
 import app.overbay.orbit.theme.OrbitSprings
+import app.overbay.orbit.ui.components.LocalFloatingBottomDockInset
 import app.overbay.orbit.ui.components.MorphingPageHero
 import app.overbay.orbit.ui.components.OrbitSegmentedTabRow
 import app.overbay.orbit.ui.components.rememberHeroScrollState
@@ -229,7 +230,7 @@ fun MhaTrackerScreen(
                         LazyColumn(
                             state = defaultsListState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp + LocalFloatingBottomDockInset.current),
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             item {
@@ -260,7 +261,7 @@ fun MhaTrackerScreen(
                             LazyColumn(
                                 state = leftListState,
                                 modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(bottom = 16.dp),
+                                contentPadding = PaddingValues(bottom = 16.dp + LocalFloatingBottomDockInset.current),
                                 verticalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
                                 summaryCard()
@@ -317,7 +318,7 @@ fun MhaTrackerScreen(
                                     LazyColumn(
                                         state = rightListState,
                                         modifier = Modifier.fillMaxSize(),
-                                        contentPadding = PaddingValues(bottom = 16.dp),
+                                        contentPadding = PaddingValues(bottom = 16.dp + LocalFloatingBottomDockInset.current),
                                         verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         transactionHeaderItem()
@@ -331,7 +332,7 @@ fun MhaTrackerScreen(
                         LazyColumn(
                             state = compactListState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp + LocalFloatingBottomDockInset.current),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             summaryCard()

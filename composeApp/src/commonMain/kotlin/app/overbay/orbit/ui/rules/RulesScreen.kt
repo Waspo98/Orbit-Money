@@ -52,6 +52,7 @@ import app.overbay.orbit.ui.components.MorphingPageHero
 import app.overbay.orbit.ui.components.OrbitConfirmationDialog
 import app.overbay.orbit.ui.components.OrbitFloatingActionButton
 import app.overbay.orbit.ui.components.OrbitIcons
+import app.overbay.orbit.ui.components.LocalFloatingBottomDockInset
 import app.overbay.orbit.ui.components.OrbitMorphingSplitLayout
 import app.overbay.orbit.ui.components.OrbitTextField
 import app.overbay.orbit.ui.components.rememberHeroScrollState
@@ -219,7 +220,7 @@ fun RulesScreen(
                                     LazyColumn(
                                         state = listState,
                                         modifier = Modifier.fillMaxSize(),
-                                        contentPadding = PaddingValues(start = startPad, end = endPad, top = 8.dp, bottom = 16.dp),
+                                        contentPadding = PaddingValues(start = startPad, end = endPad, top = 8.dp, bottom = 16.dp + LocalFloatingBottomDockInset.current),
                                         verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         items(
