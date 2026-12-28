@@ -83,12 +83,6 @@ enum class CardPerksCardType(
     }
 }
 
-data class CardPerksGridRow(
-    val leftCard: CardPerksCardType,
-    val rightCard: CardPerksCardType? = null,
-    val isFullSpan: Boolean = false
-)
-
 data class CardPerksBentoActions(
     val onInspectAccount: (Long) -> Unit,
     val onOpenCardSetup: (accountId: Long, initialTab: CardEditorTab, forceTemplatePicker: Boolean) -> Unit,
@@ -175,36 +169,6 @@ fun resolveCardPerksItems(
         }
         .sortedBy { it.second }
         .map { it.first }
-}
-
-fun buildCardPerksGridRows(
-    visibleConfigs: List<OrbitBentoCustomizeItem<CardPerksCardType>>
-): List<CardPerksGridRow> {
-    val rows = mutableListOf<CardPerksGridRow>()
-    var pendingLeft: CardPerksCardType? = null
-
-    for (config in visibleConfigs) {
-        if (config.wideSpan == 2) {
-            if (pendingLeft != null) {
-                rows.add(CardPerksGridRow(leftCard = pendingLeft, rightCard = null, isFullSpan = false))
-                pendingLeft = null
-            }
-            rows.add(CardPerksGridRow(leftCard = config.key, rightCard = null, isFullSpan = true))
-        } else {
-            if (pendingLeft == null) {
-                pendingLeft = config.key
-            } else {
-                rows.add(CardPerksGridRow(leftCard = pendingLeft, rightCard = config.key, isFullSpan = false))
-                pendingLeft = null
-            }
-        }
-    }
-
-    if (pendingLeft != null) {
-        rows.add(CardPerksGridRow(leftCard = pendingLeft, rightCard = null, isFullSpan = false))
-    }
-
-    return rows
 }
 
 fun List<OrbitBentoCustomizeItem<CardPerksCardType>>.toWidgetConfigs(): List<DashboardWidgetConfig> =

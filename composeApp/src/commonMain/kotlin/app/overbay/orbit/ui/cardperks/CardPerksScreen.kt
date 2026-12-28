@@ -37,7 +37,7 @@ import app.overbay.orbit.ui.components.OrbitIcons
 import app.overbay.orbit.ui.components.OrbitModalSheet
 import app.overbay.orbit.ui.components.OrbitMorphingSplitLayout
 import app.overbay.orbit.ui.components.rememberHeroScrollState
-import app.overbay.orbit.ui.components.rememberOrbitLazyListState
+import app.overbay.orbit.ui.components.rememberOrbitStaggeredGridState
 import app.overbay.orbit.util.DevicePosture
 import app.overbay.orbit.util.LocalDevicePosture
 import kotlinx.coroutines.launch
@@ -89,7 +89,7 @@ fun CardPerksScreen(
     modifier: Modifier = Modifier
 ) {
     val heroScrollState = rememberHeroScrollState()
-    val listState = rememberOrbitLazyListState()
+    val gridState = rememberOrbitStaggeredGridState("card_perks_masonry")
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
 
@@ -166,9 +166,6 @@ fun CardPerksScreen(
         val isInspectorActive = (uiState.selectedAccount?.type == AccountType.CREDIT) || liveCardDraft != null
         val isDetailOpen = isTwoPane && isInspectorActive
         val useTwoColBento = isTwoPane
-        val gridRows = remember(visibleItems, useTwoColBento) {
-            if (useTwoColBento) buildCardPerksGridRows(visibleItems) else emptyList()
-        }
 
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -193,16 +190,9 @@ fun CardPerksScreen(
                             leadingIcon = OrbitIcons.CardPerks,
                             onClick = {
                                 val headerCount = (if (hasMultiplePlayers) 1 else 0) + 1 + (if (activeSubs.isNotEmpty()) 1 else 0)
-                                val perksIdx = if (useTwoColBento) {
-                                    gridRows.indexOfFirst {
-                                        it.leftCard == CardPerksCardType.PERKS_THIS_PERIOD ||
-                                            it.rightCard == CardPerksCardType.PERKS_THIS_PERIOD
-                                    }
-                                } else {
-                                    visibleItems.indexOfFirst { it.key == CardPerksCardType.PERKS_THIS_PERIOD }
-                                }
+                                val perksIdx = visibleItems.indexOfFirst { it.key == CardPerksCardType.PERKS_THIS_PERIOD }
                                 if (perksIdx >= 0) {
-                                    coroutineScope.launch { listState.animateScrollToItem(headerCount + perksIdx) }
+                                    coroutineScope.launch { gridState.animateScrollToItem(headerCount + perksIdx) }
                                 } else {
                                     actions.onOpenCustomize()
                                 }
@@ -233,15 +223,14 @@ fun CardPerksScreen(
                     hasMultiplePlayers = hasMultiplePlayers,
                     showRewardsDiscovery = showRewardsDiscovery,
                     activeSubs = activeSubs,
-                    visibleItems = visibleItems,
-                    gridRows = gridRows
+                    visibleItems = visibleItems
                 )
                 val masterContent: @Composable () -> Unit = {
                     CardPerksMasterContent(
                         uiState = uiState,
                         actions = actions,
                         layoutState = layoutState,
-                        listState = listState,
+                        gridState = gridState,
                         onNavigate = onNavigate
                     )
                 }

@@ -1,6 +1,7 @@
 package app.overbay.orbit.ui.components
 
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -95,4 +96,60 @@ fun rememberOrbitLazyListState(slotKey: Any = "default"): LazyListState {
     }
 
     return listState
+}
+
+/**
+ * Drop-in replacement for `rememberLazyStaggeredGridState` that preserves scroll position
+ * across back navigation AND across 1-column <-> 2-column fold/unfold transitions via
+ * [LocalScreenScrollState], and animates to the top on navigation tab re-tap.
+ */
+@Composable
+fun rememberOrbitStaggeredGridState(slotKey: Any = "default"): LazyStaggeredGridState {
+    val ownerScroll = LocalScreenScrollState.current
+    val initial = ownerScroll?.listSnapshots?.get(slotKey)
+    val gridState = remember(ownerScroll, slotKey) {
+        LazyStaggeredGridState(
+            initialFirstVisibleItemIndex = initial?.first ?: 0,
+            initialFirstVisibleItemOffset = initial?.second ?: 0
+        )
+    }
+
+    if (ownerScroll != null) {
+        var handledScrollToTopId by remember(ownerScroll, slotKey) {
+            mutableIntStateOf(ownerScroll.scrollToTopRequestId)
+        }
+
+        LaunchedEffect(ownerScroll, slotKey, gridState) {
+            snapshotFlow {
+                Triple(
+                    gridState.layoutInfo.totalItemsCount,
+                    gridState.firstVisibleItemIndex,
+                    gridState.firstVisibleItemScrollOffset
+                )
+            }.collect { (count, index, offset) ->
+                if (count > 0) {
+                    ownerScroll.listSnapshots[slotKey] = index to offset
+                }
+            }
+        }
+
+        LaunchedEffect(ownerScroll, slotKey, ownerScroll.scrollToTopRequestId) {
+            val reqId = ownerScroll.scrollToTopRequestId
+            if (reqId > handledScrollToTopId) {
+                handledScrollToTopId = reqId
+                gridState.animateScrollToItem(0)
+            }
+        }
+
+        DisposableEffect(ownerScroll, slotKey, gridState) {
+            onDispose {
+                if (gridState.layoutInfo.totalItemsCount > 0) {
+                    ownerScroll.listSnapshots[slotKey] =
+                        gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset
+                }
+            }
+        }
+    }
+
+    return gridState
 }

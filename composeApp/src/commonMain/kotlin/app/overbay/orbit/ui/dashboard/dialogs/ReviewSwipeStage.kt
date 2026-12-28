@@ -8,6 +8,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -51,7 +52,9 @@ import androidx.compose.ui.unit.dp
 import app.overbay.orbit.data.model.Category
 import app.overbay.orbit.domain.ReviewQueueCandidate
 import app.overbay.orbit.theme.OrbitTheme
+import app.overbay.orbit.ui.components.OrbitTabletopSplitLayout
 import app.overbay.orbit.ui.dashboard.DashboardAction
+import app.overbay.orbit.util.LocalDevicePosture
 import app.overbay.orbit.util.LocalOrbitHaptics
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -79,9 +82,11 @@ internal fun ReviewSwipeStage(
     category: Category?,
     nextCategory: Category?,
     isStageActive: Boolean,
-    onAction: (DashboardAction) -> Unit
+    onAction: (DashboardAction) -> Unit,
+    isTabletop: Boolean = false
 ) {
     val haptics = LocalOrbitHaptics.current
+    val posture = LocalDevicePosture.current
     val colors = OrbitTheme.colors
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
@@ -191,210 +196,157 @@ internal fun ReviewSwipeStage(
         }
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, colors.cardBorder),
-                modifier = Modifier
-                    .size(30.dp)
-                    .alpha(if (canGoBack) 1f else 0.36f)
-                    .clip(CircleShape)
-                    .clickable(enabled = canGoBack && !isExiting) {
-                        haptics.tick()
-                        onAction(DashboardAction.GoBackReviewTransaction)
-                    }
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Text("←", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
-                }
-            }
-            Text("${minOf(batchReviewed + 1, 10)} of 10", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Text("Is this category correct?", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+    val stageHeader: @Composable () -> Unit = {
+        ReviewSwipeStageHeader(
+            canGoBack = canGoBack,
+            isExiting = isExiting,
+            batchReviewed = batchReviewed,
+            onBack = { onAction(DashboardAction.GoBackReviewTransaction) }
+        )
     }
 
-    Spacer(modifier = Modifier.height(14.dp))
+    val cardStack: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp, bottom = 22.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            if (hasThirdCard) {
+                ReviewStackDepthCard(
+                    modifier = Modifier
+                        .widthIn(max = 390.dp)
+                        .graphicsLayer {
+                            val lift = (currentOffsetX() / thresholdPx).coerceIn(0f, 1f)
+                            val scale = 0.88f + 0.05f * lift
+                            scaleX = scale
+                            scaleY = scale
+                            translationY = thirdCardOffsetYPx - (thirdCardOffsetYPx - secondCardOffsetYPx) * lift
+                            alpha = 0.45f + 0.27f * lift
+                        }
+                )
+            }
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 22.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        // 3rd depth layer behind the next card in the stack.
-        if (hasThirdCard) {
-            ReviewStackDepthCard(
-                modifier = Modifier
-                    .widthIn(max = 390.dp)
-                    .graphicsLayer {
-                        val lift = (currentOffsetX() / thresholdPx).coerceIn(0f, 1f)
-                        val scale = 0.88f + 0.05f * lift
-                        scaleX = scale
-                        scaleY = scale
-                        translationY = thirdCardOffsetYPx - (thirdCardOffsetYPx - secondCardOffsetYPx) * lift
-                        alpha = 0.45f + 0.27f * lift
+            if (nextTxn != null) {
+                key(nextTxn.id, currentIndex + 1) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                val rightProgress = (currentOffsetX() / thresholdPx).coerceIn(0f, 1f)
+                                val scale = 0.93f + 0.055f * rightProgress
+                                scaleX = scale
+                                scaleY = scale
+                                translationY = secondCardOffsetYPx * (1f - rightProgress)
+                                alpha = 0.82f + 0.16f * rightProgress
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        ReviewTransactionCardContent(
+                            txn = nextTxn,
+                            category = nextCategory,
+                            cardTone = "",
+                            modifier = Modifier.widthIn(max = 390.dp)
+                        )
                     }
-            )
-        }
+                }
+            }
 
-        // Next card peeking behind the active card; rises and zooms up as you swipe right to confirm.
-        if (nextTxn != null) {
-            key(nextTxn.id, currentIndex + 1) {
+            key(currentTxn.id, currentIndex) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .pointerInput(currentTxn.id, currentIndex) {
+                            detectReviewCardDrag(
+                                isLocked = { isExiting },
+                                onDragStart = {
+                                    scope.launch(start = CoroutineStart.UNDISPATCHED) { animOffsetX.stop() }
+                                    dragOffsetX = animOffsetX.value
+                                    isDragging = true
+                                },
+                                onDragDelta = { dx -> dragOffsetX += dx },
+                                onDragEnd = { velocityX ->
+                                    val x = dragOffsetX
+                                    when {
+                                        x >= thresholdPx || (x > flickMinDragPx && velocityX >= flickVelocityPx) ->
+                                            triggerApprove(x, velocityX, fromSwipe = true)
+                                        x <= -thresholdPx || (x < -flickMinDragPx && velocityX <= -flickVelocityPx) ->
+                                            triggerReject(x, velocityX)
+                                        else -> snapBack(x)
+                                    }
+                                },
+                                onDragCancel = { if (!isExiting) snapBack(dragOffsetX) }
+                            )
+                        }
                         .graphicsLayer {
-                            val rightProgress = (currentOffsetX() / thresholdPx).coerceIn(0f, 1f)
-                            val scale = 0.93f + 0.055f * rightProgress
-                            scaleX = scale
-                            scaleY = scale
-                            translationY = secondCardOffsetYPx * (1f - rightProgress)
-                            alpha = 0.82f + 0.16f * rightProgress
+                            val x = currentOffsetX()
+                            val zoom = enterScale.value
+                            val entranceFraction = ((1f - zoom) / (1f - startScale).coerceAtLeast(0.01f))
+                                .coerceIn(0f, 1f)
+                            translationX = x
+                            translationY = entranceFraction * secondCardOffsetYPx
+                            scaleX = zoom
+                            scaleY = zoom
+                            rotationZ = (x / 48f).coerceIn(-7f, 7f)
                         },
                     contentAlignment = Alignment.Center
                 ) {
                     ReviewTransactionCardContent(
-                        txn = nextTxn,
-                        category = nextCategory,
-                        cardTone = "",
+                        txn = currentTxn,
+                        category = category,
+                        cardTone = cardTone,
                         modifier = Modifier.widthIn(max = 390.dp)
                     )
                 }
             }
         }
+    }
 
-        // Active top card with horizontal-priority drag & snappy zoom-in entrance.
-        key(currentTxn.id, currentIndex) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .pointerInput(currentTxn.id, currentIndex) {
-                        detectReviewCardDrag(
-                            isLocked = { isExiting },
-                            onDragStart = {
-                                scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                                    animOffsetX.stop()
-                                }
-                                dragOffsetX = animOffsetX.value
-                                isDragging = true
-                            },
-                            onDragDelta = { dx ->
-                                dragOffsetX += dx
-                            },
-                            onDragEnd = { velocityX ->
-                                val x = dragOffsetX
-                                when {
-                                    x >= thresholdPx || (x > flickMinDragPx && velocityX >= flickVelocityPx) ->
-                                        triggerApprove(x, velocityX, fromSwipe = true)
-                                    x <= -thresholdPx || (x < -flickMinDragPx && velocityX <= -flickVelocityPx) ->
-                                        triggerReject(x, velocityX)
-                                    else -> snapBack(x)
-                                }
-                            },
-                            onDragCancel = {
-                                if (!isExiting) snapBack(dragOffsetX)
-                            }
-                        )
-                    }
-                    .graphicsLayer {
-                        val x = currentOffsetX()
-                        val zoom = enterScale.value
-                        val entranceFraction = ((1f - zoom) / (1f - startScale).coerceAtLeast(0.01f))
-                            .coerceIn(0f, 1f)
-                        translationX = x
-                        translationY = entranceFraction * secondCardOffsetYPx
-                        scaleX = zoom
-                        scaleY = zoom
-                        rotationZ = (x / 48f).coerceIn(-7f, 7f)
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                ReviewTransactionCardContent(
-                    txn = currentTxn,
-                    category = category,
-                    cardTone = cardTone,
-                    modifier = Modifier.widthIn(max = 390.dp)
-                )
+    val swipeHintsRow: @Composable () -> Unit = {
+        ReviewSwipeHintsRow(
+            currentOffsetX = ::currentOffsetX,
+            thresholdPx = thresholdPx,
+            onReject = { triggerReject() },
+            onApprove = { triggerApprove() }
+        )
+    }
+
+    val actionDeck: @Composable () -> Unit = {
+        ReviewActionDeck(isExiting = isExiting, onAction = onAction)
+    }
+
+    if (isTabletop) {
+        OrbitTabletopSplitLayout(
+            posture = posture,
+            topContent = {
+                Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+                    stageHeader()
+                    Spacer(modifier = Modifier.height(10.dp))
+                    cardStack()
+                }
+            },
+            bottomContent = {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(top = 8.dp),
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    swipeHintsRow()
+                    Spacer(modifier = Modifier.height(14.dp))
+                    HorizontalDivider(color = colors.cardBorder)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    actionDeck()
+                }
             }
-        }
+        )
+        return
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = "← Change",
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = colors.expense,
-            modifier = Modifier
-                .graphicsLayer {
-                    val s = 1f + 0.14f * (-currentOffsetX() / thresholdPx).coerceIn(0f, 1f)
-                    scaleX = s; scaleY = s
-                }
-                .clip(RoundedCornerShape(8.dp))
-                .clickable { triggerReject() }
-                .padding(vertical = 4.dp, horizontal = 6.dp)
-        )
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, colors.cardBorder)
-        ) {
-            Text(
-                text = "‹  ›",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-            )
-        }
-        Text(
-            text = "Confirm →",
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
-                .graphicsLayer {
-                    val s = 1f + 0.14f * (currentOffsetX() / thresholdPx).coerceIn(0f, 1f)
-                    scaleX = s; scaleY = s
-                }
-                .clip(RoundedCornerShape(8.dp))
-                .clickable { triggerApprove() }
-                .padding(vertical = 4.dp, horizontal = 6.dp)
-        )
-    }
-
+    stageHeader()
+    Spacer(modifier = Modifier.height(14.dp))
+    cardStack()
+    swipeHintsRow()
     Spacer(modifier = Modifier.height(14.dp))
     HorizontalDivider(color = colors.cardBorder)
     Spacer(modifier = Modifier.height(12.dp))
-
-    Row(
-        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        val actionPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-        val actionModifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
-        OutlinedButton(
-            onClick = { haptics.tick(); onAction(DashboardAction.OpenReviewTransactionEditor) },
-            enabled = !isExiting, shape = RoundedCornerShape(12.dp), contentPadding = actionPadding, modifier = actionModifier
-        ) { Text("Edit Transaction", fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center) }
-        OutlinedButton(
-            onClick = { haptics.tick(); onAction(DashboardAction.OpenReviewRuleCreator) },
-            enabled = !isExiting, shape = RoundedCornerShape(12.dp), contentPadding = actionPadding, modifier = actionModifier
-        ) { Text("Create A Rule", fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center) }
-    }
-    Spacer(modifier = Modifier.height(10.dp))
-    OutlinedButton(
-        onClick = { haptics.tick(); onAction(DashboardAction.SkipReviewTransaction) },
-        enabled = !isExiting, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-    ) { Text("Skip For Now", fontWeight = FontWeight.SemiBold) }
+    actionDeck()
 }

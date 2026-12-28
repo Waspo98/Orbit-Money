@@ -10,6 +10,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -40,7 +41,9 @@ private val ReviewStageScaleInSpring = spring<Float>(
 )
 
 /**
- * Interactive "Categorize Recent Transactions" modal sheet matching `TransactionReviewModal` on `main`.
+ * Modal "Categorize Recent Transactions" sheet used on compact phones.
+ * On unfolded foldables and tablets, [TransactionReviewPaneContent] renders directly
+ * inside the right-hand split pane or full-screen Tabletop layout.
  */
 @Composable
 fun TransactionReviewSheet(
@@ -51,10 +54,6 @@ fun TransactionReviewSheet(
     },
     modifier: Modifier = Modifier
 ) {
-    val colors = OrbitTheme.colors
-    val currentTxn = state.currentTxn
-    val categoryById = remember(state.categories) { state.categories.associateBy { it.id } }
-
     OrbitModalSheet(
         onDismissRequest = { onAction(DashboardAction.CloseCategorizeReview) },
         modifier = modifier,
@@ -65,101 +64,145 @@ fun TransactionReviewSheet(
             val dismissAction = { onAction(DashboardAction.CloseCategorizeReview) }
             sheetDismiss?.invoke(dismissAction) ?: dismissAction()
         }
-        val reviewStage = resolveReviewSheetStage(state)
+        TransactionReviewPaneContent(
+            state = state,
+            onAction = onAction,
+            onPreviewRuleMatches = onPreviewRuleMatches,
+            onClose = closeSheet
+        )
+    }
+}
 
-        Column(
+/**
+ * Shared review triage body reusable inside a modal sheet, split inspector pane, or tabletop view.
+ */
+@Composable
+fun TransactionReviewPaneContent(
+    state: CategorizeReviewState,
+    onAction: (DashboardAction) -> Unit,
+    onPreviewRuleMatches: (List<RuleCondition>) -> Int = { conditions ->
+        RuleMatcherEngine.countMatches(state.allTransactions, conditions)
+    },
+    onClose: () -> Unit = { onAction(DashboardAction.CloseCategorizeReview) },
+    modifier: Modifier = Modifier,
+    isTabletop: Boolean = false
+) {
+    val colors = OrbitTheme.colors
+    val currentTxn = state.currentTxn
+    val categoryById = remember(state.categories) { state.categories.associateBy { it.id } }
+    val reviewStage = resolveReviewSheetStage(state)
+
+    Column(
+        modifier = modifier
+            .then(if (isTabletop) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
+            .padding(20.dp)
+    ) {
+        OrbitSheetHeader(
+            title = reviewStage.headerTitle,
+            onDismiss = onClose
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+        HorizontalDivider(color = colors.cardBorder)
+        Spacer(modifier = Modifier.height(14.dp))
+
+        AnimatedContent(
+            targetState = reviewStage,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp)
-        ) {
-            OrbitSheetHeader(
-                title = reviewStage.headerTitle,
-                onDismiss = { onAction(DashboardAction.CloseCategorizeReview) }
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
-            HorizontalDivider(color = colors.cardBorder)
-            Spacer(modifier = Modifier.height(14.dp))
-
-            AnimatedContent(
-                targetState = reviewStage,
+                .weight(1f, fill = isTabletop),
+            transitionSpec = {
+                (fadeIn(OrbitSprings.FloatEffectsFast) + scaleIn(
+                    animationSpec = ReviewStageScaleInSpring,
+                    initialScale = 0.95f
+                ) togetherWith fadeOut(OrbitSprings.FloatEffectsFast)).using(
+                    SizeTransform(clip = false) { _, _ -> OrbitSprings.IntSizeAccordionFast }
+                )
+            },
+            label = "ReviewSheetStageTransition"
+        ) { stage ->
+            val stageScrollModifier = if (stage == ReviewSheetStage.CATEGORY_PICKER || isTabletop) {
+                Modifier
+            } else {
+                Modifier.verticalScroll(rememberScrollState())
+            }
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false),
-                transitionSpec = {
-                    (fadeIn(OrbitSprings.FloatEffectsFast) + scaleIn(
-                        animationSpec = ReviewStageScaleInSpring,
-                        initialScale = 0.95f
-                    ) togetherWith fadeOut(OrbitSprings.FloatEffectsFast)).using(
-                        SizeTransform(clip = false) { _, _ -> OrbitSprings.IntSizeAccordionFast }
+                    .then(if (isTabletop) Modifier.fillMaxSize() else Modifier)
+                    .then(stageScrollModifier)
+            ) {
+                when (stage) {
+                    ReviewSheetStage.ALL_DONE -> ReviewEmptyStateContent(
+                        badgeText = "!",
+                        title = "PHEW all transactions are categorized for now.",
+                        subtitle = "Want to go through more transactions just for fun, ya sicko?",
+                        primaryButtonText = "Yes I Need The Dopamine",
+                        secondaryButtonText = "No Thanks, I Have Self-Control",
+                        onPrimaryClick = { onAction(DashboardAction.StartFunReviewMode) },
+                        onSecondaryClick = onClose
                     )
-                },
-                label = "ReviewSheetStageTransition"
-            ) { stage ->
-                val stageScrollModifier = if (stage == ReviewSheetStage.CATEGORY_PICKER) {
-                    Modifier
-                } else {
-                    Modifier.verticalScroll(rememberScrollState())
-                }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(stageScrollModifier)
-                ) {
-                    when (stage) {
-                        ReviewSheetStage.ALL_DONE -> ReviewEmptyStateContent(
-                            badgeText = "!",
-                            title = "PHEW all transactions are categorized for now.",
-                            subtitle = "Want to go through more transactions just for fun, ya sicko?",
-                            primaryButtonText = "Yes I Need The Dopamine",
-                            secondaryButtonText = "No Thanks, I Have Self-Control",
-                            onPrimaryClick = { onAction(DashboardAction.StartFunReviewMode) },
-                            onSecondaryClick = closeSheet
+
+                    ReviewSheetStage.BATCH_COMPLETE -> ReviewEmptyStateContent(
+                        badgeText = "10",
+                        title = "Ten down.",
+                        subtitle = "Want another stack, or are we calling that a responsible little victory?",
+                        primaryButtonText = "View More Transactions",
+                        secondaryButtonText = "Done For Now",
+                        onPrimaryClick = { onAction(DashboardAction.LoadMoreReviewTransactions) },
+                        onSecondaryClick = onClose
+                    )
+
+                    ReviewSheetStage.CATEGORY_PICKER -> if (currentTxn != null) {
+                        CategoryReviewPickerContent(
+                            txn = currentTxn,
+                            categories = state.categories,
+                            onChooseCategory = { catId -> onAction(DashboardAction.RequestConfirmReviewCategory(catId)) },
+                            onBack = { onAction(DashboardAction.CloseReviewCategoryPicker) },
+                            isTabletop = isTabletop
                         )
+                    }
 
-                        ReviewSheetStage.BATCH_COMPLETE -> ReviewEmptyStateContent(
-                            badgeText = "10",
-                            title = "Ten down.",
-                            subtitle = "Want another stack, or are we calling that a responsible little victory?",
-                            primaryButtonText = "View More Transactions",
-                            secondaryButtonText = "Done For Now",
-                            onPrimaryClick = { onAction(DashboardAction.LoadMoreReviewTransactions) },
-                            onSecondaryClick = closeSheet
+                    ReviewSheetStage.SWIPE_STAGE -> if (currentTxn != null) {
+                        val nextTxn = if (state.batchReviewed + 1 < 10) {
+                            state.items.getOrNull(state.currentIndex + 1)
+                        } else null
+                        val hasThirdCard = state.batchReviewed + 2 < 10 &&
+                            state.items.getOrNull(state.currentIndex + 2) != null
+                        ReviewSwipeStage(
+                            currentTxn = currentTxn,
+                            nextTxn = nextTxn,
+                            hasThirdCard = hasThirdCard,
+                            currentIndex = state.currentIndex,
+                            batchReviewed = state.batchReviewed,
+                            category = currentTxn.categoryId?.let { categoryById[it] },
+                            nextCategory = nextTxn?.categoryId?.let { categoryById[it] },
+                            isStageActive = reviewStage == ReviewSheetStage.SWIPE_STAGE,
+                            onAction = onAction,
+                            isTabletop = isTabletop
                         )
-
-                        ReviewSheetStage.CATEGORY_PICKER -> if (currentTxn != null) {
-                            CategoryReviewPickerContent(
-                                txn = currentTxn,
-                                categories = state.categories,
-                                onChooseCategory = { catId -> onAction(DashboardAction.RequestConfirmReviewCategory(catId)) },
-                                onBack = { onAction(DashboardAction.CloseReviewCategoryPicker) }
-                            )
-                        }
-
-                        ReviewSheetStage.SWIPE_STAGE -> if (currentTxn != null) {
-                            val nextTxn = if (state.batchReviewed + 1 < 10) {
-                                state.items.getOrNull(state.currentIndex + 1)
-                            } else null
-                            val hasThirdCard = state.batchReviewed + 2 < 10 &&
-                                state.items.getOrNull(state.currentIndex + 2) != null
-                            ReviewSwipeStage(
-                                currentTxn = currentTxn,
-                                nextTxn = nextTxn,
-                                hasThirdCard = hasThirdCard,
-                                currentIndex = state.currentIndex,
-                                batchReviewed = state.batchReviewed,
-                                category = currentTxn.categoryId?.let { categoryById[it] },
-                                nextCategory = nextTxn?.categoryId?.let { categoryById[it] },
-                                isStageActive = reviewStage == ReviewSheetStage.SWIPE_STAGE,
-                                onAction = onAction
-                            )
-                        }
                     }
                 }
             }
         }
     }
 
+    ReviewSecondaryDialogs(
+        state = state,
+        categoryById = categoryById,
+        onAction = onAction,
+        onPreviewRuleMatches = onPreviewRuleMatches
+    )
+}
+
+@Composable
+private fun ReviewSecondaryDialogs(
+    state: CategorizeReviewState,
+    categoryById: Map<Long, app.overbay.orbit.data.model.Category>,
+    onAction: (DashboardAction) -> Unit,
+    onPreviewRuleMatches: (List<RuleCondition>) -> Int
+) {
+    val currentTxn = state.currentTxn
     val pendingCategoryId = state.pendingConfirmCategoryId
     if (pendingCategoryId != null && currentTxn != null) {
         val nextCategory = categoryById[pendingCategoryId]

@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -22,9 +24,10 @@ import app.overbay.orbit.domain.SubProgressSummary
 import app.overbay.orbit.theme.OrbitSprings
 import app.overbay.orbit.ui.accounts.AccountsUiState
 import app.overbay.orbit.ui.components.EmptyStateCard
-import app.overbay.orbit.ui.components.OrbitMorphingTwoColumnGrid
+import app.overbay.orbit.ui.components.LocalFloatingBottomDockInset
 import app.overbay.orbit.ui.dashboard.dialogs.OrbitBentoCustomizeItem
 import app.overbay.orbit.ui.dashboard.dialogs.OrbitBentoCustomizeSheet
+import app.overbay.orbit.util.LocalDevicePosture
 
 internal data class CardPerksFeedLayoutState(
     val isTwoPane: Boolean,
@@ -34,8 +37,7 @@ internal data class CardPerksFeedLayoutState(
     val hasMultiplePlayers: Boolean,
     val showRewardsDiscovery: Boolean,
     val activeSubs: List<SubProgressSummary>,
-    val visibleItems: List<OrbitBentoCustomizeItem<CardPerksCardType>>,
-    val gridRows: List<CardPerksGridRow>
+    val visibleItems: List<OrbitBentoCustomizeItem<CardPerksCardType>>
 )
 
 @Composable
@@ -43,11 +45,13 @@ internal fun CardPerksMasterContent(
     uiState: AccountsUiState,
     actions: CardPerksActions,
     layoutState: CardPerksFeedLayoutState,
-    listState: LazyListState,
+    gridState: LazyStaggeredGridState,
     onNavigate: (OrbitNavKey) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val posture = LocalDevicePosture.current
     val hPad = if (layoutState.isTwoPane) 20.dp else 16.dp
+    val dockInset = LocalFloatingBottomDockInset.current
 
     when {
         uiState.isLoading && !layoutState.hasCreditAccounts -> {
@@ -76,20 +80,28 @@ internal fun CardPerksMasterContent(
             }
         }
         else -> {
+            val useTwoColumns = layoutState.useTwoColBento && !layoutState.isDetailOpen
+            val colSpacing = if (useTwoColumns && posture.hasVerticalHinge) {
+                posture.verticalHingeGutterDp.dp
+            } else {
+                14.dp
+            }
             Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                LazyColumn(
-                    state = listState,
+                LazyVerticalStaggeredGrid(
+                    columns = StaggeredGridCells.Fixed(if (useTwoColumns) 2 else 1),
+                    state = gridState,
                     modifier = Modifier.widthIn(max = 1440.dp).fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = hPad,
                         end = if (layoutState.isDetailOpen) 0.dp else hPad,
                         top = 14.dp,
-                        bottom = 16.dp
+                        bottom = 16.dp + dockInset
                     ),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    horizontalArrangement = Arrangement.spacedBy(colSpacing),
+                    verticalItemSpacing = 14.dp
                 ) {
                     if (layoutState.hasMultiplePlayers) {
-                        item(key = "player_filter_strip") {
+                        item(key = "player_filter_strip", span = StaggeredGridItemSpan.FullLine) {
                             CardholderFilterStrip(
                                 availablePlayers = uiState.cardPortfolioSummary.availablePlayers,
                                 selectedPlayer = uiState.cardPortfolioSummary.selectedPlayer,
@@ -99,12 +111,12 @@ internal fun CardPerksMasterContent(
                         }
                     }
 
-                    item(key = "portfolio_roi_strip") {
+                    item(key = "portfolio_roi_strip", span = StaggeredGridItemSpan.FullLine) {
                         PortfolioRoiSummaryStrip(uiState = uiState)
                     }
 
                     if (layoutState.activeSubs.isNotEmpty()) {
-                        item(key = "active_sub_spotlight") {
+                        item(key = "active_sub_spotlight", span = StaggeredGridItemSpan.FullLine) {
                             val accountsById = remember(uiState.accounts) {
                                 uiState.accounts.associateBy { it.id }
                             }
@@ -122,64 +134,28 @@ internal fun CardPerksMasterContent(
                         }
                     }
 
-                    if (layoutState.useTwoColBento) {
-                        items(
-                            items = layoutState.gridRows,
-                            key = { row -> "${row.leftCard.name}_${row.rightCard?.name ?: "single"}" }
-                        ) { row ->
-                            val rowAnimModifier = Modifier.animateItem(
+                    items(
+                        items = layoutState.visibleItems,
+                        key = { it.key.name },
+                        span = { item ->
+                            if (item.wideSpan == 2) StaggeredGridItemSpan.FullLine
+                            else StaggeredGridItemSpan.SingleLane
+                        }
+                    ) { item ->
+                        CardPerksBentoItem(
+                            cardType = item.key,
+                            uiState = uiState,
+                            actions = actions.bento,
+                            modifier = Modifier.animateItem(
                                 fadeInSpec = OrbitSprings.FloatEffectsDefault,
                                 placementSpec = OrbitSprings.IntOffsetSpatialDefault,
                                 fadeOutSpec = OrbitSprings.FloatEffectsFast
                             )
-                            if (row.isFullSpan) {
-                                CardPerksBentoItem(
-                                    cardType = row.leftCard,
-                                    uiState = uiState,
-                                    actions = actions.bento,
-                                    modifier = rowAnimModifier
-                                )
-                            } else {
-                                val rowCards = remember(row.leftCard, row.rightCard) {
-                                    listOfNotNull(row.leftCard, row.rightCard)
-                                }
-                                OrbitMorphingTwoColumnGrid(
-                                    items = rowCards,
-                                    itemKey = { it.name },
-                                    isTwoColumnWhenClosed = true,
-                                    horizontalSpacing = 14.dp,
-                                    verticalSpacing = 14.dp,
-                                    expandSingleItemInTwoColumn = false,
-                                    modifier = rowAnimModifier
-                                ) { cardType ->
-                                    CardPerksBentoItem(
-                                        cardType = cardType,
-                                        uiState = uiState,
-                                        actions = actions.bento
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        items(
-                            items = layoutState.visibleItems,
-                            key = { it.key.name }
-                        ) { item ->
-                            CardPerksBentoItem(
-                                cardType = item.key,
-                                uiState = uiState,
-                                actions = actions.bento,
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = OrbitSprings.FloatEffectsDefault,
-                                    placementSpec = OrbitSprings.IntOffsetSpatialDefault,
-                                    fadeOutSpec = OrbitSprings.FloatEffectsFast
-                                )
-                            )
-                        }
+                        )
                     }
 
                     if (layoutState.showRewardsDiscovery) {
-                        item(key = "rewards_tools_discovery") {
+                        item(key = "rewards_tools_discovery", span = StaggeredGridItemSpan.FullLine) {
                             RewardsToolsDiscoveryBanner(
                                 onEnable = { actions.onSetRewardsToolsEnabled(true) },
                                 onDismiss = { actions.onSetRewardsToolsEnabled(false) }

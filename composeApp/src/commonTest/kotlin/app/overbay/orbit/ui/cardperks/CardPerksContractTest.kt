@@ -91,31 +91,6 @@ class CardPerksContractTest {
     }
 
     @Test
-    fun buildCardPerksGridRows_packsWideAndHalfSpanCardsCorrectly() {
-        val visible = resolveCardPerksItems(OrbitPreferences.defaultCardPerksWidgets(), rewardsToolsEnabled = true)
-            .map {
-                when (it.key) {
-                    CardPerksCardType.CARD_WALLET_ROI -> it.copy(wideSpan = 2)
-                    CardPerksCardType.CARD_HISTORY -> it.copy(wideSpan = 2)
-                    CardPerksCardType.PERKS_THIS_PERIOD -> it.copy(wideSpan = 1)
-                    CardPerksCardType.WHICH_CARD_WHERE -> it.copy(wideSpan = 1)
-                    CardPerksCardType.CHASE_524 -> it.copy(wideSpan = 2)
-                    else -> it
-                }
-            }
-        val rows = buildCardPerksGridRows(visible)
-        assertTrue(rows[0].isFullSpan)
-        assertEquals(CardPerksCardType.CARD_WALLET_ROI, rows[0].leftCard)
-        assertTrue(rows[1].isFullSpan)
-        assertEquals(CardPerksCardType.CARD_HISTORY, rows[1].leftCard)
-        assertFalse(rows[2].isFullSpan)
-        assertEquals(CardPerksCardType.PERKS_THIS_PERIOD, rows[2].leftCard)
-        assertEquals(CardPerksCardType.WHICH_CARD_WHERE, rows[2].rightCard)
-        assertTrue(rows[3].isFullSpan)
-        assertEquals(CardPerksCardType.CHASE_524, rows[3].leftCard)
-    }
-
-    @Test
     fun reorderVisibleCardPerksWidgets_preservesHiddenStrategyCardsAtomically() {
         val initial = listOf(
             DashboardWidgetConfig("card_wallet_roi", "Card Wallet", true, 0, 2),

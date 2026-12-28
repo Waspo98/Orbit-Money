@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,8 +46,10 @@ import app.overbay.orbit.domain.ReviewQueueCandidate
 import app.overbay.orbit.theme.OrbitTheme
 import app.overbay.orbit.theme.toComposeColor
 import app.overbay.orbit.ui.components.OrbitBadge
+import app.overbay.orbit.ui.components.OrbitTabletopSplitLayout
 import app.overbay.orbit.ui.components.SelectableListRow
 import app.overbay.orbit.ui.dashboard.CategorizeReviewState
+import app.overbay.orbit.util.LocalDevicePosture
 import app.overbay.orbit.util.LocalOrbitHaptics
 
 internal enum class ReviewSheetStage(val headerTitle: String) {
@@ -151,9 +156,11 @@ internal fun CategoryReviewPickerContent(
     categories: List<Category>,
     onChooseCategory: (Long) -> Unit,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isTabletop: Boolean = false
 ) {
     val haptics = LocalOrbitHaptics.current
+    val posture = LocalDevicePosture.current
     val primaryColor = MaterialTheme.colorScheme.primary
     val primaryContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
     val currentCategory = remember(categories, txn.categoryId) {
@@ -164,6 +171,94 @@ internal fun CategoryReviewPickerContent(
             compareBy<Category> { it.id != txn.suggestedCategoryId }
                 .thenBy { it.name.lowercase() }
         )
+    }
+
+    val categoryTile: @Composable (Category) -> Unit = { category ->
+        val isCurrent = category.id == txn.categoryId
+        val isSuggested = category.id == txn.suggestedCategoryId
+        val catColor = category.color.toComposeColor(primaryColor)
+        SelectableListRow(
+            title = category.name,
+            subtitle = if (isSuggested) "Usual category for this merchant" else null,
+            isSelected = isCurrent,
+            onClick = {
+                haptics.tick()
+                onChooseCategory(category.id)
+            },
+            leadingContent = {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = catColor.copy(alpha = 0.18f),
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Text(
+                            text = CategoryEmojiMapper.resolveEmoji(category.icon) ?: "$",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = catColor
+                        )
+                    }
+                }
+            },
+            trailingContent = if (isCurrent) {
+                {
+                    OrbitBadge(
+                        text = "Current",
+                        containerColor = primaryContainerColor,
+                        contentColor = primaryColor
+                    )
+                }
+            } else null
+        )
+    }
+
+    if (isTabletop) {
+        OrbitTabletopSplitLayout(
+            posture = posture,
+            modifier = modifier,
+            fallbackTopWeight = 0.44f,
+            topContent = {
+                Box(modifier = Modifier.fillMaxSize().padding(bottom = 8.dp), contentAlignment = Alignment.Center) {
+                    ReviewTransactionCardContent(
+                        txn = txn,
+                        category = currentCategory,
+                        cardTone = ""
+                    )
+                }
+            },
+            bottomContent = {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = { haptics.tick(); onBack() },
+                            shape = RoundedCornerShape(10.dp)
+                        ) { Text("Back", fontWeight = FontWeight.SemiBold) }
+                        Text(
+                            text = "Pick the right category",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        gridItems(orderedCategories, key = { it.id }) { category ->
+                            categoryTile(category)
+                        }
+                    }
+                }
+            }
+        )
+        return
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -207,43 +302,7 @@ internal fun CategoryReviewPickerContent(
                 key = { it.id },
                 contentType = { "review_category" }
             ) { category ->
-                val isCurrent = category.id == txn.categoryId
-                val isSuggested = category.id == txn.suggestedCategoryId
-                val catColor = category.color.toComposeColor(primaryColor)
-                SelectableListRow(
-                    title = category.name,
-                    subtitle = if (isSuggested) "Usual category for this merchant" else null,
-                    isSelected = isCurrent,
-                    onClick = {
-                        haptics.tick()
-                        onChooseCategory(category.id)
-                    },
-                    leadingContent = {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = catColor.copy(alpha = 0.18f),
-                            modifier = Modifier.size(38.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                Text(
-                                    text = CategoryEmojiMapper.resolveEmoji(category.icon) ?: "$",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = catColor
-                                )
-                            }
-                        }
-                    },
-                    trailingContent = if (isCurrent) {
-                        {
-                            OrbitBadge(
-                                text = "Current",
-                                containerColor = primaryContainerColor,
-                                contentColor = primaryColor
-                            )
-                        }
-                    } else null
-                )
+                categoryTile(category)
             }
         }
     }

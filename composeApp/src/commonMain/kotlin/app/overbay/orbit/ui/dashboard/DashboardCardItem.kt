@@ -20,40 +20,6 @@ import app.overbay.orbit.ui.dashboard.cards.SubscriptionsCard
 import app.overbay.orbit.ui.dashboard.cards.TopSpendingCard
 import app.overbay.orbit.ui.dashboard.cards.UpcomingBillsCard
 
-data class DashboardGridRow(
-    val leftCard: DashboardCardType,
-    val rightCard: DashboardCardType? = null,
-    val isFullSpan: Boolean = false
-)
-
-fun buildDashboardGridRows(visibleConfigs: List<DashboardCardConfigItem>): List<DashboardGridRow> {
-    val rows = mutableListOf<DashboardGridRow>()
-    var pendingLeft: DashboardCardType? = null
-
-    for (config in visibleConfigs) {
-        if (config.wideSpan == 2) {
-            if (pendingLeft != null) {
-                rows.add(DashboardGridRow(leftCard = pendingLeft, rightCard = null, isFullSpan = false))
-                pendingLeft = null
-            }
-            rows.add(DashboardGridRow(leftCard = config.type, rightCard = null, isFullSpan = true))
-        } else {
-            if (pendingLeft == null) {
-                pendingLeft = config.type
-            } else {
-                rows.add(DashboardGridRow(leftCard = pendingLeft, rightCard = config.type, isFullSpan = false))
-                pendingLeft = null
-            }
-        }
-    }
-
-    if (pendingLeft != null) {
-        rows.add(DashboardGridRow(leftCard = pendingLeft, rightCard = null, isFullSpan = false))
-    }
-
-    return rows
-}
-
 @Composable
 fun DashboardCardItem(
     cardType: DashboardCardType,
